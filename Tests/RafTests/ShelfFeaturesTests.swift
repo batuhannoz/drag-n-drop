@@ -533,8 +533,9 @@ struct ShelfFeaturesTests {
         #expect(model.intelligenceWingActivity == .none)
         #expect(!model.intelligenceCompletionSoundEnabled)
         // Wide enough for the indicator cat at its widest (the
-        // celebrating hearts), so the wing never clips them.
-        #expect(ClosedIslandWidget.intelligence.contentWidth == 44)
+        // celebrating hearts plus fish reward), so the wing never
+        // clips them.
+        #expect(ClosedIslandWidget.intelligence.contentWidth == 56)
     }
 
     @Test("Battery only shows while charging or at/below the threshold by default")

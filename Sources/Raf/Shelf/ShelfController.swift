@@ -1473,9 +1473,14 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// Positions the island flush with the top edge of the screen.
     private func panelFrame(size: CGSize, on screen: NSScreen) -> NSRect {
         let x = (screen.frame.midX - (size.width / 2)).rounded(.down)
-        let y = (screen.frame.maxY - size.height).rounded(.down)
+        // Snap the height to whole points before deriving the origin:
+        // a fractional height (e.g. from a dragged chat height) made
+        // the rounded-down origin leave the window top a fraction of
+        // a point — visibly ~1px — below the screen's top edge.
+        let snappedHeight = size.height.rounded()
+        let y = (screen.frame.maxY - snappedHeight).rounded(.down)
 
-        return NSRect(x: x, y: y, width: size.width, height: size.height)
+        return NSRect(x: x, y: y, width: size.width, height: snappedHeight)
     }
 
     // MARK: - Quick Look & Share

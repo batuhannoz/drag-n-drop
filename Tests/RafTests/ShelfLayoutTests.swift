@@ -93,6 +93,10 @@ struct ShelfLayoutTests {
         #expect(taller == base - ShelfLayout.intelligenceChatHeight + 420)
         #expect(ShelfLayout.clampedIntelligenceChatHeight(50) == ShelfLayout.minimumIntelligenceChatHeight)
         #expect(ShelfLayout.clampedIntelligenceChatHeight(5000) == ShelfLayout.maximumIntelligenceChatHeight)
+        // Whole points only: a fractional height left a 1px gap
+        // between the screen top and the island.
+        #expect(ShelfLayout.clampedIntelligenceChatHeight(296.4) == 296)
+        #expect(ShelfLayout.clampedIntelligenceChatHeight(296.6) == 297)
     }
 
     @Test("Closing the drop area removes the list height; the notepad adds its own")

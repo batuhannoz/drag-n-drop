@@ -30,7 +30,11 @@ enum ShelfLayout {
     static let notepadHeight: CGFloat = 224
 
     static func clampedIntelligenceChatHeight(_ height: CGFloat) -> CGFloat {
-        min(max(height, minimumIntelligenceChatHeight), maximumIntelligenceChatHeight)
+        // Snap to whole points: a fractional chat height made the
+        // panel height fractional, and the window origin (rounded
+        // down in `panelFrame`) then left a 1px gap between the top
+        // of the screen and the island.
+        min(max(height.rounded(), minimumIntelligenceChatHeight), maximumIntelligenceChatHeight)
     }
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40

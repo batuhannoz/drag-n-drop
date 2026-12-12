@@ -659,10 +659,12 @@ struct PixelCatView: View {
 }
 
 /// Mini version of the island cat used as the intelligence wing
-/// indicator: it bats a yarn ball while a request is working,
-/// celebrates with floating hearts when one finishes successfully,
-/// and curls up asleep when one fails. Uses the user's own fur
-/// color and outfit, facing the notch from whichever wing it is in.
+/// indicator. While a request works it cycles through little work
+/// poses — batting its yarn ball, grooming a paw, humming along —
+/// then celebrates a success with hearts, happy hops, and a fish
+/// reward, or curls up asleep when a request fails. Uses the user's
+/// own fur color and outfit, facing the notch from whichever wing
+/// it is in.
 struct IntelligenceCatIndicatorView: View {
     let activity: IntelligenceWingActivity
     let facingRight: Bool
@@ -670,22 +672,42 @@ struct IntelligenceCatIndicatorView: View {
     var outfit: CatOutfit = .none
 
     @State private var stepPhase = false
+    /// Which work pose the cat is in while a request runs (see
+    /// `action`); advanced by the stepping task every ~2 seconds.
+    @State private var workPose = 0
 
     private var isCelebrating: Bool {
         if case .finished(true) = activity { return true }
         return false
     }
 
+    /// While working, the cat rotates through three busy poses:
+    /// batting yarn, grooming (licking a paw clean), and humming
+    /// along to its own tune while it thinks.
+    private var isWorking: Bool {
+        if case .working = activity { return true }
+        return false
+    }
+
     private var action: IslandCatController.Action {
         switch activity {
         case .working:
-            // Busy at work: batting the yarn ball back and forth.
-            return .playing
+            switch workPose % 3 {
+            case 1:
+                // Grooming break: polishing up between tasks.
+                return .grooming
+            case 2:
+                // Humming while it thinks (dance pose + music notes).
+                return .walking
+            default:
+                // Busy at work: batting the yarn ball back and forth.
+                return .playing
+            }
         case .finished(true):
-            // The loved pose (happy face + hearts) overrides the
-            // grooming grid; no yarn, so the hearts sit right beside
-            // the cat instead of trailing the ball.
-            return .grooming
+            // Job done — fish reward! The loved pose (happy face +
+            // hearts) overrides the eating grid, so the cat beams
+            // at its treat instead of looking down at it.
+            return .eating
         case .finished(false):
             // Fell asleep on the job.
             return .sleeping
@@ -725,21 +747,34 @@ struct IntelligenceCatIndicatorView: View {
                     facingRight: facingRight,
                     fur: fur,
                     outfit: outfit,
+                    dance: isWorking && workPose % 3 == 2,
                     loved: isCelebrating,
                     ambientEnabled: false
                 )
                 // Little celebration hops while the hearts bob.
-                .offset(y: isCelebrating && stepPhase ? -2 : 0)
+                .offset(y: isCelebrating && stepPhase ? -3 : 0)
                 .animation(.spring(response: 0.28, dampingFraction: 0.55), value: stepPhase)
+                // Smooths the width change when the work pose rotates
+                // (yarn ball / music notes come and go).
+                .animation(.easeInOut(duration: 0.2), value: workPose)
             }
         }
         .task(id: phaseID) {
             guard activity != .none else { return }
             stepPhase = false
+            workPose = 0
+            var ticks = 0
             while !Task.isCancelled {
                 try? await Task.sleep(nanoseconds: stepIntervalNanoseconds)
                 guard !Task.isCancelled else { return }
                 stepPhase.toggle()
+                ticks += 1
+                // Rotate the work pose every ~2 seconds (12 steps at
+                // the working interval) so a long request shows the
+                // cat busy in several different ways.
+                if isWorking, ticks % 12 == 0 {
+                    workPose = (workPose + 1) % 3
+                }
             }
         }
     }

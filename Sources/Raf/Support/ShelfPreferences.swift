@@ -208,9 +208,9 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .items: return 27
         case .timer: return 31
         case .music: return 20
-        // The mini indicator cat plus, at their widest, its yarn ball
-        // while working or its floating hearts when celebrating.
-        case .intelligence: return 44
+        // The mini indicator cat plus, at their widest, its floating
+        // hearts and fish reward when celebrating a finished request.
+        case .intelligence: return 56
         case .calendar: return 46
         case .battery: return 44
         }
