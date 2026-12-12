@@ -12,6 +12,8 @@ DeepSeek V4.1 Flash model.
 
 ![Open shelf](docs/assets/raf-open.png)
 
+![Sleeping island cat](docs/assets/raf-cat-sleeping.png)
+
 ## Features
 
 - **Instant Dynamic Island opening:** The moment the mouse reaches the top
@@ -48,6 +50,13 @@ DeepSeek V4.1 Flash model.
   or at/below a configurable threshold (default 20%). The calendar lookahead
   window is adjustable too, and calendar/battery only open the peak on their
   own if you enable that in settings.
+- **Island cat:** A pixel-art cat occasionally strolls across the closed
+  island, passing invisibly behind the physical notch. It pauses in a wing
+  center to eat, play with a yarn ball, groom, or stretch, and falls asleep
+  with animated `zZ` — staying asleep until a new wing icon appears. If music
+  starts while it sleeps, it angrily runs to the other wing (red anger mark
+  overhead). Toggle it and trigger its animations for testing in
+  Settings → Music & Island.
 - **Post-add keep-alive:** After a new item is added, the shelf stays open about
   1 second even if the mouse leaves immediately, then closes.
 - **Drag out:** Drag shelf items to Finder or other apps to copy them.
