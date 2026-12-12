@@ -1,6 +1,7 @@
 import AppKit
 import Combine
 import Foundation
+import SwiftUI
 
 /// Transient confirmation shown at the bottom of the shelf.
 struct ShelfToast: Identifiable, Equatable {
@@ -604,12 +605,16 @@ final class ShelfModel: ObservableObject {
     }
 
     /// The island cat occasionally drops a small gift note onto the shelf.
-    /// Inserted silently (no "item added" toast, no panel pop-up) so the
-    /// gift never makes the island bounce open and shut.
+    /// Inserted silently and without animations (no toast, no panel
+    /// pop-up, no spring transaction) so the gift never makes the island
+    /// bounce when it appears.
     func dropCatGift() {
         guard let url = SnippetStore.saveCatGift(message: strings.catGiftNote) else { return }
-        add(urls: [url], announce: false)
-        showToast(strings.catGiftToast, symbol: "gift.fill")
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) {
+            add(urls: [url], announce: false)
+        }
     }
 
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {
