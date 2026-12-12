@@ -95,6 +95,32 @@ struct SettingsView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
+
+            Picker(model.strings.layoutModeTitle, selection: layoutModeBinding) {
+                Text(model.strings.layoutAuto).tag(ClosedIslandLayoutMode.auto)
+                Text(model.strings.layoutCustom).tag(ClosedIslandLayoutMode.custom)
+            }
+            .pickerStyle(.segmented)
+
+            if model.closedIslandLayoutMode == .auto {
+                let geometry = model.closedIslandGeometry
+                Text(model.strings.layoutAutoDescription)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+                Text(
+                    model.strings.autoLayoutValuesText(
+                        width: Int(geometry.wingWidth.rounded()),
+                        inset: Int(geometry.outerInset.rounded()),
+                        spacing: Int(geometry.widgetSpacing.rounded())
+                    )
+                )
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+            } else {
+                Text(model.strings.layoutCustomDescription)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }
@@ -400,6 +426,16 @@ struct NumericFieldRow: View {
                 .frame(width: 76)
                 .focused($focused)
                 .onSubmit(commit)
+                // Live-apply every valid keystroke so the change is visible
+                // immediately, without waiting for Enter/focus loss. Invalid
+                // partial input ("-", "") is ignored until a number forms;
+                // the model setter clamps it to the allowed range.
+                .onChange(of: text) { _, newText in
+                    guard focused,
+                        let parsed = Int(newText.trimmingCharacters(in: .whitespaces))
+                    else { return }
+                    value = min(range.upperBound, max(range.lowerBound, parsed))
+                }
                 .onChange(of: focused) { _, isFocused in
                     if !isFocused { commit() }
                 }
