@@ -27,6 +27,7 @@ struct IntelligenceChatView: View {
     @State private var newGroupText = ""
     @State private var isChatDropTargeted = false
     @State private var targetedHistoryGroup: String?
+    @State private var draggingConversationID: UUID?
     @FocusState private var inputFocused: Bool
 
     private var appleUnavailable: Bool {
@@ -522,7 +523,7 @@ struct IntelligenceChatView: View {
                             }
                             .contentShape(Rectangle())
                             .onDrop(
-                                of: [Self.chatDragType],
+                                of: [UTType.fileURL],
                                 isTargeted: Binding(
                                     get: { targetedHistoryGroup == section.group },
                                     set: { targeted in
@@ -545,44 +546,21 @@ struct IntelligenceChatView: View {
         }
     }
 
-    private static let chatDragTypeIdentifier = "com.batuhanoz.raf.chat-id"
-    private static let chatDragType = UTType(exportedAs: chatDragTypeIdentifier)
-
     private func dragProvider(for conversation: ChatConversation) -> NSItemProvider {
+        draggingConversationID = conversation.id
+
         let exportURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(ChatHistoryStore.exportFilename(conversation))
         let markdown = ChatHistoryStore.exportMarkdown(conversation)
         try? markdown.write(to: exportURL, atomically: true, encoding: .utf8)
 
-        let provider = NSItemProvider(object: exportURL as NSURL)
-        provider.registerDataRepresentation(
-            forTypeIdentifier: Self.chatDragTypeIdentifier,
-            visibility: .ownProcess
-        ) { completion in
-            completion(Data(conversation.id.uuidString.utf8), nil)
-            return nil
-        }
-        return provider
+        return NSItemProvider(object: exportURL as NSURL)
     }
 
-    private func handleGroupDrop(providers: [NSItemProvider], targetGroup: String) -> Bool {
-        guard
-            let provider = providers.first(where: {
-                $0.hasItemConformingToTypeIdentifier(Self.chatDragTypeIdentifier)
-            })
-        else {
-            return false
-        }
-        provider.loadDataRepresentation(forTypeIdentifier: Self.chatDragTypeIdentifier) { data, _ in
-            guard let data,
-                let raw = String(data: data, encoding: .utf8)?
-                    .trimmingCharacters(in: .whitespacesAndNewlines),
-                let id = UUID(uuidString: raw)
-            else { return }
-            DispatchQueue.main.async {
-                chat.setConversationGroup(id: id, group: targetGroup)
-            }
-        }
+    private func handleGroupDrop(providers _: [NSItemProvider], targetGroup: String) -> Bool {
+        guard let id = draggingConversationID else { return false }
+        draggingConversationID = nil
+        chat.setConversationGroup(id: id, group: targetGroup)
         return true
     }
 
