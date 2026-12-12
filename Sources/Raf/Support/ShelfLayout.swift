@@ -122,6 +122,26 @@ enum ShelfLayout {
     /// the distance to the island's outer edge instead.
     static let closedWingNotchInset: CGFloat = 6
 
+    /// Reference notch height the automatic layout is tuned for, with the
+    /// geometry values it produces at that size.
+    static let referenceNotchHeight: CGFloat = 37
+    static let automaticWingWidth: CGFloat = 54
+    static let automaticOuterInset: CGFloat = 14
+    static let automaticWidgetSpacing: CGFloat = 8
+
+    /// Automatic closed-island geometry for a given compact (notch) size:
+    /// the reference values scaled by the notch height, clamped so very
+    /// small/large notches stay sane. Height stays automatic (notch height).
+    static func autoClosedIslandGeometry(compactSize: CGSize) -> ClosedIslandGeometry {
+        let scale = min(1.4, max(0.8, compactSize.height / referenceNotchHeight))
+        return ClosedIslandGeometry(
+            wingWidth: (automaticWingWidth * scale).rounded(),
+            outerInset: (automaticOuterInset * scale).rounded(),
+            widgetSpacing: (automaticWidgetSpacing * scale).rounded(),
+            islandHeight: 0
+        )
+    }
+
     /// Width of one closed-island wing: content + widget spacing + the
     /// user's outer inset + the notch inset, but at least the user's
     /// wing width setting. Lowering the inset narrows the wing (and the

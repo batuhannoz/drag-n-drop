@@ -66,26 +66,29 @@ struct ShelfView: View {
             isCharging: activities.isCharging,
             includeActivities: includeActivities
         )
+        // Automatic mode derives geometry from the notch size; custom mode
+        // uses the stored manual values. Everything downstream reads this.
+        let geometry = model.closedIslandGeometry
         let mirrorExtras = ShelfLayout.closedWingMirrorExtras(
             leftWidgets: leftWidgets,
             rightWidgets: rightWidgets,
             itemCount: model.items.count,
-            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+            widgetSpacing: geometry.widgetSpacing
         )
         let leftWingWidth = ShelfLayout.closedWingWidth(
             widgets: leftWidgets,
-            minimumWidth: CGFloat(model.closedWingWidth),
+            minimumWidth: geometry.wingWidth,
             itemCount: model.items.count,
-            padding: CGFloat(model.closedWingPadding),
-            widgetSpacing: CGFloat(model.closedWidgetSpacing),
+            padding: geometry.outerInset,
+            widgetSpacing: geometry.widgetSpacing,
             mirrorExtra: mirrorExtras.left
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
-            minimumWidth: CGFloat(model.closedWingWidth),
+            minimumWidth: geometry.wingWidth,
             itemCount: model.items.count,
-            padding: CGFloat(model.closedWingPadding),
-            widgetSpacing: CGFloat(model.closedWidgetSpacing),
+            padding: geometry.outerInset,
+            widgetSpacing: geometry.widgetSpacing,
             mirrorExtra: mirrorExtras.right
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
@@ -112,7 +115,8 @@ struct ShelfView: View {
                     leftWingWidth: leftWingWidth,
                     rightWingWidth: rightWingWidth,
                     leftNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.left,
-                    rightNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.right
+                    rightNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.right,
+                    geometry: geometry
                 )
                 .frame(width: collapsedWidth, height: collapsedHeight)
             }
@@ -214,13 +218,15 @@ struct ShelfView: View {
         leftWingWidth: CGFloat,
         rightWingWidth: CGFloat,
         leftNotchInset: CGFloat,
-        rightNotchInset: CGFloat
+        rightNotchInset: CGFloat,
+        geometry: ClosedIslandGeometry
     ) -> some View {
         HStack(spacing: 0) {
             closedWing(
                 widgets: leftWidgets,
                 width: leftWingWidth,
                 notchInset: leftNotchInset,
+                geometry: geometry,
                 alignment: .leading
             )
 
@@ -234,6 +240,7 @@ struct ShelfView: View {
                 widgets: rightWidgets,
                 width: rightWingWidth,
                 notchInset: rightNotchInset,
+                geometry: geometry,
                 alignment: .trailing
             )
         }
@@ -244,6 +251,7 @@ struct ShelfView: View {
         widgets: [ClosedIslandWidget],
         width: CGFloat,
         notchInset: CGFloat,
+        geometry: ClosedIslandGeometry,
         alignment: HorizontalAlignment
     ) -> some View {
         if !widgets.isEmpty {
@@ -252,7 +260,7 @@ struct ShelfView: View {
             // remaining slack goes to the outer spacer, so the gap next to
             // the notch is always the fixed notch inset, while the user's
             // inset setting controls the distance to the outer edge.
-            HStack(spacing: CGFloat(model.closedWidgetSpacing)) {
+            HStack(spacing: geometry.widgetSpacing) {
                 if alignment == .leading { Spacer(minLength: 0) }
 
                 ForEach(widgets, id: \.self) { widget in
@@ -265,10 +273,10 @@ struct ShelfView: View {
             // add outside `width` and the wing would overflow the island,
             // getting clipped by IslandShape on both sides.
             .padding(
-                .leading, alignment == .leading ? CGFloat(model.closedWingPadding) : notchInset
+                .leading, alignment == .leading ? geometry.outerInset : notchInset
             )
             .padding(
-                .trailing, alignment == .leading ? notchInset : CGFloat(model.closedWingPadding)
+                .trailing, alignment == .leading ? notchInset : geometry.outerInset
             )
             .frame(
                 width: width,

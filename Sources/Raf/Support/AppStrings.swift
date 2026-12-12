@@ -433,6 +433,127 @@ struct AppStrings: Sendable {
             : "Activities appear in a wing while at least one closed-island item is visible."
     }
 
+    // MARK: - Closed island layout mode (auto/custom)
+
+    var layoutModeTitle: String { isTurkish ? "Kanat düzeni" : "Wing layout" }
+
+    var layoutAuto: String { isTurkish ? "Otomatik" : "Auto" }
+
+    var layoutCustom: String { isTurkish ? "Özel" : "Custom" }
+
+    var layoutAutoDescription: String {
+        isTurkish
+            ? "Kanat genişliği, iç boşluk ve aralık, notch boyutundan otomatik türetilir. Önerilen ayar budur."
+            : "Wing width, inset, and spacing are derived automatically from your notch size. Recommended."
+    }
+
+    var layoutCustomDescription: String {
+        isTurkish
+            ? "Kanat genişliği, iç boşluk, aralık ve yüksekliği elle ayarlarsın."
+            : "Set wing width, inset, spacing, and height yourself."
+    }
+
+    var layoutAutoLockedHint: String {
+        isTurkish
+            ? "Otomatik düzen seçili: bu değerler notch boyutuna göre hesaplanıyor. Elle ayarlamak için “Özel”i seç."
+            : "Auto layout is on: these values follow your notch size. Choose Custom to edit them manually."
+    }
+
+    func autoLayoutValuesText(width: Int, inset: Int, spacing: Int) -> String {
+        isTurkish
+            ? "Otomatik değerler — genişlik: \(width) pt, dış boşluk: \(inset) pt, aralık: \(spacing) pt"
+            : "Automatic values — width: \(width) pt, outer inset: \(inset) pt, spacing: \(spacing) pt"
+    }
+
+    func notchSizeText(width: Int, height: Int) -> String {
+        isTurkish
+            ? "Algılanan notch: \(width) × \(height) pt"
+            : "Detected notch: \(width) × \(height) pt"
+    }
+
+    // MARK: - Onboarding
+
+    var onboardingWindowTitle: String { isTurkish ? "Raf'a Hoş Geldin" : "Welcome to Raf" }
+
+    var onboardingWelcomeTitle: String { isTurkish ? "Raf'a hoş geldin" : "Welcome to Raf" }
+
+    var onboardingWelcomeBody: String {
+        isTurkish
+            ? "Dosyalarını, panonu, müziğini ve zamanlayıcını tek bir ada altında topla. Bir dakikadan kısa sürer."
+            : "Keep your files, clipboard, music, and timers in one island. This takes less than a minute."
+    }
+
+    var onboardingOpenTip: String {
+        isTurkish
+            ? "Açmak için imleci ekranın üst ortasındaki notch'a getir — ya da ⌥Space'e bas."
+            : "Hover over the notch at the top center of the screen to open Raf — or press ⌥Space."
+    }
+
+    var onboardingDropTip: String {
+        isTurkish
+            ? "Dosya, görsel ve metinleri adanın üzerine sürükleyip bırak. Kaynak dosyalar hiç değişmez."
+            : "Drag files, images, and text onto the island. The original files are never touched."
+    }
+
+    var onboardingMenuTip: String {
+        isTurkish
+            ? "Menü çubuğundaki tepsi simgesi rafı açar; sağ tıklama hızlı eylemleri gösterir."
+            : "The tray icon in the menu bar opens the shelf; right-click it for quick actions."
+    }
+
+    var onboardingFeaturesTitle: String {
+        isTurkish ? "İçinde neler var?" : "What's inside"
+
+    }
+
+    var onboardingTimerFeature: String {
+        isTurkish
+            ? "Zamanlayıcı ve Pomodoro (25/5) — süre dolunca bildirim gelir, simge kapalı adada görünür."
+            : "Timer and Pomodoro (25/5) — you'll get notified when time is up, and the countdown shows in the closed island."
+    }
+
+    var onboardingClipboardFeature: String {
+        isTurkish
+            ? "Pano geçmişi: son metin, görsel ve dosyalar; sabitleme, OCR ve hızlı yapıştırma (⌘⇧V)."
+            : "Clipboard history: recent text, images, and files — with pinning, OCR, and quick paste (⌘⇧V)."
+    }
+
+    var onboardingMusicFeature: String {
+        isTurkish
+            ? "Şimdi Çalıyor müziği ve sıradaki takvim etkinliği / pil bilgisi kapalı adada."
+            : "Now Playing music, plus your next calendar event and battery, right in the closed island."
+    }
+
+    var onboardingIntelligenceFeature: String {
+        isTurkish
+            ? "Apple Intelligence sohbeti ve pano metni özetleri — hepsi bu Mac'te, cihaz içinde."
+            : "Apple Intelligence chat and clipboard summaries — all on-device, right on this Mac."
+    }
+
+    var onboardingLayoutTitle: String {
+        isTurkish ? "Kapalı ada görünümü" : "Closed island look"
+    }
+
+    var onboardingLayoutBody: String {
+        isTurkish
+            ? "Otomatik, her notch boyutunda dengeli durur. Özel seçersen değerleri kendin belirlersin; sonra Ayarlar'dan değiştirebilirsin."
+            : "Auto looks balanced on any notch size. Pick Custom to set the values yourself — you can change this later in Settings."
+    }
+
+    var onboardingFinishTitle: String { isTurkish ? "Hazırsın" : "You're all set" }
+
+    var onboardingBack: String { isTurkish ? "Geri" : "Back" }
+
+    var onboardingContinue: String { isTurkish ? "Devam" : "Continue" }
+
+    var onboardingSkip: String { isTurkish ? "Atla" : "Skip" }
+
+    var onboardingGetStarted: String { isTurkish ? "Başlayalım" : "Get Started" }
+
+    var showOnboardingAgain: String {
+        isTurkish ? "Hoş geldin ekranını tekrar göster" : "Show welcome screen again"
+    }
+
     // MARK: - Settings
 
     var settingsTitle: String { isTurkish ? "Raf Ayarları" : "Raf Settings" }

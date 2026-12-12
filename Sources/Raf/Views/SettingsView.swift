@@ -9,6 +9,7 @@ struct SettingsView: View {
     let onClearClipboardHistory: () -> Void
     let onCheckForUpdates: () -> Void
     let onShowHelp: () -> Void
+    let onShowOnboarding: () -> Void
 
     var body: some View {
         TabView {
@@ -123,6 +124,18 @@ struct SettingsView: View {
             )
 
             Section(model.strings.closedIslandSettingsTitle) {
+                Picker(model.strings.layoutModeTitle, selection: layoutModeBinding) {
+                    Text(model.strings.layoutAuto).tag(ClosedIslandLayoutMode.auto)
+                    Text(model.strings.layoutCustom).tag(ClosedIslandLayoutMode.custom)
+                }
+                .pickerStyle(.segmented)
+
+                if model.closedIslandLayoutMode == .auto {
+                    Text(model.strings.layoutAutoLockedHint)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                }
+
                 ForEach(Array(model.closedWidgetOrder.enumerated()), id: \.element) { index, widget in
                     let isEnabled = model.isClosedWidgetEnabled(widget)
 
@@ -232,6 +245,7 @@ struct SettingsView: View {
                         set: { model.setClosedWingWidth($0) }
                     )
                 )
+                .disabled(model.closedIslandLayoutMode == .auto)
 
                 NumericFieldRow(
                     title: model.strings.wingOuterInsetTitle,
@@ -242,6 +256,7 @@ struct SettingsView: View {
                         set: { model.setClosedWingPadding($0) }
                     )
                 )
+                .disabled(model.closedIslandLayoutMode == .auto)
 
                 NumericFieldRow(
                     title: model.strings.widgetSpacingTitle,
@@ -252,6 +267,7 @@ struct SettingsView: View {
                         set: { model.setClosedWidgetSpacing($0) }
                     )
                 )
+                .disabled(model.closedIslandLayoutMode == .auto)
 
                 NumericFieldRow(
                     title: model.strings.closedIslandHeightTitle,
@@ -262,6 +278,7 @@ struct SettingsView: View {
                         set: { model.setClosedIslandHeight($0) }
                     )
                 )
+                .disabled(model.closedIslandLayoutMode == .auto)
 
                 Text(model.strings.closedIslandNeedsPeekHint)
                     .font(.system(size: 11))
@@ -312,6 +329,9 @@ struct SettingsView: View {
             Button(model.strings.howToUse) {
                 onShowHelp()
             }
+            Button(model.strings.showOnboardingAgain) {
+                onShowOnboarding()
+            }
             Button(model.strings.quit) {
                 NSApp.terminate(nil)
             }
@@ -346,11 +366,19 @@ struct SettingsView: View {
     private var multiMonitorBinding: Binding<MultiMonitorBehavior> {
         Binding(get: { model.multiMonitorBehavior }, set: { model.setMultiMonitorBehavior($0) })
     }
+
+    private var layoutModeBinding: Binding<ClosedIslandLayoutMode> {
+        Binding(
+            get: { model.closedIslandLayoutMode },
+            set: { model.setClosedIslandLayoutMode($0) }
+        )
+    }
 }
 
 /// Numeric setting you type a value into (negatives accepted and clamped
-/// to the allowed range) instead of using stepper arrows.
-private struct NumericFieldRow: View {
+/// to the allowed range) instead of using stepper arrows. Shared with the
+/// onboarding flow.
+struct NumericFieldRow: View {
     let title: String
     let unit: String
     let range: ClosedRange<Int>

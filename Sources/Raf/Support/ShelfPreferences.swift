@@ -13,6 +13,23 @@ enum MultiMonitorBehavior: String, CaseIterable, Sendable {
     case primaryOnly
 }
 
+/// How the closed island's geometry (wing width/inset/spacing/height) is
+/// determined. In `.auto` the values derive from the physical notch size
+/// and the manual fields are locked; `.custom` uses the stored values.
+enum ClosedIslandLayoutMode: String, CaseIterable, Sendable {
+    case auto
+    case custom
+}
+
+/// The concrete closed-island geometry in effect, whichever mode produced it.
+struct ClosedIslandGeometry: Equatable, Sendable {
+    var wingWidth: CGFloat
+    var outerInset: CGFloat
+    var widgetSpacing: CGFloat
+    /// 0 = follow the compact (notch) height.
+    var islandHeight: CGFloat
+}
+
 /// A piece of information that can appear in a closed-island wing.
 enum ClosedIslandWidget: String, CaseIterable, Sendable {
     case items

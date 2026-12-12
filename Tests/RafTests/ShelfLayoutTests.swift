@@ -191,6 +191,21 @@ struct ShelfLayoutTests {
         #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 61)
     }
 
+    @Test("Automatic geometry scales with notch height and clamps")
+    func automaticGeometry() {
+        // Reference notch (37pt tall): the tuned reference values.
+        let reference = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 220, height: 37))
+        #expect(reference == ClosedIslandGeometry(wingWidth: 54, outerInset: 14, widgetSpacing: 8, islandHeight: 0))
+
+        // Very small notch: scale clamps at 0.8 so content still fits.
+        let small = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 180, height: 10))
+        #expect(small == ClosedIslandGeometry(wingWidth: 43, outerInset: 11, widgetSpacing: 6, islandHeight: 0))
+
+        // Very large notch: scale clamps at 1.4.
+        let large = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 320, height: 100))
+        #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 20, widgetSpacing: 11, islandHeight: 0))
+    }
+
     @Test("The window grows horizontally when the closed island is wider than the shelf")
     func windowWidthFollowsClosedIsland() {
         let normal = ShelfLayout.windowSize(forItemCount: 0, topInset: 8)

@@ -45,6 +45,10 @@ final class ShelfModel: ObservableObject {
 
     // MARK: Closed-island personalization
 
+    /// Auto (derived from the notch size) or custom (manual fields) layout.
+    @Published private(set) var closedIslandLayoutMode: ClosedIslandLayoutMode
+    /// Whether the first-launch onboarding has been finished or skipped.
+    @Published private(set) var hasCompletedOnboarding: Bool
     @Published private(set) var closedWidgetsEnabled: Set<ClosedIslandWidget>
     @Published private(set) var closedWidgetWings: [ClosedIslandWidget: ClosedIslandWing]
     @Published private(set) var closedWidgetOrder: [ClosedIslandWidget]
@@ -79,6 +83,8 @@ final class ShelfModel: ObservableObject {
     private static let batteryShowPercentTextKey = "raf.batteryShowPercentText.v1"
     private static let calendarLookaheadKey = "raf.calendarLookaheadMinutes.v1"
     private static let closedActivitiesCanOpenPeekKey = "raf.closedActivitiesCanOpenPeek.v1"
+    private static let closedIslandLayoutModeKey = "raf.closedIslandLayoutMode.v1"
+    private static let onboardingCompletedKey = "raf.onboardingCompleted.v1"
 
     private static func closedWingKey(for widget: ClosedIslandWidget) -> String {
         "raf.closedWing.\(widget.rawValue).v1"
@@ -160,6 +166,26 @@ final class ShelfModel: ObservableObject {
         self.closedIslandHeight =
             defaults.object(forKey: Self.closedIslandHeightKey) == nil
             ? 0 : min(96, max(0, defaults.integer(forKey: Self.closedIslandHeightKey)))
+
+        // Layout mode: stored choice wins. Without one, installs that
+        // already hand-tuned the geometry stay custom; everyone else
+        // (including fresh installs) gets the automatic layout.
+        let storedLayoutMode = defaults.string(forKey: Self.closedIslandLayoutModeKey)
+        if let storedLayoutMode, let parsedMode = ClosedIslandLayoutMode(rawValue: storedLayoutMode) {
+            self.closedIslandLayoutMode = parsedMode
+        } else {
+            let manualKeys = [
+                Self.closedWingWidthKey, Self.closedWingPaddingKey, Self.closedWidgetSpacingKey,
+                Self.closedIslandHeightKey,
+            ]
+            let hadManualLayout = manualKeys.contains { defaults.object(forKey: $0) != nil }
+            self.closedIslandLayoutMode = hadManualLayout ? .custom : .auto
+        }
+
+        self.hasCompletedOnboarding =
+            defaults.object(forKey: Self.onboardingCompletedKey) == nil
+            ? false : defaults.bool(forKey: Self.onboardingCompletedKey)
+
         self.batteryLowThreshold =
             defaults.object(forKey: Self.batteryLowThresholdKey) == nil
             ? 20 : min(90, max(5, defaults.integer(forKey: Self.batteryLowThresholdKey)))
@@ -298,11 +324,41 @@ final class ShelfModel: ObservableObject {
         defaults.set(clamped, forKey: Self.closedIslandHeightKey)
     }
 
+    func setClosedIslandLayoutMode(_ mode: ClosedIslandLayoutMode) {
+        guard closedIslandLayoutMode != mode else { return }
+        closedIslandLayoutMode = mode
+        defaults.set(mode.rawValue, forKey: Self.closedIslandLayoutModeKey)
+    }
+
+    /// Marks the first-launch onboarding as finished (also used for Skip).
+    func completeOnboarding() {
+        guard !hasCompletedOnboarding else { return }
+        hasCompletedOnboarding = true
+        defaults.set(true, forKey: Self.onboardingCompletedKey)
+    }
+
+    /// The geometry actually in effect: automatic values derived from the
+    /// current compact (notch) size, or the stored manual values.
+    var closedIslandGeometry: ClosedIslandGeometry {
+        switch closedIslandLayoutMode {
+        case .auto:
+            return ShelfLayout.autoClosedIslandGeometry(compactSize: compactSize)
+        case .custom:
+            return ClosedIslandGeometry(
+                wingWidth: CGFloat(closedWingWidth),
+                outerInset: CGFloat(closedWingPadding),
+                widgetSpacing: CGFloat(closedWidgetSpacing),
+                islandHeight: CGFloat(closedIslandHeight)
+            )
+        }
+    }
+
     /// Effective height of the collapsed island. A custom height can grow
     /// the island below the notch but never shrinks it under the notch,
     /// which would misalign with the physical hardware.
     func closedDisplayHeight(compactHeight: CGFloat) -> CGFloat {
-        closedIslandHeight > 0 ? max(compactHeight, CGFloat(closedIslandHeight)) : compactHeight
+        let height = closedIslandGeometry.islandHeight
+        return height > 0 ? max(compactHeight, height) : compactHeight
     }
 
     func setBatteryLowThreshold(_ value: Int) {

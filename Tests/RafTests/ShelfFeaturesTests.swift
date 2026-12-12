@@ -236,6 +236,9 @@ struct ShelfFeaturesTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let model = ShelfModel(defaults: defaults)
+        #expect(model.closedIslandLayoutMode == .auto)
+        #expect(!model.hasCompletedOnboarding)
+        #expect(model.closedIslandGeometry == ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize))
         #expect(model.closedWingWidth == 54)
         #expect(model.closedWingPadding == 14)
         #expect(model.closedWidgetSpacing == 8)
@@ -371,11 +374,47 @@ struct ShelfFeaturesTests {
         #expect(model.closedWidgetSpacing == 0)
         model.setClosedIslandHeight(200)
         #expect(model.closedIslandHeight == 96)
+        // In auto mode the stored height is ignored: the notch height wins.
+        #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
+        model.setClosedIslandLayoutMode(.custom)
         #expect(model.closedDisplayHeight(compactHeight: 37) == 96)
         model.setClosedIslandHeight(20)
         #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
         model.setClosedIslandHeight(0)
         #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
+    }
+
+    @Test("Layout mode and onboarding completion persist; manual layout implies custom")
+    @MainActor
+    func layoutModeAndOnboardingPersistence() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.closedIslandLayoutMode == .auto)
+        #expect(!model.hasCompletedOnboarding)
+
+        model.setClosedWingWidth(20)
+        model.setClosedIslandLayoutMode(.custom)
+        model.completeOnboarding()
+        #expect(model.closedIslandGeometry.wingWidth == 20)
+
+        let reloaded = ShelfModel(defaults: defaults)
+        #expect(reloaded.closedIslandLayoutMode == .custom)
+        #expect(reloaded.hasCompletedOnboarding)
+        #expect(reloaded.closedIslandGeometry.wingWidth == 20)
+
+        // An install that hand-tuned the geometry before the mode existed
+        // is inferred as custom instead of being reset to auto.
+        let legacySuite = "raf.test.\(UUID().uuidString)"
+        let legacyDefaults = UserDefaults(suiteName: legacySuite)!
+        defer { legacyDefaults.removePersistentDomain(forName: legacySuite) }
+        legacyDefaults.set(20, forKey: "raf.closedWingWidth.v1")
+
+        let legacy = ShelfModel(defaults: legacyDefaults)
+        #expect(legacy.closedIslandLayoutMode == .custom)
+        #expect(legacy.closedIslandGeometry.wingWidth == 20)
     }
 
     @Test("Update versions compare component by component")

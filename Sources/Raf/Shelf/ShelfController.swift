@@ -26,6 +26,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let panel = ShelfPanel()
 
     private var settingsWindow: NSWindow?
+    private var onboardingWindow: NSWindow?
 
     private var hotkeyManager: GlobalHotkeyManager?
     private var keyMonitor: Any?
@@ -93,6 +94,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
         activities.start()
         startPolling()
+
+        if !model.hasCompletedOnboarding {
+            presentOnboarding()
+        }
 
         if UpdateChecker.automaticCheckDue {
             Task { @MainActor [weak self] in
@@ -355,6 +360,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .store(in: &cancellables)
 
         model.$closedWidgetOrder
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedIslandLayoutMode
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
@@ -706,14 +721,15 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     }
 
     private func currentClosedIslandWidth() -> CGFloat {
-        ShelfLayout.closedIslandWidth(
+        let geometry = model.closedIslandGeometry
+        return ShelfLayout.closedIslandWidth(
             compactWidth: model.compactSize.width,
             leftWidgets: closedWidgets(on: .left),
             rightWidgets: closedWidgets(on: .right),
-            minimumWingWidth: CGFloat(model.closedWingWidth),
+            minimumWingWidth: geometry.wingWidth,
             itemCount: model.items.count,
-            padding: CGFloat(model.closedWingPadding),
-            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+            padding: geometry.outerInset,
+            widgetSpacing: geometry.widgetSpacing
         )
     }
 
@@ -1152,6 +1168,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             },
             onShowHelp: { [weak self] in
                 self?.presentHelp()
+            },
+            onShowOnboarding: { [weak self] in
+                self?.presentOnboarding()
             }
         )
 
@@ -1166,6 +1185,38 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         window.isReleasedWhenClosed = false
         window.center()
         settingsWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// First-launch welcome flow (also replayable from Settings → About).
+    /// Finishing or skipping marks onboarding complete; closing the window
+    /// without finishing leaves it incomplete, so it shows again next launch.
+    private func presentOnboarding() {
+        NSApp.activate(ignoringOtherApps: true)
+
+        if let onboardingWindow {
+            onboardingWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let rootView = OnboardingView(model: model) { [weak self] in
+            guard let self else { return }
+            self.model.completeOnboarding()
+            self.onboardingWindow?.close()
+            self.onboardingWindow = nil
+        }
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 460),
+            styleMask: [.titled, .closable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = model.strings.onboardingWindowTitle
+        window.contentView = NSHostingView(rootView: rootView)
+        window.isReleasedWhenClosed = false
+        window.center()
+        onboardingWindow = window
         window.makeKeyAndOrderFront(nil)
     }
 
