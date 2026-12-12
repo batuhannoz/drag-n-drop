@@ -117,6 +117,44 @@ final class ChatHistoryStore {
         return base.isEmpty ? "Fork" : "\(base) (fork)"
     }
 
+    /// Formats a conversation as readable Markdown for drag-and-drop export.
+    static func exportMarkdown(_ conversation: ChatConversation) -> String {
+        let title =
+            conversation.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Raf Chat"
+            : conversation.title
+        var lines = ["# \(title)", ""]
+        if !conversation.group.isEmpty {
+            lines.append("_Group: \(conversation.group)_")
+            lines.append("")
+        }
+        for message in conversation.messages where message.text != "__chat_error__" {
+            let speaker = message.isUser ? "User" : "Assistant"
+            lines.append("**\(speaker):**")
+            lines.append(message.text)
+            if !message.attachmentNames.isEmpty {
+                lines.append("")
+                lines.append("_Attachments: \(message.attachmentNames.joined(separator: ", "))_")
+            }
+            lines.append("")
+        }
+        return lines.joined(separator: "\n")
+    }
+
+    /// Safe `.md` filename for exporting a conversation.
+    static func exportFilename(_ conversation: ChatConversation) -> String {
+        let raw =
+            conversation.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? "Raf-Chat"
+            : conversation.title
+        let sanitized = raw.replacingOccurrences(
+            of: #"[/\\:?*"<>|]"#,
+            with: "-",
+            options: .regularExpression
+        )
+        return "\(String(sanitized.prefix(48))).md"
+    }
+
     // MARK: - Persistence
 
     private func load() {

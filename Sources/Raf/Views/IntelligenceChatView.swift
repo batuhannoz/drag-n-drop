@@ -494,9 +494,18 @@ struct IntelligenceChatView: View {
                                     .font(.system(size: 9.5, weight: .semibold))
                                     .foregroundStyle(Color.white.opacity(0.45))
                                     .textCase(.uppercase)
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .padding(.vertical, 2)
+                                    .contentShape(Rectangle())
+                                    .onDrop(of: [UTType.plainText], isTargeted: nil) { providers in
+                                        handleGroupDrop(providers: providers, targetGroup: section.group)
+                                    }
 
                                 ForEach(section.items) { conversation in
                                     historyRow(conversation)
+                                        .onDrag {
+                                            dragProvider(for: conversation)
+                                        }
                                 }
                             }
                         }
@@ -506,6 +515,44 @@ struct IntelligenceChatView: View {
                 .frame(maxHeight: .infinity)
             }
         }
+    }
+
+    private func dragProvider(for conversation: ChatConversation) -> NSItemProvider {
+        let exportURL = FileManager.default.temporaryDirectory
+            .appendingPathComponent(ChatHistoryStore.exportFilename(conversation))
+        let markdown = ChatHistoryStore.exportMarkdown(conversation)
+        try? markdown.write(to: exportURL, atomically: true, encoding: .utf8)
+
+        let provider = NSItemProvider(object: exportURL as NSURL)
+        provider.registerDataRepresentation(
+            forTypeIdentifier: UTType.plainText.identifier,
+            visibility: .ownProcess
+        ) { completion in
+            completion(Data(conversation.id.uuidString.utf8), nil)
+            return nil
+        }
+        return provider
+    }
+
+    private func handleGroupDrop(providers: [NSItemProvider], targetGroup: String) -> Bool {
+        guard
+            let provider = providers.first(where: {
+                $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier)
+            })
+        else {
+            return false
+        }
+        provider.loadDataRepresentation(forTypeIdentifier: UTType.plainText.identifier) { data, _ in
+            guard let data,
+                let raw = String(data: data, encoding: .utf8)?
+                    .trimmingCharacters(in: .whitespacesAndNewlines),
+                let id = UUID(uuidString: raw)
+            else { return }
+            DispatchQueue.main.async {
+                chat.setConversationGroup(id: id, group: targetGroup)
+            }
+        }
+        return true
     }
 
     private func historyRow(_ conversation: ChatConversation) -> some View {
