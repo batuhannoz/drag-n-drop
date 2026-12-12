@@ -12,6 +12,18 @@ fi
 ./build.sh release
 swift Tools/GenerateDMGBackground.swift
 
+SIGN_IDENTITY="${DEVELOPER_ID_NAME:-}"
+if [ -z "$SIGN_IDENTITY" ]; then
+	SIGN_IDENTITY="$(security find-identity -v -p codesigning 2>/dev/null | sed -n 's/.*"\(Developer ID Application: [^"]*\)".*/\1/p' | head -n 1 || true)"
+fi
+
+if [ -n "$SIGN_IDENTITY" ]; then
+	echo "Signing Raf.app with: $SIGN_IDENTITY"
+	codesign --force --deep --options runtime --timestamp --sign "$SIGN_IDENTITY" "build/Raf.app"
+else
+	echo "warning: No 'Developer ID Application' certificate found; Raf.dmg will not be notarized." >&2
+fi
+
 rm -f Raf.dmg
 
 create-dmg \
@@ -26,5 +38,17 @@ create-dmg \
 	--app-drop-link 485 170 \
 	"Raf.dmg" \
 	"build/Raf.app"
+
+if [ -n "$SIGN_IDENTITY" ]; then
+	codesign --force --timestamp --sign "$SIGN_IDENTITY" "Raf.dmg"
+	if [ -n "${NOTARY_PROFILE:-}" ]; then
+		echo "Submitting Raf.dmg for notarization (profile: $NOTARY_PROFILE)..."
+		xcrun notarytool submit "Raf.dmg" --keychain-profile "$NOTARY_PROFILE" --wait
+		xcrun stapler staple "Raf.dmg"
+		echo "Notarized and stapled Raf.dmg"
+	else
+		echo "warning: NOTARY_PROFILE is not set; skipping notarization. Run: xcrun notarytool store-credentials <profile> ..." >&2
+	fi
+fi
 
 echo "Built Raf.dmg"
