@@ -104,7 +104,9 @@ final class IslandCatController: ObservableObject {
     /// When music starts while the cat sleeps, it angrily runs off to the
     /// other wing (red anger mark overhead) and disappears there.
     func fleeToOtherWing() {
-        guard isVisible, action == .sleeping else { return }
+        // Also accept .stretching: wakeUp() may run first on the same icon
+        // change and start the wake stretch — the angry run overrides it.
+        guard isVisible, action == .sleeping || action == .stretching else { return }
         walkTask?.cancel()
         lastAppearance = Date()
 
@@ -115,13 +117,13 @@ final class IslandCatController: ObservableObject {
 
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let steps = 16
+            let steps = 24
             for step in 0...steps {
                 if Task.isCancelled { return }
                 let t = CGFloat(step) / CGFloat(steps)
                 progress = start + (target - start) * t
                 stepPhase.toggle()
-                try? await Task.sleep(nanoseconds: 70_000_000)
+                try? await Task.sleep(nanoseconds: 80_000_000)
             }
             guard !Task.isCancelled else { return }
             isVisible = false
