@@ -98,6 +98,7 @@ struct ShelfView: View {
                 hasChat: hasChat
             )
             .frame(width: ShelfLayout.width, height: bubbleHeight)
+            .animation(.easeInOut(duration: 0.22), value: hasChat)
             .opacity(model.isExpanded ? 1 : 0)
 
             if !model.isExpanded && peekActive {
@@ -225,38 +226,17 @@ struct ShelfView: View {
 
     @ViewBuilder
     private func islandCatOverlay(width: CGFloat, height: CGFloat) -> some View {
-        let travelWidth = max(40, width - 28)
+        let travelWidth = max(40, width - 32)
         let xOffset = (islandCat.progress - 0.5) * travelWidth
-        let bob: CGFloat = islandCat.action == .walking ? (islandCat.stepPhase ? -1.2 : 0.4) : 0
-        let stretchX: CGFloat =
-            (islandCat.facingRight ? 1 : -1) * (islandCat.action == .stretching ? 1.15 : 1.0)
-        let stretchY: CGFloat = islandCat.action == .stretching ? 0.88 : 1.0
 
-        HStack(spacing: 3) {
-            if islandCat.action == .eating {
-                Image(systemName: "fish.fill")
-                    .font(.system(size: 8.5, weight: .semibold))
-                    .foregroundStyle(Color.orange)
-                    .rotationEffect(.degrees(islandCat.stepPhase ? -8 : 8))
-            }
-
-            Image(systemName: "cat.fill")
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.92))
-                .scaleEffect(x: stretchX, y: stretchY)
-                .rotationEffect(
-                    .degrees(islandCat.action == .eating && islandCat.stepPhase ? 12 : 0)
-                )
-
-            if islandCat.action == .sleeping {
-                Text(islandCat.stepPhase ? "zZ" : "Zz")
-                    .font(.system(size: 8, weight: .bold, design: .rounded))
-                    .foregroundStyle(Color.white.opacity(0.75))
-            }
-        }
-        .offset(x: xOffset, y: bob)
+        PixelCatView(
+            action: islandCat.action,
+            stepPhase: islandCat.stepPhase,
+            facingRight: islandCat.facingRight
+        )
+        .offset(x: xOffset)
         .frame(width: width, height: height, alignment: .bottom)
-        .padding(.bottom, 4)
+        .padding(.bottom, 3)
         .animation(.linear(duration: 0.16), value: islandCat.progress)
         .allowsHitTesting(false)
     }
