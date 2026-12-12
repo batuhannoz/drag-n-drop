@@ -121,6 +121,11 @@ struct ShelfView: View {
         .background { bubbleBackground }
         .overlay { border }
         .overlay { dropHighlight }
+        .overlay(alignment: .bottom) {
+            if !model.isExpanded, islandCat.isVisible {
+                islandCatOverlay(width: collapsedWidth, height: collapsedHeight)
+            }
+        }
         .overlay(alignment: .bottom) { toast }
         .clipShape(IslandShape())
         .offset(x: model.isExpanded ? 0 : collapsedOffsetX)
