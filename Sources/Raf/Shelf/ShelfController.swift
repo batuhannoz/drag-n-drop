@@ -712,7 +712,6 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             rightWidgets: closedWidgets(on: .right),
             minimumWingWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
-            padding: CGFloat(model.closedWingPadding),
             widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
     }

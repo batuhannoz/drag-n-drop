@@ -70,14 +70,26 @@ struct ShelfView: View {
             widgets: leftWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
-            padding: CGFloat(model.closedWingPadding),
             widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
-            padding: CGFloat(model.closedWingPadding),
+            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+        )
+        let leftWingPadding = ShelfLayout.closedWingEffectivePadding(
+            widgets: leftWidgets,
+            targetWidth: CGFloat(model.closedWingWidth),
+            itemCount: model.items.count,
+            preferredPadding: CGFloat(model.closedWingPadding),
+            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+        )
+        let rightWingPadding = ShelfLayout.closedWingEffectivePadding(
+            widgets: rightWidgets,
+            targetWidth: CGFloat(model.closedWingWidth),
+            itemCount: model.items.count,
+            preferredPadding: CGFloat(model.closedWingPadding),
             widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
@@ -102,7 +114,9 @@ struct ShelfView: View {
                     leftWidgets: leftWidgets,
                     rightWidgets: rightWidgets,
                     leftWingWidth: leftWingWidth,
-                    rightWingWidth: rightWingWidth
+                    rightWingWidth: rightWingWidth,
+                    leftWingPadding: leftWingPadding,
+                    rightWingPadding: rightWingPadding
                 )
                 .frame(width: collapsedWidth, height: collapsedHeight)
             }
@@ -202,10 +216,17 @@ struct ShelfView: View {
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
         leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat
+        rightWingWidth: CGFloat,
+        leftWingPadding: CGFloat,
+        rightWingPadding: CGFloat
     ) -> some View {
         HStack(spacing: 0) {
-            closedWing(widgets: leftWidgets, width: leftWingWidth, alignment: .leading)
+            closedWing(
+                widgets: leftWidgets,
+                width: leftWingWidth,
+                padding: leftWingPadding,
+                alignment: .leading
+            )
 
             Color.clear
                 .frame(
@@ -213,7 +234,12 @@ struct ShelfView: View {
                     height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
                 )
 
-            closedWing(widgets: rightWidgets, width: rightWingWidth, alignment: .trailing)
+            closedWing(
+                widgets: rightWidgets,
+                width: rightWingWidth,
+                padding: rightWingPadding,
+                alignment: .trailing
+            )
         }
     }
 
@@ -221,6 +247,7 @@ struct ShelfView: View {
     private func closedWing(
         widgets: [ClosedIslandWidget],
         width: CGFloat,
+        padding: CGFloat,
         alignment: HorizontalAlignment
     ) -> some View {
         if !widgets.isEmpty {
@@ -236,7 +263,7 @@ struct ShelfView: View {
             // Padding must come BEFORE the frame: applied after, it would
             // add 12pt outside `width` and the wing would overflow the
             // island, getting clipped by IslandShape on both sides.
-            .padding(.horizontal, CGFloat(model.closedWingPadding))
+            .padding(.horizontal, padding)
             .frame(
                 width: width,
                 height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
