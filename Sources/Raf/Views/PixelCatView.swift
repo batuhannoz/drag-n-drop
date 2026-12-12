@@ -22,6 +22,20 @@ struct PixelCatView: View {
     /// Just petted: happy face with floating hearts.
     var loved: Bool = false
 
+    /// Drives the ambient particle drift (snow, leaves, petals, sparkles).
+    @State private var ambientTick = 0
+
+    /// Season-matched ambient effect; a bare cat still gets the current
+    /// season's weather-so-far (snow in winter, leaves in autumn, …).
+    private var ambientEffect: CatAmbientEffect {
+        let source = outfit == .none ? CatOutfit.seasonalOutfit() : outfit
+        return source.ambientEffect
+    }
+
+    private var ambientActive: Bool {
+        action == .walking && ambientEffect != .none
+    }
+
     private var dancingActive: Bool {
         dance && action != .sleeping && action != .fleeing && !loved
     }
@@ -54,30 +68,41 @@ struct PixelCatView: View {
                 yarnView
             }
 
+            // Ambient particles (snow, leaves, petals, sparkles) drift
+            // behind the cat while it walks. The slot grows symmetrically
+            // around the cat, so the cat's center — and therefore the
+            // walker's xOffset math in the overlay — never moves.
             ZStack {
-                Canvas { context, _ in
-                    let p: CGFloat = 1.6
-                    let grid = displayGrid
-                    let cols = grid.first?.count ?? 12
+                if ambientActive {
+                    ambientCanvas
+                }
 
-                    for (y, row) in grid.enumerated() {
-                        for (x, cell) in row.enumerated() where cell != 0 {
-                            let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
-                            let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
-                            let color: Color =
-                                cell == 2
-                                ? eyeColor
-                                : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : furColor)
-                            context.fill(Path(rect), with: .color(color))
+                ZStack {
+                    Canvas { context, _ in
+                        let p: CGFloat = 1.6
+                        let grid = displayGrid
+                        let cols = grid.first?.count ?? 12
+
+                        for (y, row) in grid.enumerated() {
+                            for (x, cell) in row.enumerated() where cell != 0 {
+                                let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
+                                let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
+                                let color: Color =
+                                    cell == 2
+                                    ? eyeColor
+                                    : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : furColor)
+                                context.fill(Path(rect), with: .color(color))
+                            }
                         }
                     }
-                }
 
-                if activeOutfit != .none {
-                    accessoryCanvas
+                    if activeOutfit != .none {
+                        accessoryCanvas
+                    }
                 }
+                .frame(width: 20, height: 16)
             }
-            .frame(width: 20, height: 16)
+            .frame(width: ambientActive ? 44 : 20, height: ambientActive ? 28 : 16)
             .offset(y: dancingActive && stepPhase ? -1.5 : 0)
             .animation(.linear(duration: 0.16), value: stepPhase)
 
@@ -114,6 +139,97 @@ struct PixelCatView: View {
                 .offset(y: -4)
             }
         }
+        .task(id: ambientActive) {
+            guard ambientActive else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 160_000_000)
+                guard !Task.isCancelled else { return }
+                ambientTick += 1
+            }
+        }
+    }
+
+    /// Seasonal particles drifting around the walking cat, on a 44×28
+    /// canvas behind it. Positions are deterministic functions of
+    /// `ambientTick` (no randomness to re-roll per redraw): each particle
+    /// falls/rises at its own speed and wraps around the canvas edges.
+    private var ambientCanvas: some View {
+        Canvas { context, size in
+            let width = size.width
+            let height = size.height
+            let tick = CGFloat(ambientTick)
+
+            for i in 0..<14 {
+                let seedX = CGFloat((i * 37 + 11) % 43)
+                let seedY = CGFloat((i * 23 + 5) % 27)
+                let wobble = sin(tick * 0.35 + CGFloat(i) * 1.7)
+
+                switch ambientEffect {
+                case .none:
+                    break
+
+                case .snow:
+                    let y = (seedY + tick * (0.7 + CGFloat(i % 3) * 0.25)).truncatingRemainder(dividingBy: height)
+                    let x = min(max(seedX + wobble * 1.5, 0), width - 2)
+                    let s: CGFloat = i % 4 == 0 ? 2.2 : 1.4
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: x, y: y, width: s, height: s)),
+                        with: .color(.white.opacity(0.85))
+                    )
+
+                case .fallingLeaves, .spookyLeaves:
+                    let y = (seedY + tick * (0.45 + CGFloat(i % 3) * 0.2)).truncatingRemainder(dividingBy: height)
+                    let x = min(max(seedX + wobble * 3, 0), width - 4)
+                    let flutter = (ambientTick / 3 + i) % 2 == 0
+                    let leafWidth: CGFloat = flutter ? 4 : 2.4
+                    let leafHeight: CGFloat = flutter ? 2.2 : 3.6
+                    let palette: [Color] =
+                        ambientEffect == .spookyLeaves
+                        ? [
+                            Color(red: 0.62, green: 0.45, blue: 0.95),
+                            Color(red: 1.0, green: 0.55, blue: 0.15),
+                            Color(red: 0.45, green: 0.3, blue: 0.75),
+                        ]
+                        : [
+                            Color(red: 0.95, green: 0.55, blue: 0.2),
+                            Color(red: 0.85, green: 0.35, blue: 0.18),
+                            Color(red: 0.9, green: 0.68, blue: 0.25),
+                        ]
+                    context.fill(
+                        Path(CGRect(x: x, y: y, width: leafWidth, height: leafHeight)),
+                        with: .color(palette[i % palette.count])
+                    )
+                    // Stem pixel trailing the leaf.
+                    context.fill(
+                        Path(CGRect(x: x + leafWidth - 1, y: y - 1, width: 1.2, height: 1.2)),
+                        with: .color(palette[(i + 1) % palette.count])
+                    )
+
+                case .petals:
+                    let y = (seedY + tick * (0.4 + CGFloat(i % 3) * 0.18)).truncatingRemainder(dividingBy: height)
+                    let x = min(max(seedX + wobble * 2.5, 0), width - 3)
+                    context.fill(
+                        Path(ellipseIn: CGRect(x: x, y: y, width: 3, height: 2)),
+                        with: .color(Color(red: 1.0, green: 0.72, blue: 0.82).opacity(0.9))
+                    )
+
+                case .sparkles:
+                    // Golden plus-sparkles rising and twinkling.
+                    let risen = (seedY + tick * (0.5 + CGFloat(i % 3) * 0.2)).truncatingRemainder(dividingBy: height)
+                    let y = height - risen
+                    let x = min(max(seedX + wobble * 1.2, 0), width - 3)
+                    let bright = (ambientTick + i) % 4 < 2
+                    let gold = Color(red: 1.0, green: 0.85, blue: 0.4).opacity(bright ? 0.95 : 0.45)
+                    if bright {
+                        context.fill(Path(CGRect(x: x, y: y + 1, width: 3, height: 1)), with: .color(gold))
+                        context.fill(Path(CGRect(x: x + 1, y: y, width: 1, height: 3)), with: .color(gold))
+                    } else {
+                        context.fill(Path(CGRect(x: x + 1, y: y + 1, width: 1.2, height: 1.2)), with: .color(gold))
+                    }
+                }
+            }
+        }
+        .frame(width: 44, height: 28)
     }
 
     /// Floating pixel hearts while the cat is petted.

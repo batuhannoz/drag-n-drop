@@ -77,6 +77,30 @@ enum CatOutfit: String, CaseIterable, Sendable {
     }
 }
 
+/// Ambient particles drifting around the walking cat, tied to the season.
+enum CatAmbientEffect: Sendable {
+    case none
+    case snow
+    case fallingLeaves
+    case spookyLeaves
+    case petals
+    case sparkles
+}
+
+extension CatOutfit {
+    /// The ambient effect that belongs with this outfit/season.
+    var ambientEffect: CatAmbientEffect {
+        switch self {
+        case .winter, .christmas: return .snow
+        case .autumn: return .fallingLeaves
+        case .halloween: return .spookyLeaves
+        case .spring: return .petals
+        case .summer: return .sparkles
+        case .none, .party, .glasses: return .none
+        }
+    }
+}
+
 /// The user's outfit choice: `.auto` follows the seasonal/event outfit,
 /// `.none` bare, everything else forces that outfit year-round.
 enum CatOutfitPreference: String, CaseIterable, Sendable {

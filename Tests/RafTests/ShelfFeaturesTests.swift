@@ -225,6 +225,35 @@ struct ShelfFeaturesTests {
         #expect(CatOutfitPreference.party.resolvedOutfit(on: date(12, 25), calendar: calendar) == .party)
     }
 
+    @Test("Ambient particles follow the outfit and season")
+    func catAmbientEffects() {
+        #expect(CatOutfit.winter.ambientEffect == .snow)
+        #expect(CatOutfit.christmas.ambientEffect == .snow)
+        #expect(CatOutfit.autumn.ambientEffect == .fallingLeaves)
+        #expect(CatOutfit.halloween.ambientEffect == .spookyLeaves)
+        #expect(CatOutfit.spring.ambientEffect == .petals)
+        #expect(CatOutfit.summer.ambientEffect == .sparkles)
+        #expect(CatOutfit.party.ambientEffect == .none)
+        #expect(CatOutfit.glasses.ambientEffect == .none)
+        #expect(CatOutfit.none.ambientEffect == .none)
+
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        func date(_ month: Int, _ day: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: month, day: day))!
+        }
+
+        // Auto season drives the particles (winter snow, Halloween leaves).
+        #expect(
+            CatOutfit.seasonalOutfit(on: date(1, 15), calendar: calendar).ambientEffect == .snow)
+        #expect(
+            CatOutfit.seasonalOutfit(on: date(10, 31), calendar: calendar).ambientEffect
+                == .spookyLeaves)
+        #expect(
+            CatOutfit.seasonalOutfit(on: date(9, 15), calendar: calendar).ambientEffect
+                == .fallingLeaves)
+    }
+
     @Test("Grid mode and group headers grow the list height")
     func gridAndGroupHeights() {
         let singleList = ShelfLayout.listHeight(forItemCount: 1)
