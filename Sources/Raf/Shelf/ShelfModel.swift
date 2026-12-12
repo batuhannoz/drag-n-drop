@@ -26,14 +26,35 @@ final class ShelfModel: ObservableObject {
     )
     @Published private(set) var toast: ShelfToast?
 
+    /// The UI language. English by default; changeable from the status menu.
+    @Published private(set) var language: AppLanguage
+
     private static let storageKey = "raf.shelf.paths.v1"
+    private static let languageKey = "raf.language.v1"
 
     private let defaults: UserDefaults
     private var toastTask: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        let storedLanguage = defaults.string(forKey: Self.languageKey)
+        self.language = storedLanguage.flatMap(AppLanguage.init(rawValue:)) ?? .english
         restore()
+    }
+
+    /// All user-facing strings for the current language.
+    var strings: AppStrings {
+        AppStrings(language: language)
+    }
+
+    /// Switches the UI language and persists the choice. Rows are rebuilt so
+    /// baked-in details such as "Folder" / "Klasör" follow the language too.
+    func setLanguage(_ newLanguage: AppLanguage) {
+        guard language != newLanguage else { return }
+
+        language = newLanguage
+        defaults.set(newLanguage.rawValue, forKey: Self.languageKey)
+        items = items.compactMap { ShelfItem.make(url: $0.url, language: newLanguage) }
     }
 
     var isEmpty: Bool {
@@ -41,7 +62,7 @@ final class ShelfModel: ObservableObject {
     }
 
     var countText: String {
-        items.count == 1 ? "1 öğe" : "\(items.count) öğe"
+        strings.countText(items.count)
     }
 
     // MARK: - Adding and removing
@@ -53,7 +74,10 @@ final class ShelfModel: ObservableObject {
         var newItems: [ShelfItem] = []
 
         for url in urls {
-            guard let item = ShelfItem.make(url: url), !knownPaths.contains(item.id) else {
+            guard
+                let item = ShelfItem.make(url: url, language: language),
+                !knownPaths.contains(item.id)
+            else {
                 continue
             }
 
@@ -62,14 +86,14 @@ final class ShelfModel: ObservableObject {
         }
 
         guard !newItems.isEmpty else {
-            showToast("Öğe zaten rafta", symbol: "info.circle.fill")
+            showToast(strings.itemAlreadyOnShelf, symbol: "info.circle.fill")
             return
         }
 
         items.insert(contentsOf: newItems, at: 0)
         persist()
         showToast(
-            newItems.count == 1 ? "1 öğe eklendi" : "\(newItems.count) öğe eklendi",
+            strings.itemsAddedText(newItems.count),
             symbol: "checkmark.circle.fill"
         )
     }
@@ -77,7 +101,7 @@ final class ShelfModel: ObservableObject {
     func remove(_ item: ShelfItem) {
         items.removeAll { $0.id == item.id }
         persist()
-        showToast("Raftan kaldırıldı", symbol: "minus.circle.fill")
+        showToast(strings.removedFromShelf, symbol: "minus.circle.fill")
     }
 
     func clear() {
@@ -85,7 +109,7 @@ final class ShelfModel: ObservableObject {
 
         items.removeAll()
         persist()
-        showToast("Raf temizlendi", symbol: "trash.fill")
+        showToast(strings.shelfCleared, symbol: "trash.fill")
     }
 
     // MARK: - Clipboard
@@ -94,12 +118,12 @@ final class ShelfModel: ObservableObject {
         guard !items.isEmpty else { return }
 
         guard writeToPasteboard(items) else {
-            showToast("Panoya yazılamadı", symbol: "exclamationmark.triangle.fill")
+            showToast(strings.clipboardWriteFailed, symbol: "exclamationmark.triangle.fill")
             return
         }
 
         showToast(
-            items.count == 1 ? "Kopyalandı" : "\(items.count) öğe kopyalandı",
+            strings.itemsCopiedText(items.count),
             symbol: "doc.on.doc.fill"
         )
     }
@@ -109,20 +133,20 @@ final class ShelfModel: ObservableObject {
     /// The file on disk is left untouched.
     func cut(_ item: ShelfItem) {
         guard writeToPasteboard([item]) else {
-            showToast("Panoya yazılamadı", symbol: "exclamationmark.triangle.fill")
+            showToast(strings.clipboardWriteFailed, symbol: "exclamationmark.triangle.fill")
             return
         }
 
         items.removeAll { $0.id == item.id }
         persist()
-        showToast("Kesildi", symbol: "scissors")
+        showToast(strings.cutDone, symbol: "scissors")
     }
 
     func pasteFromPasteboard() {
         let urls = Self.fileURLs(on: .general)
 
         guard !urls.isEmpty else {
-            showToast("Panoda dosya yok", symbol: "doc.on.clipboard")
+            showToast(strings.noFilesOnClipboard, symbol: "doc.on.clipboard")
             return
         }
 
@@ -135,7 +159,7 @@ final class ShelfModel: ObservableObject {
         guard let paths = defaults.stringArray(forKey: Self.storageKey) else { return }
 
         let restored = paths.compactMap { path in
-            ShelfItem.make(url: URL(fileURLWithPath: path))
+            ShelfItem.make(url: URL(fileURLWithPath: path), language: language)
         }
 
         items = restored

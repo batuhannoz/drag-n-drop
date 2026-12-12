@@ -471,7 +471,13 @@ final class ShelfController: NSObject {
     // MARK: - Status item
 
     @objc private func handleStatusItemClick(_ sender: NSStatusBarButton) {
-        if NSApp.currentEvent?.type == .rightMouseUp {
+        let event = NSApp.currentEvent
+        let isMenuClick =
+            event?.type == .rightMouseUp
+            || (event?.type == .leftMouseUp
+                && event?.modifierFlags.contains(.control) == true)
+
+        if isMenuClick {
             presentStatusMenu()
         } else {
             togglePanel()
@@ -487,72 +493,106 @@ final class ShelfController: NSObject {
     }
 
     private func presentStatusMenu() {
+        guard let item = statusItem, let button = item.button else { return }
+
+        // Presenting through the status item itself lets AppKit position and
+        // track the menu correctly at the top edge of the screen. The menu is
+        // only assigned for this presentation so plain left-clicks keep
+        // toggling the shelf instead of opening the menu.
+        item.menu = buildStatusMenu()
+        button.performClick(nil)
+        item.menu = nil
+    }
+
+    private func buildStatusMenu() -> NSMenu {
+        let strings = model.strings
         let menu = NSMenu()
         menu.autoenablesItems = false
 
-        let toggleTitle = panel.isVisible ? "Rafı Kapat" : "Rafı Aç"
         let toggleItem = NSMenuItem(
-            title: toggleTitle,
+            title: panel.isVisible ? strings.closeShelf : strings.openShelf,
             action: #selector(toggleFromStatusMenu),
             keyEquivalent: ""
         )
         toggleItem.target = self
         menu.addItem(toggleItem)
 
-        let addItem = NSMenuItem(
-            title: "Dosya Ekle…",
-            action: #selector(addFilesFromStatusMenu),
-            keyEquivalent: ""
+        menu.addItem(
+            menuItem(
+                title: strings.addFiles,
+                action: #selector(addFilesFromStatusMenu)
+            )
         )
-        addItem.target = self
-        menu.addItem(addItem)
 
         menu.addItem(.separator())
 
-        let copyItem = NSMenuItem(
-            title: "Tümünü Kopyala",
-            action: #selector(copyAllFromStatusMenu),
-            keyEquivalent: ""
+        let copyItem = menuItem(
+            title: strings.copyAll,
+            action: #selector(copyAllFromStatusMenu)
         )
-        copyItem.target = self
         copyItem.isEnabled = !model.items.isEmpty
         menu.addItem(copyItem)
 
-        let clearItem = NSMenuItem(
-            title: "Rafı Temizle",
-            action: #selector(clearFromStatusMenu),
-            keyEquivalent: ""
+        let clearItem = menuItem(
+            title: strings.clearShelf,
+            action: #selector(clearFromStatusMenu)
         )
-        clearItem.target = self
         clearItem.isEnabled = !model.items.isEmpty
         menu.addItem(clearItem)
 
         menu.addItem(.separator())
 
-        let helpItem = NSMenuItem(
-            title: "Nasıl Kullanılır?",
-            action: #selector(showHelpFromStatusMenu),
+        let languageItem = NSMenuItem(
+            title: strings.languageMenuTitle,
+            action: nil,
             keyEquivalent: ""
         )
-        helpItem.target = self
-        menu.addItem(helpItem)
+        let languageMenu = NSMenu()
+        languageMenu.autoenablesItems = false
+
+        for language in AppLanguage.allCases {
+            let item = NSMenuItem(
+                title: language.displayName,
+                action: language == .english
+                    ? #selector(selectEnglish)
+                    : #selector(selectTurkish),
+                keyEquivalent: ""
+            )
+            item.target = self
+            item.state = model.language == language ? .on : .off
+            languageMenu.addItem(item)
+        }
+
+        languageItem.submenu = languageMenu
+        menu.addItem(languageItem)
+
+        menu.addItem(
+            menuItem(
+                title: strings.howToUse,
+                action: #selector(showHelpFromStatusMenu)
+            )
+        )
 
         menu.addItem(.separator())
 
-        let quitItem = NSMenuItem(
-            title: "Raf'tan Çık",
+        let quitItem = menuItem(
+            title: strings.quit,
             action: #selector(quitFromStatusMenu),
             keyEquivalent: "q"
         )
-        quitItem.target = self
         menu.addItem(quitItem)
 
-        guard let button = statusItem?.button else { return }
-        menu.popUp(
-            positioning: nil,
-            at: NSPoint(x: 0, y: button.bounds.height + 4),
-            in: button
+        return menu
+    }
+
+    private func menuItem(title: String, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
+        let item = NSMenuItem(
+            title: title,
+            action: action,
+            keyEquivalent: keyEquivalent
         )
+        item.target = self
+        return item
     }
 
     @objc private func toggleFromStatusMenu() {
@@ -571,6 +611,14 @@ final class ShelfController: NSObject {
         NSApp.terminate(nil)
     }
 
+    @objc private func selectEnglish() {
+        model.setLanguage(.english)
+    }
+
+    @objc private func selectTurkish() {
+        model.setLanguage(.turkish)
+    }
+
     // MARK: - Add files
 
     @objc private func addFilesFromStatusMenu() {
@@ -584,9 +632,9 @@ final class ShelfController: NSObject {
         NSApp.activate()
 
         let openPanel = NSOpenPanel()
-        openPanel.title = "Rafa Dosya Ekle"
-        openPanel.prompt = "Ekle"
-        openPanel.message = "Rafa eklemek istediğiniz dosyaları veya klasörleri seçin."
+        openPanel.title = model.strings.addFilesPanelTitle
+        openPanel.prompt = model.strings.addFilesPanelPrompt
+        openPanel.message = model.strings.addFilesPanelMessage
         openPanel.canChooseFiles = true
         openPanel.canChooseDirectories = true
         openPanel.allowsMultipleSelection = true
@@ -613,18 +661,9 @@ final class ShelfController: NSObject {
         NSApp.activate()
 
         let alert = NSAlert()
-        alert.messageText = "Raf nasıl kullanılır?"
-        alert.informativeText = """
-            Rafı açmak için fareyi ekranın üst ortasına getirin.
-
-            Dosyaları veya klasörleri rafın üzerine sürükleyip bırakın. Bir öğenin \
-            üzerine geldiğinizde kopyalama, kesme ve kaldırma düğmeleri görünür. \
-            Öğeleri rafın dışına sürükleyerek de kopyalayabilirsiniz.
-
-            Menü çubuğundaki Raf simgesine tıklayarak rafı açabilir, sağ tıklayarak \
-            diğer işlemlere ulaşabilirsiniz.
-            """
-        alert.addButton(withTitle: "Tamam")
+        alert.messageText = model.strings.helpTitle
+        alert.informativeText = model.strings.helpBody
+        alert.addButton(withTitle: model.strings.ok)
         alert.runModal()
     }
 }

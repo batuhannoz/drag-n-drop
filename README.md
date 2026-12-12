@@ -30,10 +30,19 @@ DeepSeek V4.1 Flash model.
   reveal it in Finder.
 - **Menu bar:** Left-click the tray icon to open/close the shelf, right-click to
   add files, copy all, clear, get help, or quit.
+- **Languages:** English by default. Switch to Turkish anytime from the
+  Language submenu in the menu bar icon's menu; the choice is remembered.
 
 Raf never copies, moves, or deletes your files. It only stores references.
 **Cut** puts the path on the clipboard and removes it from the shelf; the file
 stays where it is on disk.
+
+## Download
+
+Download `Raf.dmg` from the
+[latest release](https://github.com/batuhannoz/drag-n-drop/releases/latest),
+open it, and drag Raf.app onto the Applications folder. If macOS blocks the
+first launch, right-click Raf.app in Applications and choose **Open**.
 
 ## Requirements
 

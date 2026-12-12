@@ -22,9 +22,11 @@ struct ShelfItem: Identifiable, Hashable {
 
     /// Creates a display model for an existing file URL.
     ///
-    /// Returns `nil` when the file no longer exists.
+    /// Returns `nil` when the file no longer exists. `language` only affects
+    /// the fallback folder detail shown when the system provides no type
+    /// description.
     @MainActor
-    static func make(url: URL) -> ShelfItem? {
+    static func make(url: URL, language: AppLanguage = .english) -> ShelfItem? {
         let standardizedURL = url.standardizedFileURL
         var isDirectory: ObjCBool = false
 
@@ -51,7 +53,7 @@ struct ShelfItem: Identifiable, Hashable {
             if let type = typeDescription, !type.isEmpty {
                 detail = type
             } else {
-                detail = "Klasör"
+                detail = AppStrings(language: language).folder
             }
         } else {
             let byteCount = Int64(resources?.fileSize ?? 0)

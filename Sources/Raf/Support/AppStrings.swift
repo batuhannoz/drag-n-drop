@@ -1,0 +1,168 @@
+import Foundation
+
+/// Languages the shelf UI can be shown in. English is the default; the user
+/// can switch from the status item menu.
+enum AppLanguage: String, CaseIterable, Sendable {
+    case english
+    case turkish
+
+    /// The language's own name, used in the language menu regardless of the
+    /// currently active language.
+    var displayName: String {
+        switch self {
+        case .english: return "English"
+        case .turkish: return "Türkçe"
+        }
+    }
+}
+
+/// Every user-facing string, resolved for one language.
+struct AppStrings: Sendable {
+    let language: AppLanguage
+
+    init(language: AppLanguage) {
+        self.language = language
+    }
+
+    private var isTurkish: Bool { language == .turkish }
+
+    // MARK: - Shelf header and footer
+
+    var pasteShelfItems: String { isTurkish ? "Yapıştır" : "Paste" }
+
+    var pasteHelp: String {
+        isTurkish ? "Panodaki dosyaları rafa ekle" : "Add files from the clipboard to the shelf"
+    }
+
+    var copyAll: String { isTurkish ? "Tümünü Kopyala" : "Copy All" }
+
+    var clear: String { isTurkish ? "Temizle" : "Clear" }
+
+    func countText(_ count: Int) -> String {
+        if isTurkish {
+            return count == 1 ? "1 öğe" : "\(count) öğe"
+        }
+        return count == 1 ? "1 item" : "\(count) items"
+    }
+
+    // MARK: - Empty state
+
+    var dropFilesHere: String { isTurkish ? "Dosyaları buraya bırakın" : "Drop files here" }
+
+    var emptyStateSubtitle: String {
+        isTurkish
+            ? "Rafı açmak için ekranın üst ortasına gelin."
+            : "Move to the top center of the screen to open Raf."
+    }
+
+    var orChooseFiles: String { isTurkish ? "veya dosya seçin" : "or choose files" }
+
+    // MARK: - Item rows
+
+    var open: String { isTurkish ? "Aç" : "Open" }
+
+    var revealInFinder: String { isTurkish ? "Finder'da Göster" : "Reveal in Finder" }
+
+    var copy: String { isTurkish ? "Kopyala" : "Copy" }
+
+    var copied: String { isTurkish ? "Kopyalandı" : "Copied" }
+
+    var cut: String { isTurkish ? "Kes" : "Cut" }
+
+    var removeFromShelf: String { isTurkish ? "Raftan Kaldır" : "Remove from Shelf" }
+
+    var folder: String { isTurkish ? "Klasör" : "Folder" }
+
+    // MARK: - Toasts
+
+    var itemAlreadyOnShelf: String {
+        isTurkish ? "Öğe zaten rafta" : "Item is already on the shelf"
+    }
+
+    func itemsAddedText(_ count: Int) -> String {
+        if isTurkish {
+            return count == 1 ? "1 öğe eklendi" : "\(count) öğe eklendi"
+        }
+        return count == 1 ? "1 item added" : "\(count) items added"
+    }
+
+    func itemsCopiedText(_ count: Int) -> String {
+        if isTurkish {
+            return count == 1 ? "Kopyalandı" : "\(count) öğe kopyalandı"
+        }
+        return count == 1 ? "Copied" : "\(count) items copied"
+    }
+
+    var removedFromShelf: String { isTurkish ? "Raftan kaldırıldı" : "Removed from shelf" }
+
+    var shelfCleared: String { isTurkish ? "Raf temizlendi" : "Shelf cleared" }
+
+    var cutDone: String { isTurkish ? "Kesildi" : "Cut" }
+
+    var clipboardWriteFailed: String {
+        isTurkish ? "Panoya yazılamadı" : "Couldn't copy to the clipboard"
+    }
+
+    var noFilesOnClipboard: String {
+        isTurkish ? "Panoda dosya yok" : "No files on the clipboard"
+    }
+
+    // MARK: - Status item menu
+
+    var openShelf: String { isTurkish ? "Rafı Aç" : "Open Raf" }
+
+    var closeShelf: String { isTurkish ? "Rafı Kapat" : "Close Raf" }
+
+    var addFiles: String { isTurkish ? "Dosya Ekle…" : "Add Files…" }
+
+    var clearShelf: String { isTurkish ? "Rafı Temizle" : "Clear Shelf" }
+
+    var languageMenuTitle: String { isTurkish ? "Dil" : "Language" }
+
+    var howToUse: String { isTurkish ? "Nasıl Kullanılır?" : "How to Use?" }
+
+    var quit: String { isTurkish ? "Raf'tan Çık" : "Quit Raf" }
+
+    // MARK: - Open panel
+
+    var addFilesPanelTitle: String { isTurkish ? "Rafa Dosya Ekle" : "Add Files to Shelf" }
+
+    var addFilesPanelPrompt: String { isTurkish ? "Ekle" : "Add" }
+
+    var addFilesPanelMessage: String {
+        isTurkish
+            ? "Rafa eklemek istediğiniz dosyaları veya klasörleri seçin."
+            : "Choose files or folders to add to the shelf."
+    }
+
+    // MARK: - Help alert
+
+    var helpTitle: String { isTurkish ? "Raf nasıl kullanılır?" : "How to use Raf?" }
+
+    var helpBody: String {
+        if isTurkish {
+            return """
+                Rafı açmak için fareyi ekranın üst ortasına getirin.
+
+                Dosyaları veya klasörleri rafın üzerine sürükleyip bırakın. Bir öğenin \
+                üzerine geldiğinizde kopyalama, kesme ve kaldırma düğmeleri görünür. \
+                Öğeleri rafın dışına sürükleyerek de kopyalayabilirsiniz.
+
+                Menü çubuğundaki Raf simgesine tıklayarak rafı açabilir, sağ tıklayarak \
+                diğer işlemlere ulaşabilirsiniz.
+                """
+        }
+        return """
+            Move the mouse to the top center of the screen to open Raf.
+
+            Drag and drop files or folders onto the shelf. When you hover an item, \
+            copy, cut, and remove buttons appear. You can also drag items out of \
+            the shelf to copy them.
+
+            Click the Raf icon in the menu bar to open the shelf, or right-click it \
+            for more actions.
+            """
+    }
+
+    var ok: String { isTurkish ? "Tamam" : "OK" }
+}

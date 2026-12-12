@@ -68,12 +68,12 @@ struct ShelfView: View {
             Spacer(minLength: 8)
 
             ShelfTextButton(
-                title: "Yapıştır",
+                title: model.strings.pasteShelfItems,
                 systemImage: "doc.on.clipboard"
             ) {
                 model.pasteFromPasteboard()
             }
-            .help("Panodaki dosyaları rafa ekle")
+            .help(model.strings.pasteHelp)
         }
         .padding(.horizontal, 12)
         .frame(height: ShelfLayout.headerHeight)
@@ -96,6 +96,7 @@ struct ShelfView: View {
                 ForEach(model.items) { item in
                     ShelfItemRow(
                         item: item,
+                        strings: model.strings,
                         onOpen: {
                             NSWorkspace.shared.open(item.url)
                         },
@@ -130,16 +131,16 @@ struct ShelfView: View {
                 )
                 .frame(height: 34)
 
-            Text("Dosyaları buraya bırakın")
+            Text(model.strings.dropFilesHere)
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(.white)
 
-            Text("Rafı açmak için ekranın üst ortasına gelin.")
+            Text(model.strings.emptyStateSubtitle)
                 .font(.system(size: 10.5))
                 .foregroundStyle(Color.white.opacity(0.55))
 
             ShelfTextButton(
-                title: "veya dosya seçin",
+                title: model.strings.orChooseFiles,
                 systemImage: "plus"
             ) {
                 onAddFiles()
@@ -171,14 +172,14 @@ struct ShelfView: View {
 
             if !model.items.isEmpty {
                 ShelfTextButton(
-                    title: "Tümünü Kopyala",
+                    title: model.strings.copyAll,
                     systemImage: "doc.on.doc"
                 ) {
                     model.copy(model.items)
                 }
 
                 ShelfTextButton(
-                    title: "Temizle",
+                    title: model.strings.clear,
                     systemImage: "trash",
                     tint: Color.white.opacity(0.55)
                 ) {

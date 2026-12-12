@@ -4,6 +4,7 @@ import SwiftUI
 /// A single file row with hover-only quick actions.
 struct ShelfItemRow: View {
     let item: ShelfItem
+    let strings: AppStrings
     let onOpen: () -> Void
     let onCopy: () -> Void
     let onCut: () -> Void
@@ -59,17 +60,17 @@ struct ShelfItemRow: View {
                 ?? NSItemProvider(object: item.url as NSURL)
         }
         .contextMenu {
-            Button("Aç") { onOpen() }
-            Button("Finder'da Göster") { onReveal() }
+            Button(strings.open) { onOpen() }
+            Button(strings.revealInFinder) { onReveal() }
 
             Divider()
 
-            Button("Kopyala") { onCopy() }
-            Button("Kes") { onCut() }
+            Button(strings.copy) { onCopy() }
+            Button(strings.cut) { onCut() }
 
             Divider()
 
-            Button("Raftan Kaldır", role: .destructive) { onRemove() }
+            Button(strings.removeFromShelf, role: .destructive) { onRemove() }
         }
         .help(item.url.path)
         .onDisappear {
@@ -81,7 +82,7 @@ struct ShelfItemRow: View {
         HStack(spacing: 1) {
             RowActionButton(
                 systemImage: didCopy ? "checkmark" : "doc.on.doc",
-                title: didCopy ? "Kopyalandı" : "Kopyala",
+                title: didCopy ? strings.copied : strings.copy,
                 tint: didCopy ? Color(nsColor: .systemGreen) : nil
             ) {
                 onCopy()
@@ -90,14 +91,14 @@ struct ShelfItemRow: View {
 
             RowActionButton(
                 systemImage: "scissors",
-                title: "Kes"
+                title: strings.cut
             ) {
                 onCut()
             }
 
             RowActionButton(
                 systemImage: "xmark",
-                title: "Raftan Kaldır"
+                title: strings.removeFromShelf
             ) {
                 onRemove()
             }
