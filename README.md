@@ -10,8 +10,6 @@ DeepSeek V4.1 Flash model.
 
 ## Showcase
 
-![Open shelf](docs/assets/raf-open.png)
-
 ![Sleeping island cat](docs/assets/raf-cat-sleeping.png)
 
 ## Features
