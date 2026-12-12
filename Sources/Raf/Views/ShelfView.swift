@@ -8,10 +8,12 @@ struct ShelfView: View {
     @ObservedObject var nowPlaying: NowPlayingController
     @ObservedObject var timer: ShelfTimerController
     @ObservedObject var clipboard: ClipboardHistoryController
+    @ObservedObject var activities: ClosedIslandController
     let onAddFiles: () -> Void
     let onQuickLook: (ShelfItem) -> Void
     let onShare: ([ShelfItem]) -> Void
     let onStartTimer: (Int) -> Void
+    let onStartPomodoro: () -> Void
     let onToggleClipboardHistory: () -> Void
     let onToggleMediaBar: () -> Void
     let onResetTimer: () -> Void
@@ -35,12 +37,16 @@ struct ShelfView: View {
         let leftPeekActive = !model.items.isEmpty
         let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
         let rightPeekActive = timer.isActive || (model.showMusicWhenClosed && playingMusic)
+        // Battery/calendar never open the peek on their own; they only fill
+        // the right wing of a peek that is already active (e.g. shelf items).
+        let activityActive = activities.nextEventStart != nil || activities.batteryPercent != nil
+        let rightWingActive = rightPeekActive || (leftPeekActive && activityActive)
         let collapsedWidth =
             model.compactSize.width
             + (leftPeekActive ? ShelfLayout.peekWingWidth : 0)
-            + (rightPeekActive ? ShelfLayout.peekWingWidth : 0)
+            + (rightWingActive ? ShelfLayout.peekWingWidth : 0)
         let collapsedOffsetX: CGFloat =
-            ((rightPeekActive ? ShelfLayout.peekWingWidth : 0)
+            ((rightWingActive ? ShelfLayout.peekWingWidth : 0)
                 - (leftPeekActive ? ShelfLayout.peekWingWidth : 0)) / 2
 
         ZStack(alignment: .top) {
@@ -54,10 +60,10 @@ struct ShelfView: View {
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
 
-            if !model.isExpanded && (leftPeekActive || rightPeekActive) {
+            if !model.isExpanded && (leftPeekActive || rightWingActive) {
                 collapsedPeekView(
                     leftActive: leftPeekActive,
-                    rightActive: rightPeekActive
+                    rightActive: rightWingActive
                 )
                 .frame(width: collapsedWidth, height: model.compactSize.height)
             }
@@ -104,7 +110,10 @@ struct ShelfView: View {
                     strings: model.strings,
                     onCopy: copyClipboardEntry,
                     onRemove: { clipboard.remove($0) },
-                    onClear: { clipboard.clear() }
+                    onClear: { clipboard.clear() },
+                    onTogglePin: { clipboard.togglePin($0) },
+                    onRecognizeText: recognizeClipboardImageText,
+                    onSummarize: summarizeClipboardEntry
                 )
                 hairline
             }
@@ -125,6 +134,18 @@ struct ShelfView: View {
 
             content
                 .frame(height: listHeight)
+
+            if !model.items.isEmpty {
+                hairline
+                SendToBar(
+                    strings: model.strings,
+                    onSendToFolder: { directory in
+                        model.copySendTargetsToDirectory(directory)
+                    },
+                    onSendByMail: sendByMail,
+                    onShare: { onShare(model.sendTargetItems) }
+                )
+            }
 
             if hasSelection {
                 hairline
@@ -167,6 +188,25 @@ struct ShelfView: View {
                         let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying })
                     {
                         collapsedMediaArtwork(for: playingItem)
+                    } else if let eventTime = activities.nextEventTimeText {
+                        HStack(spacing: 2) {
+                            Image(systemName: "calendar")
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(Color.accentColor)
+                            Text(eventTime)
+                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white)
+                        }
+                        .help(activities.nextEventTitle ?? model.strings.nextEventLabel)
+                    } else if let percent = activities.batteryPercent {
+                        HStack(spacing: 2) {
+                            Image(systemName: batterySymbol(for: percent))
+                                .font(.system(size: 10, weight: .semibold))
+                                .foregroundStyle(activities.isCharging ? Color.green : Color.white.opacity(0.75))
+                            Text("\(percent)%")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white)
+                        }
                     }
                 }
                 .frame(width: ShelfLayout.peekWingWidth, height: model.compactSize.height)
@@ -248,6 +288,12 @@ struct ShelfView: View {
                     onStartTimer(minutes)
                 }
             }
+
+            Divider()
+
+            Button(model.strings.startPomodoro) {
+                onStartPomodoro()
+            }
         } label: {
             Image(systemName: "timer")
                 .font(.system(size: 12.5, weight: .medium))
@@ -282,6 +328,55 @@ struct ShelfView: View {
             return image
         }
         return nowPlaying.applicationIcon(for: item.state.app)
+    }
+
+    private func batterySymbol(for percent: Int) -> String {
+        if activities.isCharging { return "battery.100.bolt" }
+        switch percent {
+        case 75...: return "battery.100"
+        case 50..<75: return "battery.75"
+        case 25..<50: return "battery.50"
+        default: return "battery.25"
+        }
+    }
+
+    private func sendByMail() {
+        let urls = model.sendTargetItems.map(\.url)
+        guard !urls.isEmpty, let service = NSSharingService(named: .composeEmail) else { return }
+        service.perform(withItems: urls)
+    }
+
+    private func recognizeClipboardImageText(_ entry: ClipboardEntry) {
+        guard let filename = entry.imageFilename,
+            let image = NSImage(contentsOf: ClipboardHistoryController.imageURL(for: filename))
+        else {
+            model.showToast(model.strings.clipboardHistoryUnavailable, symbol: "exclamationmark.triangle.fill")
+            return
+        }
+
+        Task { @MainActor in
+            if let text = await OCRService.recognizeText(in: image) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(text, forType: .string)
+                model.showToast(model.strings.clipboardHistoryCopied, symbol: "text.viewfinder")
+            } else {
+                model.showToast(model.strings.textRecognitionFailed, symbol: "exclamationmark.triangle.fill")
+            }
+        }
+    }
+
+    private func summarizeClipboardEntry(_ entry: ClipboardEntry) {
+        guard let text = entry.text else { return }
+
+        Task { @MainActor in
+            if let summary = await AppleIntelligence.summarize(text) {
+                NSPasteboard.general.clearContents()
+                NSPasteboard.general.setString(summary, forType: .string)
+                model.showToast(model.strings.summaryCopied, symbol: "sparkles")
+            } else {
+                model.showToast(model.strings.summaryUnavailable, symbol: "exclamationmark.triangle.fill")
+            }
+        }
     }
 
     private func copyClipboardEntry(_ entry: ClipboardEntry) {

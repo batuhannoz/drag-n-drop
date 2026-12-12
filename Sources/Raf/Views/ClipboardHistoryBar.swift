@@ -8,6 +8,9 @@ struct ClipboardHistoryBar: View {
     let onCopy: (ClipboardEntry) -> Void
     let onRemove: (ClipboardEntry) -> Void
     let onClear: () -> Void
+    let onTogglePin: (ClipboardEntry) -> Void
+    let onRecognizeText: (ClipboardEntry) -> Void
+    let onSummarize: (ClipboardEntry) -> Void
 
     var body: some View {
         VStack(spacing: 0) {
@@ -99,7 +102,24 @@ struct ClipboardHistoryBar: View {
         .help(entry.title)
         .contextMenu {
             Button(strings.copy) { onCopy(entry) }
+            Button(entry.isPinned ? strings.unpinFromHistory : strings.pinToHistory) {
+                onTogglePin(entry)
+            }
+            if entry.kind == .image {
+                Button(strings.copyTextFromImage) { onRecognizeText(entry) }
+            }
+            if entry.kind == .text, AppleIntelligence.isAvailable {
+                Button(strings.summarizeWithIntelligence) { onSummarize(entry) }
+            }
             Button(strings.removeFromHistory, role: .destructive) { onRemove(entry) }
+        }
+        .overlay(alignment: .topTrailing) {
+            if entry.isPinned {
+                Image(systemName: "pin.fill")
+                    .font(.system(size: 8, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+                    .offset(x: -4, y: 4)
+            }
         }
     }
 

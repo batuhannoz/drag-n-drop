@@ -22,6 +22,7 @@ enum ShelfLayout {
     static let mediaBarHeight: CGFloat = 48
     static let timerBarHeight: CGFloat = 38
     static let clipboardBarHeight: CGFloat = 92
+    static let sendBarHeight: CGFloat = 34
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
     static let rowHeight: CGFloat = 44
@@ -58,6 +59,9 @@ enum ShelfLayout {
         }
         if hasClipboard {
             height += clipboardBarHeight + 1
+        }
+        if count > 0 {
+            height += sendBarHeight + 1
         }
         if hasSelection {
             height += selectionBarHeight + 1

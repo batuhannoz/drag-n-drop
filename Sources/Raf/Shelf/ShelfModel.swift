@@ -38,6 +38,7 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var animateMusicVisualizer: Bool
     @Published private(set) var showMusicWhenClosed: Bool
     @Published private(set) var hideWhenFullScreen: Bool
+    @Published private(set) var quickPasteEnabled: Bool
 
     private static let storageKey = "raf.shelf.paths.v1"
     private static let pinnedKey = "raf.shelf.pinned.v1"
@@ -48,6 +49,7 @@ final class ShelfModel: ObservableObject {
     private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
+    private static let quickPasteKey = "raf.quickPaste.v1"
 
     private let defaults: UserDefaults
     private var lastSelectedID: String?
@@ -85,6 +87,12 @@ final class ShelfModel: ObservableObject {
             self.hideWhenFullScreen = true
         } else {
             self.hideWhenFullScreen = defaults.bool(forKey: Self.hideWhenFullScreenKey)
+        }
+
+        if defaults.object(forKey: Self.quickPasteKey) == nil {
+            self.quickPasteEnabled = true
+        } else {
+            self.quickPasteEnabled = defaults.bool(forKey: Self.quickPasteKey)
         }
 
         if defaults.object(forKey: Self.hotkeyKey) == nil {
@@ -142,6 +150,12 @@ final class ShelfModel: ObservableObject {
         guard hideWhenFullScreen != enabled else { return }
         hideWhenFullScreen = enabled
         defaults.set(enabled, forKey: Self.hideWhenFullScreenKey)
+    }
+
+    func setQuickPasteEnabled(_ enabled: Bool) {
+        guard quickPasteEnabled != enabled else { return }
+        quickPasteEnabled = enabled
+        defaults.set(enabled, forKey: Self.quickPasteKey)
     }
 
     func setGlobalHotkeyEnabled(_ enabled: Bool) {
@@ -292,6 +306,39 @@ final class ShelfModel: ObservableObject {
             showToast(strings.pinnedItemsKept, symbol: "pin.fill")
         } else {
             showToast(strings.shelfCleared, symbol: "trash.fill")
+        }
+    }
+
+    /// Items the send-to bar acts on: the multi-selection, or everything.
+    var sendTargetItems: [ShelfItem] {
+        selectedItems.isEmpty ? items : selectedItems
+    }
+
+    /// Copies the send targets into a folder without moving the originals.
+    func copySendTargetsToDirectory(_ directory: URL) {
+        let sources = sendTargetItems.map(\.url)
+        guard !sources.isEmpty else { return }
+
+        var copied = 0
+        for url in sources {
+            var target = directory.appendingPathComponent(url.lastPathComponent)
+            var suffix = 2
+            while FileManager.default.fileExists(atPath: target.path) {
+                let stem = url.deletingPathExtension().lastPathComponent
+                let ext = url.pathExtension
+                let renamed = ext.isEmpty ? "\(stem) \(suffix)" : "\(stem) \(suffix).\(ext)"
+                target = directory.appendingPathComponent(renamed)
+                suffix += 1
+            }
+            if (try? FileManager.default.copyItem(at: url, to: target)) != nil {
+                copied += 1
+            }
+        }
+
+        if copied > 0 {
+            showToast(strings.copiedToFolderText(copied), symbol: "folder.fill")
+        } else {
+            showToast(strings.clipboardWriteFailed, symbol: "exclamationmark.triangle.fill")
         }
     }
 

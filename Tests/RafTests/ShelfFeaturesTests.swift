@@ -115,6 +115,7 @@ struct ShelfFeaturesTests {
         let model = ShelfModel(defaults: defaults)
         #expect(model.showMusicWhenClosed)
         #expect(model.hideWhenFullScreen)
+        #expect(model.quickPasteEnabled)
         #expect(!model.isClipboardHistoryVisible)
     }
 
@@ -148,5 +149,92 @@ struct ShelfFeaturesTests {
         pasteboard.clearContents()
         #expect(history.copyToPasteboard(entry))
         #expect(pasteboard.string(forType: .string) == "first value")
+    }
+
+    @Test("Pinned clipboard entries sort first and survive clear")
+    @MainActor
+    func pinnedClipboardEntries() throws {
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("raf.test.\(UUID().uuidString)"))
+        let history = ClipboardHistoryController(storageDirectory: tempDir, pasteboard: pasteboard)
+
+        pasteboard.clearContents()
+        pasteboard.setString("alpha", forType: .string)
+        history.captureNow()
+
+        pasteboard.clearContents()
+        pasteboard.setString("beta", forType: .string)
+        history.captureNow()
+
+        let alpha = try #require(history.entries.first(where: { $0.text == "alpha" }))
+        history.togglePin(alpha)
+
+        #expect(history.entries.first?.text == "alpha")
+        #expect(history.entries.first?.isPinned == true)
+
+        history.clear()
+
+        #expect(history.entries.count == 1)
+        #expect(history.entries.first?.text == "alpha")
+    }
+
+    @Test("Clipboard history persisted before pinning still decodes")
+    func clipboardEntryWithoutPinDecodes() throws {
+        let json = """
+            [{
+                "id": "\(UUID().uuidString)",
+                "kind": "text",
+                "createdAt": 0,
+                "title": "Old",
+                "subtitle": "3 bytes",
+                "text": "old",
+                "imageFilename": null,
+                "filePaths": [],
+                "fingerprint": "text:old"
+            }]
+            """
+
+        let decoded = try JSONDecoder().decode([ClipboardEntry].self, from: Data(json.utf8))
+        #expect(decoded.count == 1)
+        #expect(decoded.first?.isPinned == false)
+    }
+
+    @Test("Pomodoro alternates focus and break with the expected durations")
+    @MainActor
+    func pomodoroPhases() {
+        #expect(ShelfTimerController.nextPhase(after: .focus) == .breakTime)
+        #expect(ShelfTimerController.nextPhase(after: .breakTime) == .focus)
+        #expect(ShelfTimerController.nextPhase(after: .countdown) == .countdown)
+
+        #expect(ShelfTimerController.durationSeconds(for: .focus) == 25 * 60)
+        #expect(ShelfTimerController.durationSeconds(for: .breakTime) == 5 * 60)
+        #expect(ShelfTimerController.durationSeconds(for: .countdown) == 0)
+
+        let timer = ShelfTimerController()
+        timer.startPomodoro()
+
+        #expect(timer.phase == .focus)
+        #expect(timer.isPomodoro)
+        #expect(timer.isRunning)
+        #expect(timer.remainingSeconds == 25 * 60)
+        #expect(timer.totalSeconds == 25 * 60)
+        #expect(timer.pomodoroRound == 1)
+
+        timer.reset()
+        #expect(timer.phase == .countdown)
+        #expect(!timer.isActive)
+    }
+
+    @Test("Update versions compare component by component")
+    func updateVersionComparison() {
+        #expect(UpdateChecker.normalized("v1.10.0") == "1.10.0")
+        #expect(UpdateChecker.normalized("1.3.0") == "1.3.0")
+        #expect(UpdateChecker.isNewer("1.10.0", than: "1.9.9"))
+        #expect(UpdateChecker.isNewer("1.3.1", than: "1.3.0"))
+        #expect(!UpdateChecker.isNewer("1.3.0", than: "1.3.0"))
+        #expect(!UpdateChecker.isNewer("1.2.9", than: "1.3.0"))
     }
 }

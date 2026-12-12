@@ -16,9 +16,23 @@ struct TimerBar: View {
                 .font(.system(size: 13, weight: .semibold, design: .monospaced))
                 .foregroundStyle(.white)
 
-            Text(strings.timerTitle)
-                .font(.system(size: 10))
-                .foregroundStyle(Color.white.opacity(0.4))
+            if timer.isPomodoro {
+                Text(
+                    timer.phase == .focus
+                        ? strings.pomodoroFocus
+                        : strings.pomodoroBreak
+                )
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Color.orange.opacity(0.85))
+
+                Text(strings.pomodoroRoundText(timer.pomodoroRound))
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.white.opacity(0.4))
+            } else {
+                Text(strings.timerTitle)
+                    .font(.system(size: 10))
+                    .foregroundStyle(Color.white.opacity(0.4))
+            }
 
             Spacer(minLength: 4)
 

@@ -26,15 +26,23 @@ DeepSeek V4.1 Flash model.
 - **Clipboard history:** The clipboard button opens a horizontal history of
   recent text, images, and files. Click any card to put it back on the
   clipboard; entries persist across launches and concealed password-manager
-  content is skipped.
-- **Quick timer:** The timer icon opens a compact preset menu (5, 15, 25, or
-  45 minutes). An active timer shows its remaining time in the island and in
-  the closed notch.
+  content is skipped. Pin entries to keep them across clears, recognize text in
+  clipboard images (OCR), or summarize text with Apple's on-device Foundation
+  Models. **⌘⇧V** quick-pastes the latest text entry at the cursor.
+- **Send to:** The strip under the shelf copies the selected items (or all
+  items) to Desktop, Downloads, or Documents with unique names, attaches them
+  to a new Mail message, or opens the Share sheet.
+- **Quick timer & Pomodoro:** The timer icon opens a compact preset menu (5,
+  15, 25, or 45 minutes) plus a 25/5 Pomodoro cycle that alternates focus and
+  break phases. An active timer shows its remaining time in the island and in
+  the closed notch, and plays a sound plus a notification when a phase ends.
 - **Now Playing:** Music and Spotify tracks appear with album artwork. When
   artwork is unavailable Raf falls back to the media app's icon, then to a
   small equalizer.
-- **Closed-island music control:** A menu setting hides all music information
-  while the island is closed.
+- **Closed-island activities:** Battery level/charging and the next calendar
+  event (within two hours, with calendar permission) can fill the closed
+  island's right wing behind the timer/music priority. A setting hides all
+  music information while the island is closed.
 - **Post-add keep-alive:** After a new item is added, the shelf stays open about
   1 second even if the mouse leaves immediately, then closes.
 - **Drag out:** Drag shelf items to Finder or other apps to copy them.
@@ -43,11 +51,13 @@ DeepSeek V4.1 Flash model.
 - **Full-screen aware:** A menu setting hides the closed island while a
   full-screen app covers the display. Moving the mouse to the top center still
   opens the shelf.
-- **Menu bar:** Left-click the tray icon to open/close the shelf, right-click to
-  add files, copy all, clear, manage clipboard history, change behavior, get
-  help, or quit.
-- **Languages:** English by default. Switch to Turkish anytime from the
-  Language submenu in the menu bar icon's menu; the choice is remembered.
+- **Settings window:** Right-click the tray icon for a slim menu (open/close,
+  add files, clipboard history, Settings, quit). All preferences live in a
+  grouped Settings window (General, Appearance, Music & Island, Clipboard,
+  Apple Intelligence, About), including manual update checks against GitHub
+  Releases. Raf also checks automatically at most once a day.
+- **Languages:** English by default. Switch to Turkish anytime in Settings →
+  General; the choice is remembered.
 
 Raf never copies, moves, or deletes your files. It only stores references.
 **Cut** puts the path on the clipboard and removes it from the shelf; the file
@@ -117,7 +127,12 @@ swift Tools/GenerateDMGBackground.swift
 
 - Mouse position is polled with `NSEvent.mouseLocation`, which needs no screen
   recording permission. No accessibility or input monitoring permission is
-  required.
+  required for the shelf itself. The optional **⌘⇧V** quick paste asks for
+  Accessibility only because it has to synthesize the paste keystroke; turn it
+  off in Settings → General if you don't grant it.
+- Clipboard OCR uses Vision, summaries use Apple's on-device Foundation
+  Models (macOS 26+) behind a weak framework link, so older macOS versions
+  simply hide those actions.
 - The panel runs as a `nonactivatingPanel`: opening the shelf does not steal
   focus from the frontmost app. A custom `NSHostingView` is used so the panel
   can also receive the first click.

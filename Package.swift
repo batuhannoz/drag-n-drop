@@ -15,6 +15,11 @@ let package = Package(
             name: "Raf",
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
+            ],
+            linkerSettings: [
+                // FoundationModels only exists on macOS 26+; weak-link it so
+                // the app still launches on macOS 14/15.
+                .unsafeFlags(["-weak_framework", "FoundationModels"]),
             ]
         ),
         .testTarget(
@@ -22,6 +27,9 @@ let package = Package(
             dependencies: ["Raf"],
             swiftSettings: [
                 .enableUpcomingFeature("ApproachableConcurrency"),
+            ],
+            linkerSettings: [
+                .unsafeFlags(["-weak_framework", "FoundationModels"]),
             ]
         ),
     ]

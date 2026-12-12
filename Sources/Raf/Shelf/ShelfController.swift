@@ -1,8 +1,11 @@
 import AppKit
+import ApplicationServices
+import Carbon
 import Combine
 import Quartz
 import QuartzCore
 import SwiftUI
+import UserNotifications
 
 /// Owns the floating island panel, the status bar item, and the hover monitor.
 @MainActor
@@ -18,7 +21,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let nowPlaying = NowPlayingController()
     private let timer = ShelfTimerController()
     private let clipboard = ClipboardHistoryController()
+    private let activities = ClosedIslandController()
     private let panel = ShelfPanel()
+
+    private var settingsWindow: NSWindow?
 
     private var hotkeyManager: GlobalHotkeyManager?
     private var keyMonitor: Any?
@@ -55,7 +61,20 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             // content and leaves a gap at the top on the next shrink.
             self.updatePanelSize(animated: false)
             self.model.showToast(self.model.strings.timerFinished, symbol: "timer")
+            self.notifyUser(title: self.model.strings.timerFinished)
             self.showPanel(on: self.preferredScreen(), keepAlive: 4)
+        }
+
+        timer.onPomodoroPhaseChange = { [weak self] phase, _ in
+            guard let self else { return }
+            let text =
+                phase == .breakTime
+                ? self.model.strings.pomodoroFocusDone
+                : self.model.strings.pomodoroBreakDone
+            updatePanelSize(animated: false)
+            model.showToast(text, symbol: phase == .breakTime ? "cup.and.saucer.fill" : "bolt.fill")
+            notifyUser(title: text)
+            showPanel(on: preferredScreen(), keepAlive: 4)
         }
 
         configurePanel()
@@ -67,7 +86,15 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         observeMenus()
         nowPlaying.start()
         clipboard.start()
+        activities.start()
         startPolling()
+
+        if UpdateChecker.automaticCheckDue {
+            Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(5))
+                self?.checkForUpdate(manual: false)
+            }
+        }
     }
 
     func stop() {
@@ -77,6 +104,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         cancellables.removeAll()
         nowPlaying.stop()
         clipboard.stop()
+        activities.stop()
         timer.reset()
         hotkeyManager?.unregister()
         hotkeyManager = nil
@@ -124,6 +152,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 nowPlaying: nowPlaying,
                 timer: timer,
                 clipboard: clipboard,
+                activities: activities,
                 onAddFiles: { [weak self] in
                     self?.presentOpenPanel()
                 },
@@ -135,6 +164,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 },
                 onStartTimer: { [weak self] minutes in
                     self?.startTimer(minutes: minutes)
+                },
+                onStartPomodoro: { [weak self] in
+                    self?.startPomodoro()
                 },
                 onToggleClipboardHistory: { [weak self] in
                     self?.toggleClipboardHistory()
@@ -179,10 +211,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     }
 
     private func configureHotkey() {
-        let manager = GlobalHotkeyManager { [weak self] in
-            self?.togglePanel()
-        }
+        let manager = GlobalHotkeyManager(
+            onTrigger: { [weak self] in
+                self?.togglePanel()
+            },
+            onQuickPaste: { [weak self] in
+                self?.quickPasteLatestText()
+            }
+        )
         manager.setEnabled(model.globalHotkeyEnabled)
+        manager.setQuickPasteEnabled(model.quickPasteEnabled)
         hotkeyManager = manager
     }
 
@@ -241,6 +279,24 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 MainActor.assumeIsolated {
                     self?.refreshFullScreenState(force: true)
                     self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$globalHotkeyEnabled
+            .dropFirst()
+            .sink { [weak self] enabled in
+                MainActor.assumeIsolated {
+                    self?.hotkeyManager?.setEnabled(enabled)
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$quickPasteEnabled
+            .dropFirst()
+            .sink { [weak self] enabled in
+                MainActor.assumeIsolated {
+                    self?.hotkeyManager?.setQuickPasteEnabled(enabled)
                 }
             }
             .store(in: &cancellables)
@@ -609,8 +665,112 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// Starts a timer from the header menu. The timer bar appears only after
     /// a duration is chosen, so no preset row slides into the island.
     private func startTimer(minutes: Int) {
+        requestNotificationAuthorizationIfNeeded()
         timer.start(minutes: minutes)
         updatePanelSize(animated: false)
+    }
+
+    private func startPomodoro() {
+        requestNotificationAuthorizationIfNeeded()
+        timer.startPomodoro()
+        updatePanelSize(animated: false)
+    }
+
+    private func requestNotificationAuthorizationIfNeeded() {
+        UNUserNotificationCenter.current().getNotificationSettings { settings in
+            guard settings.authorizationStatus == .notDetermined else { return }
+            UNUserNotificationCenter.current().requestAuthorization(options: [.alert, .sound]) { _, _ in }
+        }
+    }
+
+    private func notifyUser(title: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title
+        content.sound = .default
+
+        let request = UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil)
+        UNUserNotificationCenter.current().add(request) { _ in }
+    }
+
+    /// Pastes the most recent clipboard-history text at the current cursor.
+    ///
+    /// The previous pasteboard content is restored a moment later (unless the
+    /// user copied something else in between), so quick paste does not clobber
+    /// whatever was on the clipboard before.
+    private func quickPasteLatestText() {
+        guard
+            let text = clipboard.entries.first(where: { $0.kind == .text })?.text?
+                .trimmingCharacters(in: .whitespacesAndNewlines),
+            !text.isEmpty
+        else {
+            model.showToast(model.strings.quickPasteNoText, symbol: "doc.on.clipboard")
+            return
+        }
+
+        guard
+            AXIsProcessTrustedWithOptions(
+                NSDictionary(object: true, forKey: "AXTrustedCheckOptionPrompt" as NSString)
+            )
+        else {
+            model.showToast(model.strings.quickPasteNeedsAccessibility, symbol: "lock.shield.fill")
+            return
+        }
+
+        let pasteboard = NSPasteboard.general
+        let previousItems = Self.savedPasteboardItems(from: pasteboard)
+
+        pasteboard.clearContents()
+        guard pasteboard.setString(text, forType: .string) else {
+            model.showToast(model.strings.clipboardWriteFailed, symbol: "exclamationmark.triangle.fill")
+            return
+        }
+
+        let pastedChangeCount = pasteboard.changeCount
+        clipboard.markCurrentPasteboardAsSeen()
+        postCommandV()
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) { [weak self] in
+            guard let self, pasteboard.changeCount == pastedChangeCount else { return }
+            Self.restorePasteboardItems(previousItems, to: pasteboard)
+            clipboard.markCurrentPasteboardAsSeen()
+        }
+    }
+
+    private func postCommandV() {
+        guard let source = CGEventSource(stateID: .combinedSessionState) else { return }
+
+        let keyDown = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: true)
+        keyDown?.flags = .maskCommand
+        keyDown?.post(tap: .cgSessionEventTap)
+
+        let keyUp = CGEvent(keyboardEventSource: source, virtualKey: CGKeyCode(kVK_ANSI_V), keyDown: false)
+        keyUp?.flags = .maskCommand
+        keyUp?.post(tap: .cgSessionEventTap)
+    }
+
+    private struct SavedPasteboardItem {
+        let dataByType: [(NSPasteboard.PasteboardType, Data)]
+    }
+
+    private static func savedPasteboardItems(from pasteboard: NSPasteboard) -> [SavedPasteboardItem] {
+        (pasteboard.pasteboardItems ?? []).map { item in
+            SavedPasteboardItem(
+                dataByType: item.types.compactMap { type in
+                    item.data(forType: type).map { (type, $0) }
+                }
+            )
+        }
+    }
+
+    private static func restorePasteboardItems(_ items: [SavedPasteboardItem], to pasteboard: NSPasteboard) {
+        pasteboard.clearContents()
+        for saved in items where !saved.dataByType.isEmpty {
+            let item = NSPasteboardItem()
+            for (type, data) in saved.dataByType {
+                item.setData(data, forType: type)
+            }
+            pasteboard.writeObjects([item])
+        }
     }
 
     /// Refreshes the cached full-screen state at a low frequency. Window-list
@@ -763,6 +923,85 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         item.menu = nil
     }
 
+    private func presentSettings() {
+        NSApp.activate(ignoringOtherApps: true)
+
+        if let settingsWindow {
+            settingsWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let rootView = SettingsView(
+            model: model,
+            clipboard: clipboard,
+            onClearClipboardHistory: { [weak self] in
+                self?.clearClipboardHistory()
+            },
+            onCheckForUpdates: { [weak self] in
+                self?.checkForUpdate(manual: true)
+            },
+            onShowHelp: { [weak self] in
+                self?.presentHelp()
+            }
+        )
+
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 0, width: 560, height: 420),
+            styleMask: [.titled, .closable, .miniaturizable],
+            backing: .buffered,
+            defer: false
+        )
+        window.title = model.strings.settingsTitle
+        window.contentView = NSHostingView(rootView: rootView)
+        window.isReleasedWhenClosed = false
+        window.center()
+        settingsWindow = window
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func clearClipboardHistory() {
+        clipboard.clear()
+        model.showToast(
+            clipboard.entries.isEmpty ? model.strings.shelfCleared : model.strings.pinnedEntriesKept,
+            symbol: clipboard.entries.isEmpty ? "clock.arrow.circlepath" : "pin.fill"
+        )
+    }
+
+    private func checkForUpdate(manual: Bool) {
+        UpdateChecker.check { [weak self] result in
+            Task { @MainActor in
+                guard let self else { return }
+
+                switch result {
+                case .available(let version, let url):
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = self.model.strings.updateAvailableTitle
+                    alert.informativeText = self.model.strings.updateAvailableBody(version)
+                    alert.addButton(withTitle: self.model.strings.openReleasePage)
+                    alert.addButton(withTitle: self.model.strings.ok)
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        NSWorkspace.shared.open(url)
+                    }
+                case .upToDate:
+                    guard manual else { return }
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = self.model.strings.updateNotAvailable
+                    alert.addButton(withTitle: self.model.strings.ok)
+                    alert.runModal()
+                case .failed:
+                    guard manual else { return }
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = self.model.strings.updateCheckFailed
+                    alert.addButton(withTitle: self.model.strings.ok)
+                    alert.runModal()
+                }
+            }
+        }
+    }
+
     private func buildStatusMenu() -> NSMenu {
         let strings = model.strings
         let menu = NSMenu()
@@ -785,20 +1024,6 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         menu.addItem(.separator())
 
-        let copyItem = menuItem(
-            title: strings.copyAll,
-            action: #selector(copyAllFromStatusMenu)
-        )
-        copyItem.isEnabled = !model.items.isEmpty
-        menu.addItem(copyItem)
-
-        let clearItem = menuItem(
-            title: strings.clearShelf,
-            action: #selector(clearFromStatusMenu)
-        )
-        clearItem.isEnabled = !model.items.isEmpty
-        menu.addItem(clearItem)
-
         let clipboardItem = menuItem(
             title: strings.clipboardHistoryMenuTitle,
             action: #selector(toggleClipboardHistoryFromMenu)
@@ -806,112 +1031,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         clipboardItem.state = model.isClipboardHistoryVisible ? .on : .off
         menu.addItem(clipboardItem)
 
-        let clearClipboardItem = menuItem(
-            title: strings.clearClipboardHistoryMenuTitle,
-            action: #selector(clearClipboardHistoryFromMenu)
-        )
-        clearClipboardItem.isEnabled = !clipboard.entries.isEmpty
-        menu.addItem(clearClipboardItem)
-
-        menu.addItem(.separator())
-
-        // Appearance submenu
-        let appearanceItem = NSMenuItem(title: strings.appearanceMenuTitle, action: nil, keyEquivalent: "")
-        let appearanceMenu = NSMenu()
-        appearanceMenu.autoenablesItems = false
-
-        let pureBlackItem = menuItem(title: strings.pureBlack, action: #selector(selectPureBlack))
-        pureBlackItem.state = model.appearance == .pureBlack ? .on : .off
-        appearanceMenu.addItem(pureBlackItem)
-
-        let glassItem = menuItem(title: strings.frostedGlass, action: #selector(selectFrostedGlass))
-        glassItem.state = model.appearance == .frostedGlass ? .on : .off
-        appearanceMenu.addItem(glassItem)
-
-        if #available(macOS 26.0, *) {
-            let liquidGlassItem = menuItem(title: strings.liquidGlass, action: #selector(selectLiquidGlass))
-            liquidGlassItem.state = model.appearance == .liquidGlass ? .on : .off
-            appearanceMenu.addItem(liquidGlassItem)
-        }
-
-        appearanceItem.submenu = appearanceMenu
-        menu.addItem(appearanceItem)
-
-        // Multi-monitor submenu
-        let monitorItem = NSMenuItem(title: strings.multiMonitorMenuTitle, action: nil, keyEquivalent: "")
-        let monitorMenu = NSMenu()
-        monitorMenu.autoenablesItems = false
-
-        let followItem = menuItem(title: strings.followCursorScreen, action: #selector(selectFollowCursor))
-        followItem.state = model.multiMonitorBehavior == .followCursor ? .on : .off
-        monitorMenu.addItem(followItem)
-
-        let primaryItem = menuItem(title: strings.primaryScreenOnly, action: #selector(selectPrimaryOnly))
-        primaryItem.state = model.multiMonitorBehavior == .primaryOnly ? .on : .off
-        monitorMenu.addItem(primaryItem)
-
-        monitorItem.submenu = monitorMenu
-        menu.addItem(monitorItem)
-
-        // Global hotkey & Launch at login
-        let hotkeyItem = menuItem(title: strings.globalHotkeyMenuTitle, action: #selector(toggleGlobalHotkey))
-        hotkeyItem.state = model.globalHotkeyEnabled ? .on : .off
-        menu.addItem(hotkeyItem)
-
-        let loginItem = menuItem(title: strings.launchAtLoginMenuTitle, action: #selector(toggleLaunchAtLogin))
-        loginItem.state = model.launchAtLoginEnabled ? .on : .off
-        menu.addItem(loginItem)
-
-        let animateMusicItem = menuItem(
-            title: strings.animateMusicMenuTitle,
-            action: #selector(toggleAnimateMusicVisualizer)
-        )
-        animateMusicItem.state = model.animateMusicVisualizer ? .on : .off
-        menu.addItem(animateMusicItem)
-
-        let showMusicItem = menuItem(
-            title: strings.showMusicWhenClosedMenuTitle,
-            action: #selector(toggleShowMusicWhenClosed)
-        )
-        showMusicItem.state = model.showMusicWhenClosed ? .on : .off
-        menu.addItem(showMusicItem)
-
-        let fullScreenItem = menuItem(
-            title: strings.hideWhenFullScreenMenuTitle,
-            action: #selector(toggleHideWhenFullScreen)
-        )
-        fullScreenItem.state = model.hideWhenFullScreen ? .on : .off
-        menu.addItem(fullScreenItem)
-
-        // Language submenu
-        let languageItem = NSMenuItem(
-            title: strings.languageMenuTitle,
-            action: nil,
-            keyEquivalent: ""
-        )
-        let languageMenu = NSMenu()
-        languageMenu.autoenablesItems = false
-
-        for language in AppLanguage.allCases {
-            let item = NSMenuItem(
-                title: language.displayName,
-                action: language == .english
-                    ? #selector(selectEnglish)
-                    : #selector(selectTurkish),
-                keyEquivalent: ""
-            )
-            item.target = self
-            item.state = model.language == language ? .on : .off
-            languageMenu.addItem(item)
-        }
-
-        languageItem.submenu = languageMenu
-        menu.addItem(languageItem)
-
         menu.addItem(
             menuItem(
-                title: strings.howToUse,
-                action: #selector(showHelpFromStatusMenu)
+                title: strings.settingsMenuItem,
+                action: #selector(showSettingsFromStatusMenu),
+                keyEquivalent: ","
             )
         )
 
@@ -926,7 +1050,6 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         return menu
     }
-
     private func menuItem(title: String, action: Selector, keyEquivalent: String = "") -> NSMenuItem {
         let item = NSMenuItem(
             title: title,
@@ -941,26 +1064,6 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         togglePanel()
     }
 
-    @objc private func copyAllFromStatusMenu() {
-        model.copy(model.items)
-    }
-
-    @objc private func clearFromStatusMenu() {
-        model.clear()
-    }
-
-    @objc private func toggleShowMusicWhenClosed() {
-        model.setShowMusicWhenClosed(!model.showMusicWhenClosed)
-        updatePanelSize(animated: false)
-        syncCollapsedPeekVisibility()
-    }
-
-    @objc private func toggleHideWhenFullScreen() {
-        model.setHideWhenFullScreen(!model.hideWhenFullScreen)
-        refreshFullScreenState(force: true)
-        syncCollapsedPeekVisibility()
-    }
-
     @objc private func toggleClipboardHistoryFromMenu() {
         toggleClipboardHistory()
         if model.isClipboardHistoryVisible {
@@ -968,57 +1071,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
     }
 
-    @objc private func clearClipboardHistoryFromMenu() {
-        clipboard.clear()
-        model.showToast(model.strings.shelfCleared, symbol: "clock.arrow.circlepath")
+    @objc private func showSettingsFromStatusMenu() {
+        presentSettings()
     }
-
-    @objc private func selectPureBlack() {
-        model.setAppearance(.pureBlack)
-    }
-
-    @objc private func selectFrostedGlass() {
-        model.setAppearance(.frostedGlass)
-    }
-
-    @objc private func selectLiquidGlass() {
-        model.setAppearance(.liquidGlass)
-    }
-
-    @objc private func selectFollowCursor() {
-        model.setMultiMonitorBehavior(.followCursor)
-        updatePanelSize(animated: false)
-    }
-
-    @objc private func selectPrimaryOnly() {
-        model.setMultiMonitorBehavior(.primaryOnly)
-        updatePanelSize(animated: false)
-    }
-
-    @objc private func toggleGlobalHotkey() {
-        let next = !model.globalHotkeyEnabled
-        model.setGlobalHotkeyEnabled(next)
-        hotkeyManager?.setEnabled(next)
-    }
-
-    @objc private func toggleLaunchAtLogin() {
-        model.setLaunchAtLoginEnabled(!model.launchAtLoginEnabled)
-    }
-
-    @objc private func toggleAnimateMusicVisualizer() {
-        model.setAnimateMusicVisualizer(!model.animateMusicVisualizer)
-    }
-
     @objc private func quitFromStatusMenu() {
         NSApp.terminate(nil)
-    }
-
-    @objc private func selectEnglish() {
-        model.setLanguage(.english)
-    }
-
-    @objc private func selectTurkish() {
-        model.setLanguage(.turkish)
     }
 
     // MARK: - Add files
@@ -1058,7 +1115,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     // MARK: - Help
 
-    @objc private func showHelpFromStatusMenu() {
+    private func presentHelp() {
         hidePanel(animated: false)
         NSApp.activate()
 

@@ -263,6 +263,142 @@ struct AppStrings: Sendable {
             : "Choose files or folders to add to the shelf."
     }
 
+    // MARK: - Clipboard extras (pin, OCR, Apple Intelligence)
+
+    var pinToHistory: String { isTurkish ? "Sabitle" : "Pin" }
+
+    var unpinFromHistory: String { isTurkish ? "Sabitlemeyi Kaldır" : "Unpin" }
+
+    var pinnedEntriesKept: String {
+        isTurkish ? "Sabitli kayıtlar korundu" : "Pinned entries kept"
+    }
+
+    var copyTextFromImage: String { isTurkish ? "Görseli Metne Çevir" : "Copy Text from Image" }
+
+    var textRecognitionFailed: String {
+        isTurkish ? "Metin okunamadı" : "Couldn't read text from the image"
+    }
+
+    var summarizeWithIntelligence: String {
+        isTurkish ? "Apple Intelligence ile Özetle" : "Summarize with Apple Intelligence"
+    }
+
+    var summaryUnavailable: String {
+        isTurkish ? "Özet kullanılamıyor" : "Summary unavailable"
+    }
+
+    var summaryCopied: String {
+        isTurkish ? "Özet panoya kopyalandı" : "Summary copied to the clipboard"
+    }
+
+    var quickPasteMenuTitle: String {
+        isTurkish ? "Hızlı Yapıştır (⌘⇧V)" : "Quick Paste (⌘⇧V)"
+    }
+
+    var quickPasteNoText: String {
+        isTurkish ? "Panoda metin yok" : "No text on the clipboard"
+    }
+
+    var quickPasteNeedsAccessibility: String {
+        isTurkish
+            ? "Hızlı yapıştırma için Erişilebilirlik izni gerekli (Sistem Ayarları → Gizlilik ve Güvenlik)."
+            : "Quick paste needs Accessibility permission (System Settings → Privacy & Security)."
+    }
+
+    // MARK: - Pomodoro
+
+    var startPomodoro: String { isTurkish ? "Pomodoro (25/5)" : "Pomodoro (25/5)" }
+
+    var pomodoroFocus: String { isTurkish ? "Odak" : "Focus" }
+
+    var pomodoroBreak: String { isTurkish ? "Mola" : "Break" }
+
+    var pomodoroFocusDone: String {
+        isTurkish ? "Odak süresi bitti, mola zamanı!" : "Focus finished — break time!"
+    }
+
+    var pomodoroBreakDone: String {
+        isTurkish ? "Mola bitti, odaklanmaya devam." : "Break over — back to focus."
+    }
+
+    func pomodoroRoundText(_ round: Int) -> String {
+        isTurkish ? "Tur \(round)" : "Round \(round)"
+    }
+
+    // MARK: - Send-to targets
+
+    var sendToDesktop: String { isTurkish ? "Masaüstü" : "Desktop" }
+
+    var sendToDownloads: String { isTurkish ? "İndirilenler" : "Downloads" }
+
+    var sendToDocuments: String { isTurkish ? "Belgeler" : "Documents" }
+
+    func copiedToFolderText(_ count: Int) -> String {
+        itemsCopiedText(count)
+    }
+
+    // MARK: - Closed island activities
+
+    var nextEventLabel: String { isTurkish ? "Sıradaki etkinlik" : "Next event" }
+
+    // MARK: - Settings
+
+    var settingsTitle: String { isTurkish ? "Raf Ayarları" : "Raf Settings" }
+
+    var settingsMenuItem: String { isTurkish ? "Ayarlar…" : "Settings…" }
+
+    var generalSettingsTitle: String { isTurkish ? "Genel" : "General" }
+
+    var appearanceSettingsTitle: String { isTurkish ? "Görünüm" : "Appearance" }
+
+    var musicSettingsTitle: String { isTurkish ? "Müzik ve Ada" : "Music & Island" }
+
+    var clipboardSettingsTitle: String { isTurkish ? "Pano" : "Clipboard" }
+
+    var intelligenceSettingsTitle: String {
+        isTurkish ? "Apple Intelligence" : "Apple Intelligence"
+    }
+
+    var aboutSettingsTitle: String { isTurkish ? "Hakkında" : "About" }
+
+    var languageSetting: String { isTurkish ? "Dil" : "Language" }
+
+    var intelligenceAvailable: String {
+        isTurkish ? "Kullanılabilir" : "Available on this Mac"
+    }
+
+    var intelligenceUnavailable: String {
+        isTurkish
+            ? "Bu Mac'te kullanılamıyor (macOS 26+ ve Apple Intelligence gerekir)"
+            : "Unavailable on this Mac (requires macOS 26+ with Apple Intelligence)"
+    }
+
+    var intelligenceDescription: String {
+        isTurkish
+            ? "Pano geçmişindeki metinleri Apple dönem içi modeliyle özetleyebilirsin. Her şey cihazda kalır."
+            : "Summarize clipboard text with Apple's on-device model. Everything stays on this Mac."
+    }
+
+    var checkForUpdates: String { isTurkish ? "Güncellemeleri Denetle" : "Check for Updates" }
+
+    var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }
+
+    func updateAvailableBody(_ version: String) -> String {
+        isTurkish
+            ? "\(version) sürümü çıktı. Şimdi yayın sayfasını açmak ister misin?"
+            : "Version \(version) is out. Open the release page now?"
+    }
+
+    var updateNotAvailable: String {
+        isTurkish ? "Raf güncel görünüyor." : "Raf is up to date."
+    }
+
+    var updateCheckFailed: String {
+        isTurkish ? "Güncelleme denetlenemedi." : "Couldn't check for updates."
+    }
+
+    var openReleasePage: String { isTurkish ? "Yayın Sayfasını Aç" : "Open Release Page" }
+
     // MARK: - Help alert
 
     var helpTitle: String { isTurkish ? "Raf nasıl kullanılır?" : "How to use Raf?" }

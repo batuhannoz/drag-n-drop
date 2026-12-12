@@ -30,7 +30,8 @@ struct ShelfLayoutTests {
     func cappedListHeight() {
         #expect(ShelfLayout.listHeight(forItemCount: 100) == ShelfLayout.maximumListHeight)
         let expected: CGFloat =
-            ShelfLayout.headerHeight + 1 + ShelfLayout.maximumListHeight + 1 + ShelfLayout.footerHeight
+            ShelfLayout.headerHeight + 1 + ShelfLayout.maximumListHeight + ShelfLayout.sendBarHeight + 1 + 1
+            + ShelfLayout.footerHeight
         #expect(ShelfLayout.panelHeight(forItemCount: 100) == expected)
     }
 

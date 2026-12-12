@@ -22,9 +22,43 @@ struct ClipboardEntry: Identifiable, Codable, Equatable, Sendable {
     let imageFilename: String?
     let filePaths: [String]
     let fingerprint: String
+    /// Pinned entries stay across clears and appear first. The default keeps
+    /// histories persisted before pinning decodable.
+    var isPinned: Bool = false
 
     var fileURLs: [URL] {
         filePaths.map { URL(fileURLWithPath: $0) }
+    }
+
+    enum CodingKeys: String, CodingKey {
+        case id
+        case kind
+        case createdAt
+        case title
+        case subtitle
+        case text
+        case imageFilename
+        case filePaths
+        case fingerprint
+        case isPinned
+    }
+}
+
+extension ClipboardEntry {
+    /// Decodes histories written before pinning existed (`isPinned` defaults
+    /// to false instead of failing on the missing key).
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(UUID.self, forKey: .id)
+        kind = try container.decode(ClipboardEntryKind.self, forKey: .kind)
+        createdAt = try container.decode(Date.self, forKey: .createdAt)
+        title = try container.decode(String.self, forKey: .title)
+        subtitle = try container.decode(String.self, forKey: .subtitle)
+        text = try container.decodeIfPresent(String.self, forKey: .text)
+        imageFilename = try container.decodeIfPresent(String.self, forKey: .imageFilename)
+        filePaths = try container.decode([String].self, forKey: .filePaths)
+        fingerprint = try container.decode(String.self, forKey: .fingerprint)
+        isPinned = try container.decodeIfPresent(Bool.self, forKey: .isPinned) ?? false
     }
 }
 
@@ -57,6 +91,12 @@ final class ClipboardHistoryController: ObservableObject {
         captureIfChanged()
     }
 
+    /// Marks the pasteboard's current change as already seen, so programmatic
+    /// swaps (quick paste) don't show up as new history entries.
+    func markCurrentPasteboardAsSeen() {
+        lastChangeCount = pasteboard.changeCount
+    }
+
     func start() {
         guard pollTimer == nil else { return }
         captureIfChanged()
@@ -75,13 +115,28 @@ final class ClipboardHistoryController: ObservableObject {
         pollTimer = nil
     }
 
+    /// Removes every unpinned entry; pinned entries survive.
     func clear() {
-        let imageURLs = entries.compactMap(\.imageFilename).map { storageDirectory.appendingPathComponent($0) }
-        entries = []
-        for url in imageURLs {
-            try? FileManager.default.removeItem(at: url)
+        let removed = entries.filter { !$0.isPinned }
+        entries = entries.filter(\.isPinned)
+        for entry in removed {
+            if let filename = entry.imageFilename {
+                try? FileManager.default.removeItem(at: storageDirectory.appendingPathComponent(filename))
+            }
         }
         persist()
+    }
+
+    func togglePin(_ entry: ClipboardEntry) {
+        guard let index = entries.firstIndex(where: { $0.id == entry.id }) else { return }
+        entries[index].isPinned.toggle()
+        sortPinnedFirst()
+        persist()
+    }
+
+    /// Pinned entries first, preserving recency order inside each group.
+    private func sortPinnedFirst() {
+        entries.sort { $0.isPinned && !$1.isPinned }
     }
 
     func remove(_ entry: ClipboardEntry) {
@@ -122,23 +177,28 @@ final class ClipboardHistoryController: ObservableObject {
         lastChangeCount = pasteboard.changeCount
 
         guard !isConcealed(pasteboard) else { return }
-        guard let captured = capture(from: pasteboard) else { return }
+        guard var captured = capture(from: pasteboard) else { return }
 
         if entries.first?.fingerprint == captured.fingerprint {
             return
         }
 
-        entries.removeAll { $0.fingerprint == captured.fingerprint }
+        // Re-capturing known content bumps it to the front but keeps its pin.
+        if let existing = entries.first(where: { $0.fingerprint == captured.fingerprint }) {
+            captured.isPinned = existing.isPinned
+            entries.removeAll { $0.fingerprint == captured.fingerprint }
+        }
         entries.insert(captured, at: 0)
+        sortPinnedFirst()
 
-        if entries.count > Self.maximumEntries {
-            let removed = entries.suffix(from: Self.maximumEntries)
-            for entry in removed {
-                if let filename = entry.imageFilename {
-                    try? FileManager.default.removeItem(at: storageDirectory.appendingPathComponent(filename))
-                }
+        // Trim oldest unpinned entries; pinned ones are never dropped.
+        while entries.count > Self.maximumEntries,
+            let index = entries.lastIndex(where: { !$0.isPinned })
+        {
+            let removed = entries.remove(at: index)
+            if let filename = removed.imageFilename {
+                try? FileManager.default.removeItem(at: storageDirectory.appendingPathComponent(filename))
             }
-            entries = Array(entries.prefix(Self.maximumEntries))
         }
 
         persist()
@@ -240,6 +300,7 @@ final class ClipboardHistoryController: ObservableObject {
                 atPath: storageDirectory.appendingPathComponent(filename).path
             )
         }
+        sortPinnedFirst()
     }
 
     private func persist() {
