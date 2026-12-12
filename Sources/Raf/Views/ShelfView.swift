@@ -1036,23 +1036,28 @@ struct ShelfView: View {
                     model.clearSelection()
                 }
 
-            // View mode toggle + sort/group menus.
-            Button {
-                model.setShelfViewMode(model.shelfViewMode == .list ? .grid : .list)
-            } label: {
-                Image(
-                    systemName: model.shelfViewMode == .list
-                        ? "square.grid.2x2" : "list.bullet"
-                )
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+            Spacer(minLength: 0)
+
+            // View/sort/group controls live with the right-side actions as
+            // one uniform icon cluster — stranded mid-bar (after the count
+            // label) they read as floating in the middle of the footer.
+            if model.canUndoRemoval {
+                footerIconButton(
+                    systemImage: "arrow.uturn.backward",
+                    tint: Color.accentColor,
+                    title: model.strings.undoTitle
+                ) {
+                    model.undoLastRemoval()
+                }
             }
-            .buttonStyle(.plain)
-            .foregroundStyle(Color.white.opacity(0.6))
-            .help(
-                (model.shelfViewMode == .list ? model.strings.viewGrid : model.strings.viewList)
-            )
+
+            footerIconButton(
+                systemImage: model.shelfViewMode == .list ? "square.grid.2x2" : "list.bullet",
+                tint: Color.white.opacity(0.65),
+                title: model.shelfViewMode == .list ? model.strings.viewGrid : model.strings.viewList
+            ) {
+                model.setShelfViewMode(model.shelfViewMode == .list ? .grid : .list)
+            }
 
             footerModeMenu(
                 title: model.strings.sortTitle,
@@ -1088,23 +1093,11 @@ struct ShelfView: View {
                 }
             }
 
-            if model.canUndoRemoval {
-                Button {
-                    model.undoLastRemoval()
-                } label: {
-                    Image(systemName: "arrow.uturn.backward")
-                        .font(.system(size: 11, weight: .medium))
-                        .frame(width: 22, height: 22)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
-                .help(model.strings.undoTitle)
-            }
-
-            Spacer(minLength: 0)
-
             if !model.items.isEmpty {
+                Rectangle()
+                    .fill(Color.white.opacity(0.14))
+                    .frame(width: 1, height: 16)
+                    .padding(.horizontal, 2)
                 ShelfTextButton(
                     title: model.strings.copyAll,
                     systemImage: "doc.on.doc"
@@ -1125,22 +1118,50 @@ struct ShelfView: View {
         .frame(height: ShelfLayout.footerHeight)
     }
 
-    /// Icon-only dropdown used by the footer's sort/group controls.
+    /// Uniform 24×24 icon button for the footer's right-side cluster.
+    private func footerIconButton(
+        systemImage: String,
+        tint: Color,
+        title: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 24, height: 24)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(tint)
+        .help(title)
+    }
+
+    /// Icon-only dropdown for the footer's sort/group controls. Uses the
+    /// header timer-menu pattern (visible icon + transparent menu overlay
+    /// in an exact 24×24 frame) so it aligns pixel-for-pixel with the
+    /// neighbouring plain icon buttons — a borderless-button menu left
+    /// its own padding and sat visibly off-center.
     @ViewBuilder
     private func footerModeMenu<Content: View>(
         title: String,
         systemImage: String,
         @ViewBuilder content: () -> Content
     ) -> some View {
-        Menu(content: content) {
+        ZStack {
             Image(systemName: systemImage)
                 .font(.system(size: 11, weight: .medium))
-                .frame(width: 22, height: 22)
-                .contentShape(Rectangle())
+                .foregroundStyle(Color.white.opacity(0.65))
+
+            Menu(content: content) {
+                Color.clear
+                    .frame(width: 24, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 24, height: 24)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .foregroundStyle(Color.white.opacity(0.6))
+        .frame(width: 24, height: 24)
         .help(title)
     }
 
