@@ -316,63 +316,115 @@ struct SettingsView: View {
 
     private var intelligenceTab: some View {
         Form {
-            Picker(model.strings.chatBackend, selection: chatBackendBinding) {
-                ForEach(ChatBackend.allCases, id: \.self) { backend in
-                    Text(model.strings.chatBackendTitle(backend)).tag(backend)
+            Section {
+                VStack(alignment: .leading, spacing: 12) {
+                    Picker(model.strings.chatBackend, selection: chatBackendBinding) {
+                        ForEach(ChatBackend.allCases, id: \.self) { backend in
+                            Text(model.strings.chatBackendTitle(backend)).tag(backend)
+                        }
+                    }
+                    .pickerStyle(.segmented)
+                    .labelsHidden()
+
+                    HStack(spacing: 12) {
+                        backendIcon
+
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text(model.strings.chatBackendTitle(model.chatBackend))
+                                .font(.system(size: 13, weight: .semibold))
+
+                            Text(model.strings.chatBackendHint(model.chatBackend))
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.secondary)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+
+                        Spacer(minLength: 8)
+
+                        if model.chatBackend == .appleIntelligence {
+                            appleAvailabilityPill
+                        }
+                    }
+
+                    if model.chatBackend == .appleIntelligence {
+                        Text(model.strings.intelligenceDescription)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                 }
+                .padding(.vertical, 2)
+            } header: {
+                Text(model.strings.chatBackend)
             }
-            .pickerStyle(.segmented)
 
-            if model.chatBackend == .appleIntelligence {
-                LabeledContent(model.strings.intelligenceSettingsTitle) {
-                    Text(
-                        AppleIntelligence.isAvailable
-                            ? model.strings.intelligenceAvailable
-                            : model.strings.intelligenceUnavailable
-                    )
-                    .foregroundStyle(.secondary)
-                }
-                Text(model.strings.intelligenceDescription)
-                    .foregroundStyle(.secondary)
-            } else {
-                Text(model.strings.chatLocalLLMDescription)
-                    .foregroundStyle(.secondary)
-
-                LabeledContent(model.strings.chatBaseURL) {
-                    TextField(
-                        model.chatBackend.defaultBaseURL,
-                        text: llmBaseURLBinding
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled(true)
-                    .frame(width: 260)
-                }
-
-                LabeledContent(model.strings.chatModelName) {
-                    TextField(
-                        model.strings.chatModelAutoPlaceholder,
-                        text: llmModelNameBinding
-                    )
-                    .textFieldStyle(.roundedBorder)
-                    .autocorrectionDisabled(true)
-                    .frame(width: 260)
-                }
-
-                HStack(spacing: 10) {
-                    Button(isTestingLLMConnection ? model.strings.llmTesting : model.strings.llmTestConnection) {
-                        testLLMConnection()
-                    }
-                    .disabled(isTestingLLMConnection)
-
-                    if let llmConnectionStatus {
-                        Text(
-                            llmConnectionStatus
-                                ? model.strings.llmConnected
-                                : model.strings.llmConnectionFailed
+            if model.chatBackend != .appleIntelligence {
+                Section {
+                    LabeledContent(model.strings.chatBaseURL) {
+                        TextField(
+                            model.chatBackend.defaultBaseURL,
+                            text: llmBaseURLBinding
                         )
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(llmConnectionStatus ? Color.green : Color.red)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled(true)
+                        .frame(width: 300)
                     }
+
+                    LabeledContent(model.strings.chatModelName) {
+                        VStack(alignment: .leading, spacing: 4) {
+                            TextField(
+                                model.strings.chatModelAutoPlaceholder,
+                                text: llmModelNameBinding
+                            )
+                            .textFieldStyle(.roundedBorder)
+                            .autocorrectionDisabled(true)
+                            .frame(width: 300)
+
+                            Text(model.strings.chatModelAutoPlaceholder)
+                                .font(.system(size: 10.5))
+                                .foregroundStyle(.secondary)
+                        }
+                    }
+
+                    HStack(spacing: 8) {
+                        Button {
+                            testLLMConnection()
+                        } label: {
+                            HStack(spacing: 6) {
+                                if isTestingLLMConnection {
+                                    ProgressView()
+                                        .controlSize(.small)
+                                } else {
+                                    Image(systemName: "network")
+                                }
+                                Text(
+                                    isTestingLLMConnection
+                                        ? model.strings.llmTesting
+                                        : model.strings.llmTestConnection
+                                )
+                            }
+                        }
+                        .buttonStyle(.borderedProminent)
+                        .disabled(isTestingLLMConnection)
+
+                        Button(model.strings.llmResetPreset) {
+                            model.setLLMBaseURL(model.chatBackend.defaultBaseURL)
+                            model.setLLMModelName("")
+                        }
+                        .buttonStyle(.bordered)
+                        .disabled(isTestingLLMConnection)
+
+                        Spacer(minLength: 8)
+
+                        if let llmConnectionStatus {
+                            llmStatusPill(connected: llmConnectionStatus)
+                        }
+                    }
+                    .padding(.top, 2)
+                } header: {
+                    Label(model.strings.chatLocalServerTitle, systemImage: "server.rack")
+                } footer: {
+                    Text(model.strings.chatLocalLLMDescription)
                 }
             }
         }
@@ -386,6 +438,77 @@ struct SettingsView: View {
         .onChange(of: model.llmModelName) { _, _ in
             llmConnectionStatus = nil
         }
+    }
+
+    private var backendIcon: some View {
+        Image(systemName: backendSymbol)
+            .font(.system(size: 15, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 36, height: 36)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(backendTileColor)
+            }
+    }
+
+    private var backendSymbol: String {
+        switch model.chatBackend {
+        case .appleIntelligence: return "sparkles"
+        case .ollama: return "terminal"
+        case .lmStudio: return "cpu"
+        case .openAICompatible: return "network"
+        }
+    }
+
+    private var backendTileColor: Color {
+        switch model.chatBackend {
+        case .appleIntelligence: return Color(red: 0.45, green: 0.32, blue: 0.95)
+        case .ollama: return Color(red: 0.16, green: 0.55, blue: 0.38)
+        case .lmStudio: return Color(red: 0.20, green: 0.45, blue: 0.85)
+        case .openAICompatible: return Color.secondary
+        }
+    }
+
+    private var appleAvailabilityPill: some View {
+        let isAvailable = AppleIntelligence.isAvailable
+        return HStack(spacing: 5) {
+            Circle()
+                .fill(isAvailable ? Color.green : Color.red)
+                .frame(width: 7, height: 7)
+
+            Text(
+                isAvailable
+                    ? model.strings.intelligenceAvailable
+                    : model.strings.intelligenceUnavailable
+            )
+            .font(.system(size: 10.5, weight: .semibold))
+        }
+        .foregroundStyle(isAvailable ? Color.green : Color.red)
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill((isAvailable ? Color.green : Color.red).opacity(0.12)))
+    }
+
+    private func llmStatusPill(connected: Bool) -> some View {
+        let color = connected ? Color.green : Color.red
+        return HStack(spacing: 5) {
+            Image(
+                systemName: connected
+                    ? "checkmark.circle.fill"
+                    : "xmark.octagon.fill"
+            )
+            Text(
+                connected
+                    ? model.strings.llmConnected
+                    : model.strings.llmConnectionFailed
+            )
+            .lineLimit(2)
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .foregroundStyle(color)
+        .padding(.horizontal, 9)
+        .padding(.vertical, 5)
+        .background(Capsule().fill(color.opacity(0.12)))
     }
 
     private func testLLMConnection() {

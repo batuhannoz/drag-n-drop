@@ -722,6 +722,35 @@ struct AppStrings: Sendable {
             : "Connect to a local LLM server (Ollama, LM Studio, or any OpenAI-compatible endpoint). Leave the model name empty to use the first model the server advertises."
     }
 
+    var chatLocalServerTitle: String {
+        isTurkish ? "Yerel Sunucu" : "Local Server"
+    }
+
+    var llmResetPreset: String {
+        isTurkish ? "Varsayılana Dön" : "Reset to Preset"
+    }
+
+    func chatBackendHint(_ backend: ChatBackend) -> String {
+        switch backend {
+        case .appleIntelligence:
+            return isTurkish
+                ? "Bu Mac'teki cihaz içi model — internet gerekmez, her şey cihazda kalır."
+                : "On-device model on this Mac — no internet needed, everything stays local."
+        case .ollama:
+            return isTurkish
+                ? "Ollama ile indirdiğin modelleri bu Mac'te çalıştır."
+                : "Run models you've pulled with Ollama, right on this Mac."
+        case .lmStudio:
+            return isTurkish
+                ? "LM Studio'da yüklediğin modeli yerel sunucudan kullan."
+                : "Use the model loaded in LM Studio via its local server."
+        case .openAICompatible:
+            return isTurkish
+                ? "OpenAI uyumlu /v1/chat/completions API'si sunan herhangi bir yerel sunucu."
+                : "Any local server offering an OpenAI-compatible /v1/chat/completions API."
+        }
+    }
+
     var llmTestConnection: String {
         isTurkish ? "Bağlantıyı Test Et" : "Test Connection"
     }
