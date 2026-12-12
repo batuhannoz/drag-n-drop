@@ -793,10 +793,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         let effectiveLeft = leftWidth > 0 ? leftWidth : (isIslandCatVisible ? geometry.wingWidth : 0)
         let effectiveRight =
             rightWidth > 0 ? rightWidth : (isIslandCatVisible ? geometry.wingWidth : 0)
-        // Symmetrical window around the notch center so asymmetric wings
-        // offset by (right - left)/2 never clip at the window edge.
-        let maxWing = max(effectiveLeft, effectiveRight)
-        return model.compactSize.width + (maxWing * 2)
+        return ShelfLayout.closedCanvasWidth(
+            compactWidth: model.compactSize.width,
+            leftWingWidth: effectiveLeft,
+            rightWingWidth: effectiveRight
+        )
     }
 
     private func topInset(on screen: NSScreen) -> CGFloat {

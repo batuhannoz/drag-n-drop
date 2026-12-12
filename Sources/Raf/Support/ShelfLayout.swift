@@ -200,6 +200,13 @@ enum ShelfLayout {
         return (max(0, (right - left) / 2), max(0, (left - right) / 2))
     }
 
+    /// Symmetric canvas width around the notch center. Both wings get the
+    /// wider wing's width, so content anchored to the notch never moves
+    /// when the other wing grows or shrinks.
+    static func closedCanvasWidth(compactWidth: CGFloat, leftWingWidth: CGFloat, rightWingWidth: CGFloat) -> CGFloat {
+        compactWidth + 2 * max(leftWingWidth, rightWingWidth)
+    }
+
     /// Total closed-island width for the given left/right widget lists.
     static func closedIslandWidth(
         compactWidth: CGFloat,

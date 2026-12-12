@@ -88,8 +88,16 @@ struct ShelfView: View {
             leftWingWidth > 0 ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
         let effectiveRightWingWidth =
             rightWingWidth > 0 ? rightWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
-        let collapsedWidth = model.compactSize.width + effectiveLeftWingWidth + effectiveRightWingWidth
-        let collapsedOffsetX: CGFloat = (effectiveRightWingWidth - effectiveLeftWingWidth) / 2
+        // One symmetric canvas centered on the physical notch. Wing content
+        // is anchored to the notch edge inside this canvas, so opening the
+        // empty wing for the cat can never move an existing icon.
+        let canvasWingWidth = max(effectiveLeftWingWidth, effectiveRightWingWidth)
+        let canvasWidth = ShelfLayout.closedCanvasWidth(
+            compactWidth: model.compactSize.width,
+            leftWingWidth: effectiveLeftWingWidth,
+            rightWingWidth: effectiveRightWingWidth
+        )
+        let innerWidth = model.isExpanded ? ShelfLayout.expandedWidth : canvasWidth
         let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
 
         ZStack(alignment: .top) {
@@ -108,41 +116,36 @@ struct ShelfView: View {
                 collapsedPeekView(
                     leftWidgets: leftWidgets,
                     rightWidgets: rightWidgets,
-                    leftWingWidth: effectiveLeftWingWidth,
-                    rightWingWidth: effectiveRightWingWidth,
+                    wingWidth: canvasWingWidth,
                     leftNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.left,
                     rightNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.right,
                     geometry: geometry
                 )
-                .frame(width: collapsedWidth, height: collapsedHeight)
-                .offset(x: model.isExpanded ? collapsedOffsetX : 0)
+                .frame(width: canvasWidth, height: collapsedHeight)
                 .allowsHitTesting(false)
             }
         }
         .frame(
-            width: model.isExpanded ? ShelfLayout.expandedWidth : collapsedWidth,
+            width: innerWidth,
             height: model.isExpanded ? bubbleHeight : collapsedHeight,
             alignment: .top
         )
+        .animation(.easeInOut(duration: 0.25), value: canvasWidth)
         .background { bubbleBackground }
         .overlay { border }
         .overlay { dropHighlight }
         .overlay(alignment: .top) {
             if islandCat.isVisible {
                 islandCatOverlay(
-                    width: collapsedWidth,
+                    canvasWidth: canvasWidth,
                     height: collapsedHeight,
-                    leftWingWidth: effectiveLeftWingWidth,
-                    rightWingWidth: effectiveRightWingWidth,
                     notchWidth: model.compactSize.width
                 )
-                .offset(x: model.isExpanded ? collapsedOffsetX : 0)
             }
         }
         .overlay(alignment: .bottom) { toast }
         .clipShape(IslandShape())
-        .offset(x: model.isExpanded ? 0 : collapsedOffsetX)
-        .animation(.easeInOut(duration: 0.25), value: islandCat.isVisible)
+        .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
         .onDrop(
             of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
             isTargeted: $model.isDropTargeted,
@@ -175,7 +178,6 @@ struct ShelfView: View {
                 rightHasWidgets: !rightWidgets.isEmpty
             )
         }
-        .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
     }
 
     private func bubbleBody(
@@ -251,30 +253,25 @@ struct ShelfView: View {
 
     @ViewBuilder
     private func islandCatOverlay(
-        width: CGFloat,
+        canvasWidth: CGFloat,
         height: CGFloat,
-        leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat,
         notchWidth: CGFloat
     ) -> some View {
         let catWidth: CGFloat = 22
-        let leftSpan = max(20, leftWingWidth)
-        let rightSpan = max(20, rightWingWidth)
-        // Compute xOffset relative to the view center (width / 2), aligned
-        // with the actual leftWingWidth and rightWingWidth around the notch.
-        let notchStartX = leftWingWidth - width / 2
-        let notchEndX = leftWingWidth + notchWidth - width / 2
+        // Symmetric canvas: both wings have this width around the notch.
+        let wingSpan = max(20, (canvasWidth - notchWidth) / 2)
+        let halfNotch = notchWidth / 2
         let xOffset: CGFloat = {
             let p = islandCat.progress
             if p <= 0.5 {
                 let t = p / 0.5
-                let start = notchStartX - leftSpan + catWidth / 2
-                let end = notchStartX + 4
+                let start = -halfNotch - wingSpan + catWidth / 2
+                let end = -halfNotch + 4
                 return start + (end - start) * t
             } else {
                 let t = (p - 0.5) / 0.5
-                let start = notchEndX - 4
-                let end = notchEndX + rightSpan - catWidth / 2
+                let start = halfNotch - 4
+                let end = halfNotch + wingSpan - catWidth / 2
                 return start + (end - start) * t
             }
         }()
@@ -285,13 +282,13 @@ struct ShelfView: View {
             facingRight: islandCat.facingRight
         )
         .offset(x: xOffset)
-        .frame(width: width, height: height, alignment: .center)
+        .frame(width: canvasWidth, height: height, alignment: .center)
         .mask {
             // Hide the cat while behind the exact physical notch region.
             HStack(spacing: 0) {
-                Rectangle().frame(width: max(0, leftWingWidth))
+                Rectangle().frame(width: max(0, (canvasWidth - notchWidth) / 2))
                 Color.clear.frame(width: notchWidth)
-                Rectangle().frame(width: max(0, rightWingWidth))
+                Rectangle().frame(width: max(0, (canvasWidth - notchWidth) / 2))
             }
         }
         .animation(.linear(duration: 0.16), value: islandCat.progress)
@@ -301,8 +298,7 @@ struct ShelfView: View {
     private func collapsedPeekView(
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
-        leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat,
+        wingWidth: CGFloat,
         leftNotchInset: CGFloat,
         rightNotchInset: CGFloat,
         geometry: ClosedIslandGeometry
@@ -310,7 +306,7 @@ struct ShelfView: View {
         HStack(spacing: 0) {
             closedWing(
                 widgets: leftWidgets,
-                width: leftWingWidth,
+                width: wingWidth,
                 notchInset: leftNotchInset,
                 geometry: geometry,
                 alignment: .leading
@@ -324,7 +320,7 @@ struct ShelfView: View {
 
             closedWing(
                 widgets: rightWidgets,
-                width: rightWingWidth,
+                width: wingWidth,
                 notchInset: rightNotchInset,
                 geometry: geometry,
                 alignment: .trailing
@@ -340,12 +336,16 @@ struct ShelfView: View {
         geometry: ClosedIslandGeometry,
         alignment: HorizontalAlignment
     ) -> some View {
-        if !widgets.isEmpty {
-            // Content hugs the notch side: the left wing aligns its content
-            // trailing (next to the notch), the right wing leading. The
-            // remaining slack goes to the outer spacer, so the gap next to
-            // the notch is always the fixed notch inset, while the user's
-            // inset setting controls the distance to the outer edge.
+        let wingHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
+        if widgets.isEmpty {
+            // Always occupy the full symmetric wing slot so the canvas
+            // layout is exact even when only the cat uses this wing.
+            Color.clear.frame(width: width, height: wingHeight)
+        } else {
+            // Content is anchored to the notch edge: the gap next to the
+            // notch is always `notchInset`, and any extra symmetric canvas
+            // width is absorbed by the spacer on the outer side. Existing
+            // icons therefore never move when the other wing changes.
             HStack(spacing: geometry.widgetSpacing) {
                 if alignment == .leading { Spacer(minLength: 0) }
 
@@ -355,19 +355,9 @@ struct ShelfView: View {
 
                 if alignment == .trailing { Spacer(minLength: 0) }
             }
-            // Padding must come BEFORE the frame: applied after, it would
-            // add outside `width` and the wing would overflow the island,
-            // getting clipped by IslandShape on both sides.
-            .padding(
-                .leading, alignment == .leading ? geometry.outerInset : notchInset
-            )
-            .padding(
-                .trailing, alignment == .leading ? notchInset : geometry.outerInset
-            )
-            .frame(
-                width: width,
-                height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
-            )
+            .padding(.leading, alignment == .leading ? 0 : notchInset)
+            .padding(.trailing, alignment == .leading ? notchInset : 0)
+            .frame(width: width, height: wingHeight)
         }
     }
 
