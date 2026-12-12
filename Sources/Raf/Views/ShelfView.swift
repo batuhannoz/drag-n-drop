@@ -87,6 +87,8 @@ struct ShelfView: View {
         // Identity of the wing icons; a change means a new icon appeared,
         // which wakes a sleeping cat.
         let wingSignature = "\(leftWidgets)|\(rightWidgets)"
+        let musicWidgetPresent =
+            leftWidgets.contains(.music) || rightWidgets.contains(.music)
         let effectiveLeftWingWidth =
             leftWingWidth > 0 ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
         let effectiveRightWingWidth =
@@ -193,6 +195,13 @@ struct ShelfView: View {
         }
         .onChange(of: wingSignature) { _, _ in
             islandCat.wakeUp()
+        }
+        .onChange(of: musicWidgetPresent) { _, present in
+            // Music starting while the cat sleeps sends it angrily running
+            // to the other wing.
+            if present {
+                islandCat.fleeToOtherWing()
+            }
         }
     }
 

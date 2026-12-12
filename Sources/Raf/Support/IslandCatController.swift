@@ -18,6 +18,9 @@ final class IslandCatController: ObservableObject {
         case stretching
         case playing
         case grooming
+        /// Angry run to the other wing (triggered when music starts
+        /// while the cat is asleep).
+        case fleeing
     }
 
     @Published private(set) var isVisible = false {
@@ -92,6 +95,34 @@ final class IslandCatController: ObservableObject {
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
             try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            isVisible = false
+            walkTask = nil
+        }
+    }
+
+    /// When music starts while the cat sleeps, it angrily runs off to the
+    /// other wing (red anger mark overhead) and disappears there.
+    func fleeToOtherWing() {
+        guard isVisible, action == .sleeping else { return }
+        walkTask?.cancel()
+        lastAppearance = Date()
+
+        let start = progress
+        let target: CGFloat = progress <= 0.5 ? 1.0 : 0.0
+        facingRight = target > start
+        action = .fleeing
+
+        walkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let steps = 16
+            for step in 0...steps {
+                if Task.isCancelled { return }
+                let t = CGFloat(step) / CGFloat(steps)
+                progress = start + (target - start) * t
+                stepPhase.toggle()
+                try? await Task.sleep(nanoseconds: 70_000_000)
+            }
             guard !Task.isCancelled else { return }
             isVisible = false
             walkTask = nil

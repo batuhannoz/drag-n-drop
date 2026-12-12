@@ -44,6 +44,10 @@ struct PixelCatView: View {
                 yarnView
             }
 
+            if action == .fleeing {
+                angerView
+            }
+
             if action == .sleeping {
                 VStack(spacing: -2) {
                     Text(stepPhase ? "Z" : "z")
@@ -59,6 +63,32 @@ struct PixelCatView: View {
                 .offset(y: -4)
             }
         }
+    }
+
+    /// Red anger vein (💢) pulsing above the head while fleeing.
+    private var angerView: some View {
+        Canvas { context, _ in
+            let p: CGFloat = 1.4
+            let vein: [[Int]] = [
+                [1, 0, 1, 0, 1],
+                [0, 1, 1, 1, 0],
+                [1, 1, 1, 1, 1],
+                [0, 1, 1, 1, 0],
+                [1, 0, 1, 0, 1],
+            ]
+            for (y, row) in vein.enumerated() {
+                for (x, cell) in row.enumerated() where cell == 1 {
+                    context.fill(
+                        Path(CGRect(x: CGFloat(x) * p, y: CGFloat(y) * p, width: p, height: p)),
+                        with: .color(.red)
+                    )
+                }
+            }
+        }
+        .frame(width: 7, height: 7)
+        .scaleEffect(stepPhase ? 1.2 : 0.9)
+        .animation(.easeInOut(duration: 0.12), value: stepPhase)
+        .offset(y: -6)
     }
 
     /// Pink yarn ball the cat bats at while playing; bounces with stepPhase.
@@ -194,7 +224,7 @@ struct PixelCatView: View {
                 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             ]
 
-        case .walking:
+        case .walking, .fleeing:
             if stepPhase {
                 return [
                     [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
