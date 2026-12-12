@@ -103,8 +103,10 @@ final class IslandCatController: ObservableObject {
         action = .walking
         isVisible = true
 
-        let pauseAction: Action =
-            forcedAction ?? ([.eating, .sleeping, .stretching].randomElement() ?? .eating)
+        let pauseAction: Action? =
+            forcedAction == .walking
+            ? nil
+            : (forcedAction ?? ([.eating, .sleeping, .stretching].randomElement() ?? .eating))
         // Pause in the middle of one of the two wings (0.25 or 0.75), never behind the notch.
         let pauseAt: CGFloat = Bool.random() ? 0.25 : 0.75
 
@@ -122,7 +124,7 @@ final class IslandCatController: ObservableObject {
                 progress = current
                 stepPhase.toggle()
 
-                if !didPause, t >= pauseAt {
+                if let pauseAction, !didPause, t >= pauseAt {
                     didPause = true
                     action = pauseAction
                     for _ in 0..<14 {

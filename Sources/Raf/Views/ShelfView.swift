@@ -122,6 +122,7 @@ struct ShelfView: View {
             height: model.isExpanded ? bubbleHeight : collapsedHeight,
             alignment: .top
         )
+        .animation(.easeInOut(duration: 0.25), value: islandCat.isVisible)
         .background { bubbleBackground }
         .overlay { border }
         .overlay { dropHighlight }
