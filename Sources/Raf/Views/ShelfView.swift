@@ -83,11 +83,12 @@ struct ShelfView: View {
             widgetSpacing: geometry.widgetSpacing,
             mirrorExtra: mirrorExtras.right
         )
-        let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty || islandCat.isVisible
+        let hasAnyWidget = !leftWidgets.isEmpty || !rightWidgets.isEmpty
+        let peekActive = hasAnyWidget || islandCat.isVisible
         let effectiveLeftWingWidth =
-            leftWingWidth > 0 ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
+            hasAnyWidget ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
         let effectiveRightWingWidth =
-            rightWingWidth > 0 ? rightWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
+            hasAnyWidget ? rightWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
         let collapsedWidth = model.compactSize.width + effectiveLeftWingWidth + effectiveRightWingWidth
         let collapsedOffsetX: CGFloat = (effectiveRightWingWidth - effectiveLeftWingWidth) / 2
         let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
