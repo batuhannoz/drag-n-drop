@@ -85,6 +85,26 @@ struct ShelfLayoutTests {
         #expect(withChat == base + ShelfLayout.intelligenceChatHeight + 1)
     }
 
+    @Test("A custom intelligence chat height replaces the default in the panel")
+    func customIntelligenceChatHeight() {
+        let base = ShelfLayout.panelHeight(forItemCount: 0, hasIntelligenceChat: true)
+        let taller = ShelfLayout.panelHeight(
+            forItemCount: 0, hasIntelligenceChat: true, intelligenceChatHeight: 420)
+        #expect(taller == base - ShelfLayout.intelligenceChatHeight + 420)
+        #expect(ShelfLayout.clampedIntelligenceChatHeight(50) == ShelfLayout.minimumIntelligenceChatHeight)
+        #expect(ShelfLayout.clampedIntelligenceChatHeight(5000) == ShelfLayout.maximumIntelligenceChatHeight)
+    }
+
+    @Test("Closing the drop area removes the list height; the notepad adds its own")
+    func dropAreaAndNotepadHeights() {
+        let withList = ShelfLayout.panelHeight(forItemCount: 3)
+        let withoutList = ShelfLayout.panelHeight(forItemCount: 3, hasDropArea: false)
+        #expect(withList == withoutList + ShelfLayout.listHeight(forItemCount: 3))
+
+        let withNotepad = ShelfLayout.panelHeight(forItemCount: 3, hasNotepad: true)
+        #expect(withNotepad == withList + ShelfLayout.notepadHeight + 1)
+    }
+
     @Test("An empty wing has no width and a single widget is at least the minimum width")
     func closedWingWidthMinimum() {
         #expect(ShelfLayout.closedWingWidth(widgets: [], minimumWidth: 54) == 0)

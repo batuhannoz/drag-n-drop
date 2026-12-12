@@ -9,6 +9,8 @@ enum HeaderTool: String, CaseIterable, Sendable {
     case intelligenceChat
     case clipboard
     case paste
+    case dropArea
+    case notepad
 
     func title(strings: AppStrings) -> String {
         switch self {
@@ -18,6 +20,8 @@ enum HeaderTool: String, CaseIterable, Sendable {
         case .intelligenceChat: return strings.intelligenceChatTitle
         case .clipboard: return strings.clipboardHistoryTitle
         case .paste: return strings.pasteShelfItems
+        case .dropArea: return strings.dropAreaTitle
+        case .notepad: return strings.notepadTitle
         }
     }
 }

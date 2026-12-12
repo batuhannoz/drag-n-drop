@@ -34,6 +34,48 @@ struct AppStrings: Sendable {
         isTurkish ? "Panodaki dosyaları rafa ekle" : "Add files from the clipboard to the shelf"
     }
 
+    var dropAreaTitle: String { isTurkish ? "Dosya Alanı" : "Drop Files Area" }
+
+    var dropAreaHelp: String {
+        isTurkish ? "Dosya alanını aç/kapat" : "Show/hide the drop files area"
+    }
+
+    var notepadTitle: String { isTurkish ? "Not Defteri" : "Notepad" }
+
+    var notepadHelp: String { isTurkish ? "Not defteri" : "Notepad" }
+
+    var notepadNewNotebook: String { isTurkish ? "Yeni Defter" : "New Notebook" }
+
+    var notepadDeleteNotebook: String { isTurkish ? "Defteri Sil" : "Delete Notebook" }
+
+    var notepadRenameNotebook: String {
+        isTurkish ? "Defteri Yeniden Adlandır" : "Rename Notebook"
+    }
+
+    var notepadPlaceholder: String {
+        isTurkish ? "Yazmaya başla…" : "Start writing…"
+    }
+
+    var notepadEmpty: String {
+        isTurkish
+            ? "Henüz defter yok. Yazmaya başlamak için yeni defter oluştur."
+            : "No notebooks yet. Create one to start writing."
+    }
+
+    var notepadDeleteConfirm: String {
+        isTurkish
+            ? "Bu defter ve içindeki metin silinecek. Emin misin?"
+            : "This notebook and its text will be deleted. Are you sure?"
+    }
+
+    func notepadDefaultName(_ number: Int) -> String {
+        isTurkish ? "Defter \(number)" : "Notebook \(number)"
+    }
+
+    var chatResizeHelp: String {
+        isTurkish ? "Sürükleyerek boyutlandır" : "Drag to resize"
+    }
+
     var clipboardHistoryTitle: String { isTurkish ? "Pano Geçmişi" : "Clipboard History" }
 
     var clipboardHistoryHelp: String {

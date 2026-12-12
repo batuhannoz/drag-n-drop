@@ -23,6 +23,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let clipboard = ClipboardHistoryController()
     private let activities = ClosedIslandController()
     private let chat = IntelligenceChatController()
+    private let notepad = NotepadStore()
     private let panel = ShelfPanel()
 
     private var settingsWindow: NSWindow?
@@ -180,6 +181,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 clipboard: clipboard,
                 activities: activities,
                 chat: chat,
+                notepad: notepad,
                 onAddFiles: { [weak self] in
                     self?.presentOpenPanel()
                 },
@@ -200,6 +202,12 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 },
                 onToggleIntelligenceChat: { [weak self] in
                     self?.toggleIntelligenceChat()
+                },
+                onToggleNotepad: { [weak self] in
+                    self?.toggleNotepad()
+                },
+                onToggleDropArea: { [weak self] in
+                    self?.toggleDropArea()
                 },
                 onToggleMediaBar: { [weak self] in
                     self?.toggleMediaBar()
@@ -389,6 +397,29 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
                     self?.updatePanelSize(animated: true)
+                }
+            }
+            .store(in: &cancellables)
+
+        // The drop area reopening itself (a file was added while it was
+        // closed) must resize the window too; the header toggle resizes
+        // synchronously and this becomes a no-op for it.
+        model.$isDropAreaVisible
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: true)
+                }
+            }
+            .store(in: &cancellables)
+
+        // Dragging the intelligence area's bottom edge streams height
+        // changes; the window follows instantly, without animation.
+        model.$intelligenceChatHeight
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
                 }
             }
             .store(in: &cancellables)
@@ -816,9 +847,12 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             topInset: model.topInset,
             mediaCount: model.isMediaBarVisible ? nowPlaying.items.count : 0,
             hasTimer: timer.isActive,
-            hasSelection: model.hasMultipleSelection,
+            hasSelection: model.hasMultipleSelection && model.isDropAreaVisible,
             hasClipboard: model.isClipboardHistoryVisible,
             hasIntelligenceChat: model.isIntelligenceChatVisible,
+            hasDropArea: model.isDropAreaVisible,
+            hasNotepad: model.isNotepadVisible,
+            intelligenceChatHeight: model.intelligenceChatHeight,
             closedWidth: currentClosedIslandWidth(),
             viewMode: model.shelfViewMode,
             groupCount: model.displayGroupHeaderCount
@@ -1213,6 +1247,18 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// Same synchronous-resize pattern as `toggleClipboardHistory`.
     private func toggleIntelligenceChat() {
         model.isIntelligenceChatVisible.toggle()
+        updatePanelSize(animated: false)
+    }
+
+    /// Same synchronous-resize pattern as `toggleClipboardHistory`.
+    private func toggleNotepad() {
+        model.isNotepadVisible.toggle()
+        updatePanelSize(animated: false)
+    }
+
+    /// Same synchronous-resize pattern as `toggleClipboardHistory`.
+    private func toggleDropArea() {
+        model.setDropAreaVisible(!model.isDropAreaVisible)
         updatePanelSize(animated: false)
     }
 

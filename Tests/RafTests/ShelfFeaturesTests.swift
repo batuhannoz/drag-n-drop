@@ -288,6 +288,108 @@ struct ShelfFeaturesTests {
         #expect(!model.isClipboardHistoryVisible)
     }
 
+    @Test("Drop area visibility and chat height persist and clamp")
+    @MainActor
+    func dropAreaAndChatHeightPersistence() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.isDropAreaVisible)
+        #expect(model.intelligenceChatHeight == ShelfLayout.intelligenceChatHeight)
+        #expect(!model.isNotepadVisible)
+        #expect(model.isHeaderToolEnabled(.dropArea))
+        #expect(model.isHeaderToolEnabled(.notepad))
+
+        model.setDropAreaVisible(false)
+        model.setIntelligenceChatHeight(10_000)
+        #expect(model.intelligenceChatHeight == ShelfLayout.maximumIntelligenceChatHeight)
+
+        let reloaded = ShelfModel(defaults: defaults)
+        #expect(!reloaded.isDropAreaVisible)
+        #expect(reloaded.intelligenceChatHeight == ShelfLayout.maximumIntelligenceChatHeight)
+
+        reloaded.setIntelligenceChatHeight(10)
+        #expect(reloaded.intelligenceChatHeight == ShelfLayout.minimumIntelligenceChatHeight)
+    }
+
+    @Test("Existing header tool choices gain the drop area and notepad tools once")
+    @MainActor
+    func headerToolsMigration() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // A pre-existing customization with the new tools turned off.
+        defaults.set([HeaderTool.paste.rawValue], forKey: "raf.enabledHeaderTools.v1")
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.isHeaderToolEnabled(.paste))
+        #expect(model.isHeaderToolEnabled(.dropArea))
+        #expect(model.isHeaderToolEnabled(.notepad))
+        #expect(!model.isHeaderToolEnabled(.timer))
+
+        // Disabling them afterwards sticks across relaunches.
+        model.setHeaderToolEnabled(.notepad, enabled: false)
+        let reloaded = ShelfModel(defaults: defaults)
+        #expect(!reloaded.isHeaderToolEnabled(.notepad))
+        #expect(reloaded.isHeaderToolEnabled(.dropArea))
+    }
+
+    @Test("Notepads create, save text, rename, select, and delete persistently")
+    @MainActor
+    func notepadStore() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-notepad-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let fileURL = tempDir.appendingPathComponent("notebooks.json")
+
+        let store = NotepadStore(fileURL: fileURL)
+        #expect(store.notebooks.isEmpty)
+        #expect(store.selectedNotebook == nil)
+
+        let first = store.createNotebook(named: "Ideas")
+        #expect(store.selectedNotebook?.id == first.id)
+
+        let second = store.createNotebook(named: "Journal")
+        #expect(store.selectedNotebook?.id == second.id)
+        #expect(store.notebooks.count == 2)
+
+        store.updateText(id: second.id, text: "dear diary")
+        store.renameNotebook(id: second.id, name: "Diary")
+        store.selectNotebook(id: first.id)
+
+        let reloaded = NotepadStore(fileURL: fileURL)
+        #expect(reloaded.notebooks.count == 2)
+        #expect(reloaded.selectedNotebook?.id == first.id)
+        #expect(reloaded.notebooks.first(where: { $0.id == second.id })?.name == "Diary")
+        #expect(reloaded.notebooks.first(where: { $0.id == second.id })?.text == "dear diary")
+
+        // Deleting the selected notebook falls back to a remaining one.
+        reloaded.deleteNotebook(id: first.id)
+        #expect(reloaded.notebooks.count == 1)
+        #expect(reloaded.selectedNotebook?.id == second.id)
+
+        reloaded.deleteNotebook(id: second.id)
+        #expect(reloaded.notebooks.isEmpty)
+        #expect(reloaded.selectedNotebook == nil)
+    }
+
+    @Test("Tool detail height tracks short bodies and caps long ones")
+    @MainActor
+    func toolCallDetailHeight() {
+        // Short arguments JSON: two wrapped lines, no tall empty gap.
+        let short = IntelligenceChatView.toolCallDetailHeight(for: "{\"path\": \".\"}")
+        #expect(short < 40)
+
+        // A long multi-line result caps at 140pt and scrolls.
+        let longBody = (0..<60).map { "line \($0) with some detail text here" }
+            .joined(separator: "\n")
+        #expect(IntelligenceChatView.toolCallDetailHeight(for: longBody) == 140)
+    }
+
     @Test("Clipboard history captures, deduplicates, and copies text back")
     @MainActor
     func clipboardHistory() throws {

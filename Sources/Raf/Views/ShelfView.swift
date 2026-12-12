@@ -10,6 +10,7 @@ struct ShelfView: View {
     @ObservedObject var clipboard: ClipboardHistoryController
     @ObservedObject var activities: ClosedIslandController
     @ObservedObject var chat: IntelligenceChatController
+    @ObservedObject var notepad: NotepadStore
     @StateObject private var islandCat = IslandCatController()
     let onAddFiles: () -> Void
     let onQuickLook: (ShelfItem) -> Void
@@ -18,6 +19,8 @@ struct ShelfView: View {
     let onStartPomodoro: () -> Void
     let onToggleClipboardHistory: () -> Void
     let onToggleIntelligenceChat: () -> Void
+    let onToggleNotepad: () -> Void
+    let onToggleDropArea: () -> Void
     let onToggleMediaBar: () -> Void
     let onResetTimer: () -> Void
 
@@ -30,9 +33,11 @@ struct ShelfView: View {
         let mediaCount = model.isMediaBarVisible ? nowPlaying.items.count : 0
         let hasMedia = mediaCount > 0
         let hasTimer = timer.isActive
-        let hasSelection = model.hasMultipleSelection
+        let hasDropArea = model.isDropAreaVisible
+        let hasSelection = model.hasMultipleSelection && hasDropArea
         let hasClipboard = model.isClipboardHistoryVisible
         let hasChat = model.isIntelligenceChatVisible
+        let hasNotepad = model.isNotepadVisible
         let bubbleHeight = ShelfLayout.bubbleHeight(
             forItemCount: model.items.count,
             topInset: model.topInset,
@@ -41,6 +46,9 @@ struct ShelfView: View {
             hasSelection: hasSelection,
             hasClipboard: hasClipboard,
             hasIntelligenceChat: hasChat,
+            hasDropArea: hasDropArea,
+            hasNotepad: hasNotepad,
+            intelligenceChatHeight: model.intelligenceChatHeight,
             viewMode: model.shelfViewMode,
             groupCount: model.displayGroupHeaderCount
         )
@@ -120,7 +128,9 @@ struct ShelfView: View {
                 hasTimer: hasTimer,
                 hasSelection: hasSelection,
                 hasClipboard: hasClipboard,
-                hasChat: hasChat
+                hasChat: hasChat,
+                hasNotepad: hasNotepad,
+                hasDropArea: hasDropArea
             )
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
@@ -240,7 +250,9 @@ struct ShelfView: View {
         hasTimer: Bool,
         hasSelection: Bool,
         hasClipboard: Bool,
-        hasChat: Bool
+        hasChat: Bool,
+        hasNotepad: Bool,
+        hasDropArea: Bool
     ) -> some View {
         VStack(spacing: 0) {
             Color.clear
@@ -268,11 +280,24 @@ struct ShelfView: View {
                     chat: chat,
                     strings: model.strings,
                     configuration: model.llmConfiguration,
+                    height: model.intelligenceChatHeight,
+                    onHeightChange: { newHeight in
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            model.setIntelligenceChatHeight(newHeight)
+                        }
+                    },
                     onCopied: {
                         model.showToast(model.strings.clipboardHistoryCopied, symbol: "doc.on.clipboard.fill")
                     },
                     onSelectModel: { model.setLLMModelName($0) }
                 )
+                hairline
+            }
+
+            if hasNotepad {
+                NotepadView(store: notepad, strings: model.strings)
                 hairline
             }
 
@@ -290,12 +315,14 @@ struct ShelfView: View {
                 hairline
             }
 
-            content
-                .frame(height: listHeight)
+            if hasDropArea {
+                content
+                    .frame(height: listHeight)
 
-            if hasSelection {
-                hairline
-                selectionBar
+                if hasSelection {
+                    hairline
+                    selectionBar
+                }
             }
 
             hairline
@@ -526,6 +553,12 @@ struct ShelfView: View {
                 if model.isHeaderToolEnabled(.clipboard) {
                     clipboardButton
                 }
+                if model.isHeaderToolEnabled(.notepad) {
+                    notepadButton
+                }
+                if model.isHeaderToolEnabled(.dropArea) {
+                    dropAreaButton
+                }
 
                 if !nowPlaying.items.isEmpty {
                     mediaToggleButton
@@ -588,6 +621,56 @@ struct ShelfView: View {
         }
         .buttonStyle(.plain)
         .help(model.strings.clipboardHistoryHelp)
+    }
+
+    private var notepadButton: some View {
+        Button {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                onToggleNotepad()
+            }
+        } label: {
+            Image(systemName: "note.text")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(
+                    model.isNotepadVisible
+                        ? Color.accentColor
+                        : Color.white.opacity(0.75)
+                )
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(Color.white.opacity(model.isNotepadVisible ? 0.22 : 0.08))
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.notepadHelp)
+    }
+
+    private var dropAreaButton: some View {
+        Button {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                onToggleDropArea()
+            }
+        } label: {
+            Image(systemName: "tray.and.arrow.down")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(
+                    model.isDropAreaVisible
+                        ? Color.accentColor
+                        : Color.white.opacity(0.75)
+                )
+                .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(Color.white.opacity(model.isDropAreaVisible ? 0.22 : 0.08))
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.dropAreaHelp)
     }
 
     private var pasteButton: some View {

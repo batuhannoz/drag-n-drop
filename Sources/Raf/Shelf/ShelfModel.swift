@@ -75,6 +75,17 @@ final class ShelfModel: ObservableObject {
     /// Whether the Apple Intelligence chat bar is open inside the island.
     @Published var isIntelligenceChatVisible = false
 
+    /// Whether the notepad panel is open inside the island.
+    @Published var isNotepadVisible = false
+
+    /// Whether the drop files area (shelf list) is shown inside the
+    /// island. Persisted; adding a file reopens it automatically.
+    @Published private(set) var isDropAreaVisible: Bool
+
+    /// Height of the intelligence chat area, resized by dragging its
+    /// bottom edge. Persisted, clamped to the layout bounds.
+    @Published private(set) var intelligenceChatHeight: CGFloat
+
     // MARK: Intelligence chat backend
 
     /// Which model answers the intelligence chat: Apple's on-device model
@@ -137,6 +148,11 @@ final class ShelfModel: ObservableObject {
     private static let closedIslandLayoutModeKey = "raf.closedIslandLayoutMode.v1"
     private static let onboardingCompletedKey = "raf.onboardingCompleted.v1"
     private static let chatBackendKey = "raf.chatBackend.v1"
+    private static let dropAreaVisibleKey = "raf.dropAreaVisible.v1"
+    private static let intelligenceChatHeightKey = "raf.intelligenceChatHeight.v1"
+    /// One-time migration so existing users gain the newer header tools
+    /// (drop area / notepad) without losing their other tool choices.
+    private static let headerToolsV2MigrationKey = "raf.headerTools.v2Migrated.v1"
 
     private static func llmBaseURLKey(for backend: ChatBackend) -> String {
         "raf.llm.baseURL.\(backend.rawValue)"
@@ -315,10 +331,27 @@ final class ShelfModel: ObservableObject {
             ? true : defaults.bool(forKey: Self.catAmbientKey)
 
         if let storedTools = defaults.stringArray(forKey: Self.enabledHeaderToolsKey) {
-            self.enabledHeaderTools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
+            var tools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
+            if defaults.object(forKey: Self.headerToolsV2MigrationKey) == nil {
+                tools.formUnion([.dropArea, .notepad])
+                defaults.set(tools.map(\.rawValue), forKey: Self.enabledHeaderToolsKey)
+                defaults.set(true, forKey: Self.headerToolsV2MigrationKey)
+            }
+            self.enabledHeaderTools = tools
         } else {
             self.enabledHeaderTools = Set(HeaderTool.allCases)
+            defaults.set(true, forKey: Self.headerToolsV2MigrationKey)
         }
+
+        self.isDropAreaVisible =
+            defaults.object(forKey: Self.dropAreaVisibleKey) == nil
+            ? true : defaults.bool(forKey: Self.dropAreaVisibleKey)
+
+        let storedChatHeight = defaults.double(forKey: Self.intelligenceChatHeightKey)
+        self.intelligenceChatHeight =
+            storedChatHeight > 0
+            ? ShelfLayout.clampedIntelligenceChatHeight(CGFloat(storedChatHeight))
+            : ShelfLayout.intelligenceChatHeight
 
         if defaults.object(forKey: Self.hotkeyKey) == nil {
             self.globalHotkeyEnabled = true
@@ -726,6 +759,21 @@ final class ShelfModel: ObservableObject {
         defaults.set(next.map(\.rawValue), forKey: Self.enabledHeaderToolsKey)
     }
 
+    func setDropAreaVisible(_ visible: Bool) {
+        guard visible != isDropAreaVisible else { return }
+        isDropAreaVisible = visible
+        defaults.set(visible, forKey: Self.dropAreaVisibleKey)
+    }
+
+    /// Resizes the intelligence chat area (dragged from its bottom
+    /// edge), clamped to the layout bounds and persisted.
+    func setIntelligenceChatHeight(_ height: CGFloat) {
+        let clamped = ShelfLayout.clampedIntelligenceChatHeight(height)
+        guard abs(clamped - intelligenceChatHeight) > 0.5 else { return }
+        intelligenceChatHeight = clamped
+        defaults.set(Double(clamped), forKey: Self.intelligenceChatHeightKey)
+    }
+
     func setGlobalHotkeyEnabled(_ enabled: Bool) {
         guard globalHotkeyEnabled != enabled else { return }
         globalHotkeyEnabled = enabled
@@ -959,6 +1007,9 @@ final class ShelfModel: ObservableObject {
         }
 
         items.insert(contentsOf: newItems, at: 0)
+        // A file landing on the shelf belongs in view: reopen the drop
+        // area if the user had closed it.
+        setDropAreaVisible(true)
         persist()
         showToast(
             strings.itemsAddedText(newItems.count),

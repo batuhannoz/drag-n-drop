@@ -27,6 +27,10 @@ struct IntelligenceChatView: View {
     @ObservedObject var chat: IntelligenceChatController
     let strings: AppStrings
     let configuration: LLMConfiguration
+    /// Current panel height; the user resizes it by dragging the
+    /// grip at the bottom edge (reported through `onHeightChange`).
+    let height: CGFloat
+    let onHeightChange: (CGFloat) -> Void
     let onCopied: () -> Void
     let onSelectModel: (String) -> Void
 
@@ -52,6 +56,8 @@ struct IntelligenceChatView: View {
     @State private var copiedMessageID: UUID?
     /// Tool-call records whose detail dropdown is currently expanded.
     @State private var expandedToolCallIDs: Set<UUID> = []
+    /// Chat height captured when a bottom-edge drag begins.
+    @State private var dragStartHeight: CGFloat?
     @FocusState private var inputFocused: Bool
 
     private var appleUnavailable: Bool {
@@ -131,8 +137,9 @@ struct IntelligenceChatView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
-        .frame(height: ShelfLayout.intelligenceChatHeight)
+        .frame(height: height)
         .overlay { chatDropOverlay }
+        .overlay(alignment: .bottom) { resizeHandle }
         .onDrop(
             of: [UTType.fileURL, UTType.image],
             isTargeted: $isChatDropTargeted,
@@ -174,6 +181,42 @@ struct IntelligenceChatView: View {
                 newGroupTargetID = nil
             }
         }
+    }
+
+    /// Grip at the chat's bottom edge: dragging it resizes the whole
+    /// intelligence area (the model clamps and persists the height;
+    /// the controller resizes the window in-step, without animation).
+    private var resizeHandle: some View {
+        ZStack(alignment: .bottom) {
+            Capsule()
+                .fill(Color.white.opacity(0.25))
+                .frame(width: 36, height: 4)
+                .padding(.bottom, 3)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 16)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 1)
+                .onChanged { value in
+                    let start = dragStartHeight ?? height
+                    if dragStartHeight == nil {
+                        dragStartHeight = height
+                    }
+                    onHeightChange(start + value.translation.height)
+                }
+                .onEnded { _ in
+                    dragStartHeight = nil
+                }
+        )
+        .onHover { hovering in
+            if hovering {
+                NSCursor.resizeUpDown.set()
+            } else {
+                NSCursor.arrow.set()
+            }
+        }
+        .help(strings.chatResizeHelp)
     }
 
     private var renameAlertBinding: Binding<Bool> {
@@ -1148,8 +1191,22 @@ struct IntelligenceChatView: View {
                     .textSelection(.enabled)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(maxHeight: 140)
+            // A ScrollView always fills the height it is offered, so a
+            // plain maxHeight cap left a tall empty gap under short
+            // bodies (the arguments block). Size the scroller to the
+            // estimated wrapped line count instead, capped at 140pt.
+            .frame(height: Self.toolCallDetailHeight(for: body))
         }
+    }
+
+    /// Estimated height of a monospaced detail body (~44 characters
+    /// per wrapped line at the bubble width, ~13pt per line).
+    static func toolCallDetailHeight(for body: String) -> CGFloat {
+        let lines = body.split(separator: "\n", omittingEmptySubsequences: false)
+            .reduce(0) { total, line in
+                total + max(1, Int(ceil(Double(max(line.count, 1)) / 44.0)))
+            }
+        return min(140, CGFloat(max(lines, 1)) * 13 + 2)
     }
 
     private func copyMessage(_ message: IntelligenceChatMessage) {

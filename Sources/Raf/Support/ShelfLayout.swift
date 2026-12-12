@@ -23,6 +23,15 @@ enum ShelfLayout {
     static let timerBarHeight: CGFloat = 38
     static let clipboardBarHeight: CGFloat = 92
     static let intelligenceChatHeight: CGFloat = 296
+    /// Bounds for the user-resizable intelligence chat area (dragged
+    /// from its bottom edge inside the island).
+    static let minimumIntelligenceChatHeight: CGFloat = 200
+    static let maximumIntelligenceChatHeight: CGFloat = 600
+    static let notepadHeight: CGFloat = 224
+
+    static func clampedIntelligenceChatHeight(_ height: CGFloat) -> CGFloat {
+        min(max(height, minimumIntelligenceChatHeight), maximumIntelligenceChatHeight)
+    }
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
     static let rowHeight: CGFloat = 44
@@ -71,13 +80,16 @@ enum ShelfLayout {
         hasSelection: Bool = false,
         hasClipboard: Bool = false,
         hasIntelligenceChat: Bool = false,
+        hasDropArea: Bool = true,
+        hasNotepad: Bool = false,
+        intelligenceChatHeight: CGFloat = ShelfLayout.intelligenceChatHeight,
         viewMode: ShelfViewMode = .list,
         groupCount: Int = 0
     ) -> CGFloat {
-        var height =
-            headerHeight + 1
-            + listHeight(forItemCount: count, viewMode: viewMode, groupCount: groupCount)
-            + 1 + footerHeight
+        var height = headerHeight + 1 + 1 + footerHeight
+        if hasDropArea {
+            height += listHeight(forItemCount: count, viewMode: viewMode, groupCount: groupCount)
+        }
         if mediaCount > 0 {
             height += CGFloat(mediaCount) * mediaBarHeight + 1
         }
@@ -89,6 +101,9 @@ enum ShelfLayout {
         }
         if hasIntelligenceChat {
             height += intelligenceChatHeight + 1
+        }
+        if hasNotepad {
+            height += notepadHeight + 1
         }
         if hasSelection {
             height += selectionBarHeight + 1
@@ -105,6 +120,9 @@ enum ShelfLayout {
         hasSelection: Bool = false,
         hasClipboard: Bool = false,
         hasIntelligenceChat: Bool = false,
+        hasDropArea: Bool = true,
+        hasNotepad: Bool = false,
+        intelligenceChatHeight: CGFloat = ShelfLayout.intelligenceChatHeight,
         viewMode: ShelfViewMode = .list,
         groupCount: Int = 0
     ) -> CGFloat {
@@ -116,6 +134,9 @@ enum ShelfLayout {
                 hasSelection: hasSelection,
                 hasClipboard: hasClipboard,
                 hasIntelligenceChat: hasIntelligenceChat,
+                hasDropArea: hasDropArea,
+                hasNotepad: hasNotepad,
+                intelligenceChatHeight: intelligenceChatHeight,
                 viewMode: viewMode,
                 groupCount: groupCount
             )
@@ -130,6 +151,9 @@ enum ShelfLayout {
         hasSelection: Bool = false,
         hasClipboard: Bool = false,
         hasIntelligenceChat: Bool = false,
+        hasDropArea: Bool = true,
+        hasNotepad: Bool = false,
+        intelligenceChatHeight: CGFloat = ShelfLayout.intelligenceChatHeight,
         closedWidth: CGFloat = 0,
         viewMode: ShelfViewMode = .list,
         groupCount: Int = 0
@@ -146,6 +170,9 @@ enum ShelfLayout {
                 hasSelection: hasSelection,
                 hasClipboard: hasClipboard,
                 hasIntelligenceChat: hasIntelligenceChat,
+                hasDropArea: hasDropArea,
+                hasNotepad: hasNotepad,
+                intelligenceChatHeight: intelligenceChatHeight,
                 viewMode: viewMode,
                 groupCount: groupCount
             )
