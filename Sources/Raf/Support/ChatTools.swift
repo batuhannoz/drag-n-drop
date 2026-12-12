@@ -121,21 +121,32 @@ enum ChatFolderTools {
     private static func schemas() -> [String: [String: Any]] {
         [
             "list_directory": objectSchema(
-                properties: ["path": "Directory path, absolute or relative to an attached folder"], required: ["path"]),
+                properties: [
+                    "path":
+                        "Directory path, absolute, relative to an attached folder, or a home folder name such as just Desktop or Documents/Downloads (resolved from the home folder)"
+                ], required: ["path"]),
             "read_file": objectSchema(
-                properties: ["path": "File path, absolute or relative to an attached folder"], required: ["path"]),
+                properties: [
+                    "path":
+                        "File path, absolute, relative to an attached folder, or a home folder name such as just Desktop or Documents/Downloads (resolved from the home folder)"
+                ], required: ["path"]),
             "search_files": objectSchema(
                 properties: [
-                    "path": "Folder to search in, absolute or relative to an attached folder",
+                    "path":
+                        "Folder to search in, absolute, relative to an attached folder, or a home folder name such as just Desktop or Documents/Downloads (resolved from the home folder)",
                     "query": "File-name text to look for (case-insensitive substring)",
                 ], required: ["path", "query"]),
             "search_content": objectSchema(
                 properties: [
-                    "path": "Folder to search in, absolute or relative to an attached folder",
+                    "path":
+                        "Folder to search in, absolute, relative to an attached folder, or a home folder name such as just Desktop or Documents/Downloads (resolved from the home folder)",
                     "pattern": "Plain text to look for inside files (case-insensitive)",
                 ], required: ["path", "pattern"]),
             "file_info": objectSchema(
-                properties: ["path": "Path, absolute or relative to an attached folder"], required: ["path"]),
+                properties: [
+                    "path":
+                        "Path, absolute, relative to an attached folder, or a home folder name such as just Desktop or Documents/Downloads (resolved from the home folder)"
+                ], required: ["path"]),
         ]
     }
 
@@ -251,34 +262,79 @@ enum ChatFolderTools {
         URL(fileURLWithPath: path).resolvingSymlinksInPath().path
     }
 
-    /// Resolves a model-supplied path (absolute, `~`-based, or relative
-    /// to an attached folder) and guarantees the result stays inside
-    /// one of the attached folders.
+    /// Well-known home folders the model may reach by plain name
+    /// ("Desktop", "Documents", …) even when it is not attached —
+    /// models naturally ask for these instead of absolute paths.
+    static let homeFolderNames = [
+        "Desktop", "Documents", "Downloads", "Pictures", "Movies", "Music", "Applications",
+    ]
+
+    /// Resolves a model-supplied path (absolute, `~`-based, relative to
+    /// an attached folder, or a plain home-folder name like "Desktop")
+    /// and guarantees the result stays inside an attached folder or
+    /// one of the well-known home folders above.
     static func resolve(pathArg: String, roots: [String]) throws -> String {
         guard !pathArg.isEmpty else { throw fail("Missing required 'path' argument.") }
-        guard !roots.isEmpty else {
-            throw fail("No folder is attached to this conversation, so file tools are unavailable.")
-        }
 
         let expanded = (pathArg as NSString).expandingTildeInPath
+        let firstComponent = expanded.split(separator: "/").first.map(String.init) ?? ""
+        let escapesViaDotDot = expanded.split(separator: "/").contains("..")
+        let homeBase = NSHomeDirectory()
+
         let candidate: String
         if expanded.hasPrefix("/") {
             candidate = expanded
-        } else if roots.count == 1 {
-            candidate = (roots[0] as NSString).appendingPathComponent(expanded)
         } else {
-            let joined = roots.map { ($0 as NSString).appendingPathComponent(expanded) }
-            candidate = joined.first(where: { FileManager.default.fileExists(atPath: $0) }) ?? joined[0]
+            var candidates: [String] = []
+            // A bare well-known name means the home folder (matching
+            // is case-insensitive, and the canonical spelling is used
+            // in the path), so it outranks a same-named subfolder of
+            // an attached root — `./Desktop` stays available for that.
+            if !escapesViaDotDot,
+                let homeName = homeFolderNames.first(where: {
+                    $0.caseInsensitiveCompare(firstComponent) == .orderedSame
+                })
+            {
+                let suffix = expanded.dropFirst(firstComponent.count)
+                candidates.append(
+                    (homeBase as NSString).appendingPathComponent(homeName + suffix))
+            }
+            candidates.append(
+                contentsOf: roots.map { ($0 as NSString).appendingPathComponent(expanded) })
+            guard
+                let resolved = candidates.first(where: { FileManager.default.fileExists(atPath: $0) })
+                    ?? candidates.first
+            else {
+                throw fail(
+                    "No folder is attached to this conversation, so relative path '\(pathArg)' can't be resolved. Use a plain home folder name (Desktop, Documents, Downloads…) or attach a folder."
+                )
+            }
+            candidate = resolved
         }
 
         let canonicalCandidate = canonical(candidate)
-        let inside = roots.map(canonical).contains {
+        let insideRoot = roots.map(canonical).contains {
             canonicalCandidate == $0 || canonicalCandidate.hasPrefix($0 + "/")
         }
-        guard inside else {
-            throw fail("Path '\(pathArg)' is outside the folders attached to this conversation.")
+        let insideHomeFolder =
+            !escapesViaDotDot && isInsideHomeFolder(canonicalCandidate, homeBase: homeBase)
+        guard insideRoot || insideHomeFolder else {
+            throw fail(
+                "Path '\(pathArg)' is outside the folders attached to this conversation and outside the standard home folders (\(homeFolderNames.joined(separator: ", "))). Attach the folder or use a path inside it."
+            )
         }
         return canonicalCandidate
+    }
+
+    /// True when `canonicalPath` lies inside `~/<well-known folder>`.
+    private static func isInsideHomeFolder(_ canonicalPath: String, homeBase: String) -> Bool {
+        let home = canonical(homeBase)
+        guard canonicalPath.hasPrefix(home + "/") else { return false }
+        let remainder = canonicalPath.dropFirst(home.count + 1)
+        guard let first = remainder.split(separator: "/").first else { return false }
+        return homeFolderNames.contains {
+            $0.caseInsensitiveCompare(String(first)) == .orderedSame
+        }
     }
 
     // MARK: - Tools
@@ -287,7 +343,9 @@ enum ChatFolderTools {
         let path = try resolve(pathArg: pathArg, roots: roots)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
-            throw fail("No such path: \(pathArg)")
+            throw fail(
+                "No such path: \(pathArg) (resolved to \(path)). Hint: paths may be relative to an attached folder, or plain home folder names like Desktop, Documents, Downloads. If unsure, list the parent folder first, then drill in."
+            )
         }
         guard isDirectory.boolValue else {
             return describe(path: path)

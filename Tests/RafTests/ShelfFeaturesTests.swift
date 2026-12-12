@@ -1003,6 +1003,54 @@ struct ShelfFeaturesTests {
         #expect(record.isRunning)
     }
 
+    @Test("Folder resolution accepts plain home-folder names and rejects escapes")
+    func folderResolveHomeFolders() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-resolve-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let home = NSHomeDirectory()
+        let desktop = ChatFolderTools.canonical(
+            (home as NSString).appendingPathComponent("Desktop"))
+
+        // The reported failure: the model passed just "Desktop".
+        #expect(try ChatFolderTools.resolve(pathArg: "Desktop", roots: [tempDir.path]) == desktop)
+        #expect(try ChatFolderTools.resolve(pathArg: "desktop", roots: [tempDir.path]) == desktop)
+        #expect(try ChatFolderTools.resolve(pathArg: "Desktop", roots: []) == desktop)
+        #expect(try ChatFolderTools.resolve(pathArg: "~/Desktop", roots: []) == desktop)
+        #expect(
+            try ChatFolderTools.resolve(pathArg: "Documents/Downloads", roots: [tempDir.path])
+                == ChatFolderTools.canonical(
+                    (home as NSString).appendingPathComponent("Documents/Downloads")))
+
+        // Relative paths inside an attached folder still resolve there.
+        let inside = try ChatFolderTools.resolve(pathArg: "note.txt", roots: [tempDir.path])
+        #expect(inside.hasSuffix("/note.txt"))
+        #expect(inside.hasPrefix(ChatFolderTools.canonical(tempDir.path) + "/"))
+
+        // Escapes and unrelated absolute paths stay refused.
+        for rejectedPath in ["../secret", "/etc/hosts"] {
+            var rejected = false
+            do {
+                _ = try ChatFolderTools.resolve(pathArg: rejectedPath, roots: [tempDir.path])
+            } catch {
+                rejected = true
+            }
+            #expect(rejected)
+        }
+
+        // A bare relative name with nothing attached and no home
+        // folder match cannot be resolved.
+        var rejected = false
+        do {
+            _ = try ChatFolderTools.resolve(pathArg: "somewhere", roots: [])
+        } catch {
+            rejected = true
+        }
+        #expect(rejected)
+    }
+
     @Test("Local tool-call responses and payloads round-trip both backend shapes")
     func localToolCallShapes() {
         let ollama =

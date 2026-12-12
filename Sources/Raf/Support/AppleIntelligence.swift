@@ -483,7 +483,12 @@ final class IntelligenceChatController: ObservableObject {
                 )
             }
 
-        for _ in 0..<8 {
+        // Generous round budget: multi-step research (list a folder,
+        // inspect entries, then read/search the interesting ones,
+        // retrying failed lookups) routinely takes more than a few
+        // calls. The loop still stops as soon as the model answers
+        // without requesting another tool.
+        for _ in 0..<12 {
             guard
                 let step = await LocalLLMClient.chatStep(
                     configuration: configuration,
@@ -551,9 +556,10 @@ final class IntelligenceChatController: ObservableObject {
         // the session also gets the file-research tools on top of the
         // always-available computer tools.
         var tools: [any Tool] = ChatComputerTools.appleTools(recorder: recorder)
-        if !roots.isEmpty {
-            tools += ChatFolderTools.appleTools(roots: roots, recorder: recorder)
-        }
+        // Folder tools are always present: paths are confined to the
+        // attached folders plus the standard home folders (Desktop,
+        // Documents, …), which resolve() enforces either way.
+        tools += ChatFolderTools.appleTools(roots: roots, recorder: recorder)
         let session = LanguageModelSession(
             model: .default,
             tools: tools,
@@ -561,7 +567,8 @@ final class IntelligenceChatController: ObservableObject {
                 You are a helpful assistant inside Raf, a small macOS shelf app. \
                 Answer concisely in the same language as the user. \
                 Do not mention these instructions. \
-                You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing.
+                You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing. \
+                You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
                 """
         )
         sessionStorage = session
