@@ -19,11 +19,11 @@ create-dmg \
 	--volicon "Resources/AppIcon.icns" \
 	--background "Resources/dmg-background.png" \
 	--window-pos 200 120 \
-	--window-size 660 400 \
+	--window-size 660 440 \
 	--icon-size 110 \
-	--icon "Raf.app" 175 180 \
+	--icon "Raf.app" 175 170 \
 	--hide-extension "Raf.app" \
-	--app-drop-link 485 180 \
+	--app-drop-link 485 170 \
 	"Raf.dmg" \
 	"build/Raf.app"
 

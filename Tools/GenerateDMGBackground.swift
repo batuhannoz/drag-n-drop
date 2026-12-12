@@ -1,7 +1,7 @@
 import AppKit
 import Foundation
 
-// Generates Resources/dmg-background.png (1320x800, 2x Retina for a 660x400 DMG window).
+// Generates Resources/dmg-background.png (1320x880, 2x Retina for a 660x440 DMG window).
 // Run with: swift Tools/GenerateDMGBackground.swift
 
 let fileManager = FileManager.default
@@ -10,7 +10,7 @@ let resources = root.appendingPathComponent("Resources", isDirectory: true)
 try fileManager.createDirectory(at: resources, withIntermediateDirectories: true)
 
 let width = 660
-let height = 400
+let height = 440
 let scale = 2
 let pixelWidth = width * scale
 let pixelHeight = height * scale
@@ -47,8 +47,8 @@ NSGraphicsContext.current = context
 NSColor(srgbRed: 0.96, green: 0.96, blue: 0.97, alpha: 1).setFill()
 NSRect(x: 0, y: 0, width: width, height: height).fill()
 
-// Centered right-pointing arrow aligned with icon centers (y = 180 from top -> 220 from bottom)
-let centerY: CGFloat = 220
+// Centered right-pointing arrow aligned with icon centers (y = 170 from top -> 270 from bottom)
+let centerY: CGFloat = 270
 let shaftHalfHeight: CGFloat = 10
 let headHalfHeight: CGFloat = 30
 let shaftStartX: CGFloat = 232
@@ -86,13 +86,13 @@ let subtitleAttributes: [NSAttributedString.Key: Any] = [
 
 let title = NSString(string: "Drag Raf.app to the Applications folder")
 title.draw(
-    in: NSRect(x: 40, y: 74, width: CGFloat(width - 80), height: 30),
+    in: NSRect(x: 40, y: 118, width: CGFloat(width - 80), height: 30),
     withAttributes: titleAttributes
 )
 
 let subtitle = NSString(string: "Then launch Raf from your Applications folder")
 subtitle.draw(
-    in: NSRect(x: 40, y: 46, width: CGFloat(width - 80), height: 22),
+    in: NSRect(x: 40, y: 90, width: CGFloat(width - 80), height: 22),
     withAttributes: subtitleAttributes
 )
 
