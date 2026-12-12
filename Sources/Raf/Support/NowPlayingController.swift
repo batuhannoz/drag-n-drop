@@ -2,7 +2,7 @@ import AppKit
 import Combine
 import Foundation
 
-enum MediaApp: String, Sendable {
+enum MediaApp: String, Sendable, Hashable {
     case system = "System"
     case music = "Music"
     case spotify = "Spotify"
@@ -34,6 +34,7 @@ final class NowPlayingController: ObservableObject {
     private var isFetching = false
     private var cachedArtworkURL: String?
     private var cachedTrackKey: String?
+    private var appIconCache: [MediaApp: NSImage] = [:]
 
     func start() {
         guard pollTimer == nil else { return }
@@ -51,6 +52,32 @@ final class NowPlayingController: ObservableObject {
     func stop() {
         pollTimer?.invalidate()
         pollTimer = nil
+    }
+
+    /// The bundled application icon for a media source, used when a track has
+    /// no artwork of its own. System-wide Now Playing does not expose the
+    /// source app, so it deliberately falls back to the generic music symbol.
+    func applicationIcon(for app: MediaApp) -> NSImage? {
+        if let cached = appIconCache[app] {
+            return cached
+        }
+
+        let bundleIdentifier: String
+        switch app {
+        case .music:
+            bundleIdentifier = "com.apple.Music"
+        case .spotify:
+            bundleIdentifier = "com.spotify.client"
+        case .system:
+            return nil
+        }
+
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleIdentifier) else {
+            return nil
+        }
+        let icon = NSWorkspace.shared.icon(forFile: url.path)
+        appIconCache[app] = icon
+        return icon
     }
 
     func selectNextPlayer() {
@@ -142,10 +169,10 @@ final class NowPlayingController: ObservableObject {
 
             Task.detached(priority: .utility) {
                 var collected: [NowPlayingItem] = []
-                if let mrState {
-                    collected.append(NowPlayingItem(state: mrState, artworkData: mrArtData))
-                }
 
+                // Prefer app-specific sources first: unlike the system-wide
+                // MediaRemote item they know which app owns the track, so the
+                // collapsed island can fall back to that app's icon.
                 for app in runningApps {
                     if let fetched = Self.fetchState(for: app) {
                         let isDuplicate = collected.contains {
@@ -158,12 +185,21 @@ final class NowPlayingController: ObservableObject {
                     }
                 }
 
+                if let mrState {
+                    let isDuplicate = collected.contains {
+                        $0.state.title.caseInsensitiveCompare(mrState.title) == .orderedSame
+                    }
+                    if !isDuplicate {
+                        collected.append(NowPlayingItem(state: mrState, artworkData: mrArtData))
+                    }
+                }
+
                 for browserName in runningBrowsers {
                     if let fetched = Self.fetchBrowserMediaState(appName: browserName) {
                         let isDuplicate = collected.contains {
                             $0.state.title.caseInsensitiveCompare(fetched.title) == .orderedSame
-                            || $0.state.title.localizedCaseInsensitiveContains(fetched.title)
-                            || fetched.title.localizedCaseInsensitiveContains($0.state.title)
+                                || $0.state.title.localizedCaseInsensitiveContains(fetched.title)
+                                || fetched.title.localizedCaseInsensitiveContains($0.state.title)
                         }
                         if !isDuplicate {
                             collected.append(NowPlayingItem(state: fetched, artworkData: nil))
@@ -226,7 +262,7 @@ final class NowPlayingController: ObservableObject {
         guard let url = URL(string: urlString) else { return }
         Task.detached(priority: .utility) {
             guard let (data, _) = try? await URLSession.shared.data(from: url),
-                  let image = NSImage(data: data)
+                let image = NSImage(data: data)
             else {
                 return
             }
@@ -260,7 +296,7 @@ final class NowPlayingController: ObservableObject {
             ("company.thebrowser.Browser", "Arc"),
             ("com.brave.Browser", "Brave Browser"),
             ("com.microsoft.edgemac", "Microsoft Edge"),
-            ("com.apple.Safari", "Safari")
+            ("com.apple.Safari", "Safari"),
         ]
         return candidates.compactMap { bundleIDs.contains($0.bundleID) ? $0.appName : nil }
     }
@@ -296,7 +332,8 @@ final class NowPlayingController: ObservableObject {
         }
 
         guard var rawTitle = runAppleScript(script)?.trimmingCharacters(in: .whitespacesAndNewlines),
-              !rawTitle.isEmpty else {
+            !rawTitle.isEmpty
+        else {
             return nil
         }
 
@@ -415,10 +452,11 @@ private enum MediaRemoteBridge {
         case previousTrack = 5
     }
 
-    private typealias GetNowPlayingInfoFn = @convention(c) (
-        DispatchQueue,
-        @escaping ([String: Any]) -> Void
-    ) -> Void
+    private typealias GetNowPlayingInfoFn =
+        @convention(c) (
+            DispatchQueue,
+            @escaping ([String: Any]) -> Void
+        ) -> Void
     private typealias SendCommandFn = @convention(c) (UInt32, UnsafeMutableRawPointer?) -> Bool
 
     private static let handle: UnsafeMutableRawPointer? = dlopen(
@@ -476,13 +514,16 @@ private enum MediaRemoteBridge {
     }
 
     private static func parseNowPlayingInfo(_ info: [String: Any]) -> (NowPlayingState, Data?)? {
-        let title = (info["kMRMediaRemoteNowPlayingInfoTitle"] as? String)?
+        let title =
+            (info["kMRMediaRemoteNowPlayingInfoTitle"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         guard !title.isEmpty else { return nil }
 
-        let artist = (info["kMRMediaRemoteNowPlayingInfoArtist"] as? String)?
+        let artist =
+            (info["kMRMediaRemoteNowPlayingInfoArtist"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-        let album = (info["kMRMediaRemoteNowPlayingInfoAlbum"] as? String)?
+        let album =
+            (info["kMRMediaRemoteNowPlayingInfoAlbum"] as? String)?
             .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
         let rate = (info["kMRMediaRemoteNowPlayingInfoPlaybackRate"] as? Double) ?? 0
         let artData = info["kMRMediaRemoteNowPlayingInfoArtworkData"] as? Data
@@ -500,32 +541,32 @@ private enum MediaRemoteBridge {
 
     private nonisolated static func fetchViaOsascript() -> (NowPlayingState?, Data?) {
         let script = """
-        ObjC.import("Foundation");
-        $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load;
-        const cls = $.NSClassFromString("MRNowPlayingRequest");
-        const item = cls ? cls.localNowPlayingItem : null;
-        const info = item ? item.nowPlayingInfo : null;
-        if (!info) {
-            "{}";
-        } else {
-            const t = info.objectForKey("kMRMediaRemoteNowPlayingInfoTitle");
-            const a = info.objectForKey("kMRMediaRemoteNowPlayingInfoArtist");
-            const al = info.objectForKey("kMRMediaRemoteNowPlayingInfoAlbum");
-            const r = info.objectForKey("kMRMediaRemoteNowPlayingInfoPlaybackRate");
-            const art = info.objectForKey("kMRMediaRemoteNowPlayingInfoArtworkData");
-            let b64 = null;
-            if (art && typeof art.base64EncodedStringWithOptions === "function") {
-                b64 = ObjC.unwrap(art.base64EncodedStringWithOptions(0));
+            ObjC.import("Foundation");
+            $.NSBundle.bundleWithPath("/System/Library/PrivateFrameworks/MediaRemote.framework").load;
+            const cls = $.NSClassFromString("MRNowPlayingRequest");
+            const item = cls ? cls.localNowPlayingItem : null;
+            const info = item ? item.nowPlayingInfo : null;
+            if (!info) {
+                "{}";
+            } else {
+                const t = info.objectForKey("kMRMediaRemoteNowPlayingInfoTitle");
+                const a = info.objectForKey("kMRMediaRemoteNowPlayingInfoArtist");
+                const al = info.objectForKey("kMRMediaRemoteNowPlayingInfoAlbum");
+                const r = info.objectForKey("kMRMediaRemoteNowPlayingInfoPlaybackRate");
+                const art = info.objectForKey("kMRMediaRemoteNowPlayingInfoArtworkData");
+                let b64 = null;
+                if (art && typeof art.base64EncodedStringWithOptions === "function") {
+                    b64 = ObjC.unwrap(art.base64EncodedStringWithOptions(0));
+                }
+                JSON.stringify({
+                    title: t ? ObjC.unwrap(t) : "",
+                    artist: a ? ObjC.unwrap(a) : "",
+                    album: al ? ObjC.unwrap(al) : "",
+                    rate: r ? ObjC.unwrap(r) : 0,
+                    art: b64
+                });
             }
-            JSON.stringify({
-                title: t ? ObjC.unwrap(t) : "",
-                artist: a ? ObjC.unwrap(a) : "",
-                album: al ? ObjC.unwrap(al) : "",
-                rate: r ? ObjC.unwrap(r) : 0,
-                art: b64
-            });
-        }
-        """
+            """
 
         let process = Process()
         process.executableURL = URL(fileURLWithPath: "/usr/bin/osascript")
@@ -543,13 +584,16 @@ private enum MediaRemoteBridge {
             guard let json = try JSONSerialization.jsonObject(with: data) as? [String: Any] else {
                 return (nil, nil)
             }
-            let title = (json["title"] as? String)?
+            let title =
+                (json["title"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             guard !title.isEmpty else { return (nil, nil) }
 
-            let artist = (json["artist"] as? String)?
+            let artist =
+                (json["artist"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
-            let album = (json["album"] as? String)?
+            let album =
+                (json["album"] as? String)?
                 .trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
             let rate = (json["rate"] as? Double) ?? 0
             let artData: Data? = (json["art"] as? String).flatMap { Data(base64Encoded: $0) }

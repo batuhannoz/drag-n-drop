@@ -1,0 +1,175 @@
+import AppKit
+import SwiftUI
+
+/// Horizontal, scrollable view of the most recent clipboard items.
+struct ClipboardHistoryBar: View {
+    @ObservedObject var history: ClipboardHistoryController
+    let strings: AppStrings
+    let onCopy: (ClipboardEntry) -> Void
+    let onRemove: (ClipboardEntry) -> Void
+    let onClear: () -> Void
+
+    var body: some View {
+        VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                Image(systemName: "clock.arrow.circlepath")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+
+                Text(strings.clipboardHistoryTitle)
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.72))
+
+                if !history.entries.isEmpty {
+                    Text("\(history.entries.count)")
+                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(Color.white.opacity(0.42))
+                }
+
+                Spacer(minLength: 4)
+
+                if !history.entries.isEmpty {
+                    Button(strings.clipboardHistoryClear) {
+                        onClear()
+                    }
+                    .buttonStyle(.plain)
+                    .font(.system(size: 9.5, weight: .medium))
+                    .foregroundStyle(Color.white.opacity(0.55))
+                }
+            }
+            .padding(.horizontal, 12)
+            .frame(height: 22)
+
+            if history.entries.isEmpty {
+                Text(strings.clipboardHistoryEmpty)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(Color.white.opacity(0.38))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 6) {
+                        ForEach(history.entries) { entry in
+                            card(for: entry)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                }
+                .frame(height: 64)
+                .padding(.bottom, 6)
+            }
+        }
+        .frame(height: ShelfLayout.clipboardBarHeight)
+    }
+
+    private func card(for entry: ClipboardEntry) -> some View {
+        Button {
+            onCopy(entry)
+        } label: {
+            HStack(spacing: 7) {
+                preview(for: entry)
+
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(displayTitle(for: entry))
+                        .font(.system(size: 10, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(2)
+                        .multilineTextAlignment(.leading)
+
+                    Text(displaySubtitle(for: entry))
+                        .font(.system(size: 8.5))
+                        .foregroundStyle(Color.white.opacity(0.42))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 0)
+            }
+            .padding(.horizontal, 7)
+            .frame(width: 132, height: 54)
+            .background {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .fill(Color.white.opacity(0.065))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .help(entry.title)
+        .contextMenu {
+            Button(strings.copy) { onCopy(entry) }
+            Button(strings.removeFromHistory, role: .destructive) { onRemove(entry) }
+        }
+    }
+
+    @ViewBuilder
+    private func preview(for entry: ClipboardEntry) -> some View {
+        switch entry.kind {
+        case .image:
+            if let filename = entry.imageFilename,
+                let image = NSImage(contentsOf: clipboardImageURL(filename))
+            {
+                Image(nsImage: image)
+                    .resizable()
+                    .aspectRatio(contentMode: .fill)
+                    .frame(width: 32, height: 32)
+                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+            } else {
+                placeholder(symbol: "photo")
+            }
+        case .files:
+            if let first = entry.filePaths.first {
+                Image(nsImage: NSWorkspace.shared.icon(forFile: first))
+                    .resizable()
+                    .frame(width: 30, height: 30)
+            } else {
+                placeholder(symbol: "doc")
+            }
+        case .text:
+            placeholder(symbol: "text.alignleft")
+        }
+    }
+
+    private func placeholder(symbol: String) -> some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 5, style: .continuous)
+                .fill(Color.white.opacity(0.08))
+            Image(systemName: symbol)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(Color.accentColor)
+        }
+        .frame(width: 32, height: 32)
+    }
+
+    private func displayTitle(for entry: ClipboardEntry) -> String {
+        switch entry.kind {
+        case .image: return strings.imageLabel
+        case .files: return entry.title
+        case .text: return entry.title
+        }
+    }
+
+    private func displaySubtitle(for entry: ClipboardEntry) -> String {
+        switch entry.kind {
+        case .files:
+            return entry.filePaths.count == 1
+                ? strings.fileLabel
+                : strings.fileCountText(entry.filePaths.count)
+        case .image, .text:
+            return entry.subtitle
+        }
+    }
+
+    private func clipboardImageURL(_ filename: String) -> URL {
+        let appSupport =
+            FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
+        return
+            appSupport
+            .appendingPathComponent("Raf/Clipboard", isDirectory: true)
+            .appendingPathComponent(filename)
+    }
+}

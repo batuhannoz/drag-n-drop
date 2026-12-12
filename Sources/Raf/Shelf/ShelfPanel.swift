@@ -13,6 +13,7 @@ final class ShelfPanel: NSPanel {
 
         isFloatingPanel = true
         becomesKeyOnlyIfNeeded = true
+        appearance = NSAppearance(named: .darkAqua)
         isOpaque = false
         backgroundColor = .clear
         hasShadow = false

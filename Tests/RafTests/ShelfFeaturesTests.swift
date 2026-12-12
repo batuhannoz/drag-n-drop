@@ -1,3 +1,4 @@
+import AppKit
 import CoreGraphics
 import Foundation
 import Testing
@@ -13,23 +14,27 @@ struct ShelfFeaturesTests {
         #expect(ShelfTimerController.format(seconds: 1500) == "25:00")
     }
 
-    @Test("Panel height accounts for optional media, timer, and selection bars")
+    @Test("Panel height accounts for optional media, timer, clipboard, and selection bars")
     func optionalBarHeights() {
         let base = ShelfLayout.panelHeight(forItemCount: 0)
         let withMedia = ShelfLayout.panelHeight(forItemCount: 0, mediaCount: 1)
+        let withClipboard = ShelfLayout.panelHeight(forItemCount: 0, hasClipboard: true)
         let withAll = ShelfLayout.panelHeight(
             forItemCount: 0,
             mediaCount: 1,
             hasTimer: true,
-            hasSelection: true
+            hasSelection: true,
+            hasClipboard: true
         )
 
         #expect(withMedia == base + ShelfLayout.mediaBarHeight + 1)
+        #expect(withClipboard == base + ShelfLayout.clipboardBarHeight + 1)
         #expect(
             withAll
                 == base
                 + ShelfLayout.mediaBarHeight + 1
                 + ShelfLayout.timerBarHeight + 1
+                + ShelfLayout.clipboardBarHeight + 1
                 + ShelfLayout.selectionBarHeight + 1
         )
     }
@@ -98,5 +103,50 @@ struct ShelfFeaturesTests {
 
         model.clearSelection()
         #expect(model.selectedIDs.isEmpty)
+    }
+
+    @Test("New behavior settings have the expected defaults")
+    @MainActor
+    func behaviorDefaults() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.showMusicWhenClosed)
+        #expect(model.hideWhenFullScreen)
+        #expect(!model.isClipboardHistoryVisible)
+    }
+
+    @Test("Clipboard history captures, deduplicates, and copies text back")
+    @MainActor
+    func clipboardHistory() throws {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let pasteboard = NSPasteboard(name: NSPasteboard.Name("raf.test.\(UUID().uuidString)"))
+        pasteboard.clearContents()
+        pasteboard.setString("first value", forType: .string)
+
+        let history = ClipboardHistoryController(storageDirectory: tempDir, pasteboard: pasteboard)
+        history.captureNow()
+        #expect(history.entries.count == 1)
+        #expect(history.entries.first?.kind == .text)
+        #expect(history.entries.first?.text == "first value")
+
+        pasteboard.clearContents()
+        pasteboard.setString("first value", forType: .string)
+        history.captureNow()
+        #expect(history.entries.count == 1)
+
+        let entry = try #require(history.entries.first)
+        pasteboard.clearContents()
+        #expect(history.copyToPasteboard(entry))
+        #expect(pasteboard.string(forType: .string) == "first value")
     }
 }

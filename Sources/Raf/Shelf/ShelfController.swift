@@ -17,6 +17,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let model = ShelfModel()
     private let nowPlaying = NowPlayingController()
     private let timer = ShelfTimerController()
+    private let clipboard = ClipboardHistoryController()
     private let panel = ShelfPanel()
 
     private var hotkeyManager: GlobalHotkeyManager?
@@ -37,6 +38,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private var suppressReopen = false
     private var isTrackingMenu = false
     private var isStarted = false
+    private var isFullScreenActive = false
+    private var lastFullScreenCheck = Date.distantPast
 
     // MARK: - Lifecycle
 
@@ -63,6 +66,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         observeScreens()
         observeMenus()
         nowPlaying.start()
+        clipboard.start()
         startPolling()
     }
 
@@ -72,6 +76,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         cancellables.removeAll()
         nowPlaying.stop()
+        clipboard.stop()
         timer.reset()
         hotkeyManager?.unregister()
         hotkeyManager = nil
@@ -118,6 +123,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 model: model,
                 nowPlaying: nowPlaying,
                 timer: timer,
+                clipboard: clipboard,
                 onAddFiles: { [weak self] in
                     self?.presentOpenPanel()
                 },
@@ -127,8 +133,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 onShare: { [weak self] items in
                     self?.presentSharePicker(for: items.map(\.url))
                 },
-                onToggleTimerBar: { [weak self] in
-                    self?.toggleTimerBar()
+                onStartTimer: { [weak self] minutes in
+                    self?.startTimer(minutes: minutes)
+                },
+                onToggleClipboardHistory: { [weak self] in
+                    self?.toggleClipboardHistory()
                 },
                 onToggleMediaBar: { [weak self] in
                     self?.toggleMediaBar()
@@ -182,7 +191,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             guard let self else { return event }
             // Spacebar triggers Quick Look when the shelf panel is open.
             if event.keyCode == 49, self.panel.isVisible, self.model.isExpanded {
-                let targets = self.model.selectedItems.isEmpty
+                let targets =
+                    self.model.selectedItems.isEmpty
                     ? self.model.items.prefix(1).map { $0 }
                     : self.model.selectedItems
                 if !targets.isEmpty {
@@ -200,7 +210,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         model.$items
             .dropFirst()
             .sink { [weak self] items in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.handleItemsChange(items)
                 }
             }
@@ -209,17 +219,28 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         model.$selectedIDs
             .dropFirst()
             .sink { [weak self] _ in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.updatePanelSize(animated: true)
                 }
             }
             .store(in: &cancellables)
 
-        model.$isTimerBarVisible
+        model.$showMusicWhenClosed
             .dropFirst()
             .sink { [weak self] _ in
-                Task { @MainActor in
-                    self?.updatePanelSize(animated: true)
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$hideWhenFullScreen
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refreshFullScreenState(force: true)
+                    self?.syncCollapsedPeekVisibility()
                 }
             }
             .store(in: &cancellables)
@@ -227,8 +248,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         nowPlaying.$items
             .dropFirst()
             .sink { [weak self] _ in
-                Task { @MainActor in
-                    self?.updatePanelSize(animated: true)
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
                     self?.syncCollapsedPeekVisibility()
                 }
             }
@@ -237,7 +258,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         timer.$remainingSeconds
             .dropFirst()
             .sink { [weak self] _ in
-                Task { @MainActor in
+                MainActor.assumeIsolated {
                     self?.syncCollapsedPeekVisibility()
                 }
             }
@@ -257,14 +278,22 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         syncCollapsedPeekVisibility()
     }
 
+    private var hasPlayingMedia: Bool {
+        model.showMusicWhenClosed && nowPlaying.items.contains(where: \.state.isPlaying)
+    }
+
     private var shouldPeekWhenCollapsed: Bool {
-        !model.items.isEmpty || timer.isActive || nowPlaying.items.contains(where: \.state.isPlaying)
+        !model.items.isEmpty || timer.isActive || hasPlayingMedia
+    }
+
+    private var shouldShowCollapsedPeek: Bool {
+        shouldPeekWhenCollapsed && !(model.hideWhenFullScreen && isFullScreenActive)
     }
 
     private func syncCollapsedPeekVisibility() {
         guard isStarted, !model.isExpanded, !isHiding else { return }
 
-        if shouldPeekWhenCollapsed {
+        if shouldShowCollapsedPeek {
             if !panel.isVisible {
                 if let screen = activeScreen ?? preferredScreen() {
                     activeScreen = screen
@@ -347,6 +376,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private func pollMouse() {
         guard isStarted, !isHiding else { return }
 
+        refreshFullScreenState()
+
         let mouseLocation = NSEvent.mouseLocation
         guard let screen = hoverScreen(containing: mouseLocation) else { return }
 
@@ -420,8 +451,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             forItemCount: model.items.count,
             topInset: model.topInset,
             mediaCount: model.isMediaBarVisible ? nowPlaying.items.count : 0,
-            hasTimer: model.isTimerBarVisible || timer.isActive,
-            hasSelection: model.hasMultipleSelection
+            hasTimer: timer.isActive,
+            hasSelection: model.hasMultipleSelection,
+            hasClipboard: model.isClipboardHistoryVisible
         )
     }
 
@@ -553,7 +585,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         guard animated else {
             model.isExpanded = false
-            if !shouldPeekWhenCollapsed {
+            if !shouldShowCollapsedPeek {
                 panel.orderOut(nil)
             }
             isHiding = false
@@ -567,23 +599,51 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.closeDuration)
             guard let self, self.isHiding else { return }
-            if !self.shouldPeekWhenCollapsed {
+            if !self.shouldShowCollapsedPeek {
                 self.panel.orderOut(nil)
             }
             self.isHiding = false
         }
     }
 
-    /// Toggles the timer bar and resizes the panel in the same turn.
+    /// Starts a timer from the header menu. The timer bar appears only after
+    /// a duration is chosen, so no preset row slides into the island.
+    private func startTimer(minutes: Int) {
+        timer.start(minutes: minutes)
+        updatePanelSize(animated: false)
+    }
+
+    /// Refreshes the cached full-screen state at a low frequency. Window-list
+    /// lookups are too expensive for the 50 ms mouse polling timer.
+    private func refreshFullScreenState(force: Bool = false) {
+        guard model.hideWhenFullScreen else {
+            if isFullScreenActive {
+                isFullScreenActive = false
+                syncCollapsedPeekVisibility()
+            }
+            return
+        }
+
+        guard force || Date().timeIntervalSince(lastFullScreenCheck) > 0.5 else { return }
+        lastFullScreenCheck = Date()
+
+        guard let screen = activeScreen ?? preferredScreen() else { return }
+        let nextValue = FullScreenDetector.isFullScreen(on: screen)
+        guard nextValue != isFullScreenActive else { return }
+
+        isFullScreenActive = nextValue
+        syncCollapsedPeekVisibility()
+    }
+
+    /// Toggles the clipboard history bar and resizes the panel in the same turn.
     ///
-    /// Resizing only via the deferred Combine sink (`$isTimerBarVisible`)
-    /// applied the new height one tick after SwiftUI had already inserted
-    /// the bar into the old, shorter panel, so the presets visibly slid
-    /// down while the window caught up. Resizing synchronously right after
-    /// the toggle (the stored value is already updated at this point)
-    /// makes the resize and the SwiftUI layout land in a single frame.
-    private func toggleTimerBar() {
-        model.isTimerBarVisible.toggle()
+    /// Same pattern as `toggleMediaBar`/`resetTimer`: the stored flag is
+    /// already updated here, so `currentWindowSize()` sees the new height
+    /// and the window resize lands in the same frame as the SwiftUI layout.
+    /// Resizing later (e.g. via a deferred publisher) would insert the bar
+    /// into the old, shorter window for a frame and make it slide/clip.
+    private func toggleClipboardHistory() {
+        model.isClipboardHistoryVisible.toggle()
         updatePanelSize(animated: false)
     }
 
@@ -739,6 +799,20 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         clearItem.isEnabled = !model.items.isEmpty
         menu.addItem(clearItem)
 
+        let clipboardItem = menuItem(
+            title: strings.clipboardHistoryMenuTitle,
+            action: #selector(toggleClipboardHistoryFromMenu)
+        )
+        clipboardItem.state = model.isClipboardHistoryVisible ? .on : .off
+        menu.addItem(clipboardItem)
+
+        let clearClipboardItem = menuItem(
+            title: strings.clearClipboardHistoryMenuTitle,
+            action: #selector(clearClipboardHistoryFromMenu)
+        )
+        clearClipboardItem.isEnabled = !clipboard.entries.isEmpty
+        menu.addItem(clearClipboardItem)
+
         menu.addItem(.separator())
 
         // Appearance submenu
@@ -794,6 +868,20 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         )
         animateMusicItem.state = model.animateMusicVisualizer ? .on : .off
         menu.addItem(animateMusicItem)
+
+        let showMusicItem = menuItem(
+            title: strings.showMusicWhenClosedMenuTitle,
+            action: #selector(toggleShowMusicWhenClosed)
+        )
+        showMusicItem.state = model.showMusicWhenClosed ? .on : .off
+        menu.addItem(showMusicItem)
+
+        let fullScreenItem = menuItem(
+            title: strings.hideWhenFullScreenMenuTitle,
+            action: #selector(toggleHideWhenFullScreen)
+        )
+        fullScreenItem.state = model.hideWhenFullScreen ? .on : .off
+        menu.addItem(fullScreenItem)
 
         // Language submenu
         let languageItem = NSMenuItem(
@@ -859,6 +947,30 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     @objc private func clearFromStatusMenu() {
         model.clear()
+    }
+
+    @objc private func toggleShowMusicWhenClosed() {
+        model.setShowMusicWhenClosed(!model.showMusicWhenClosed)
+        updatePanelSize(animated: false)
+        syncCollapsedPeekVisibility()
+    }
+
+    @objc private func toggleHideWhenFullScreen() {
+        model.setHideWhenFullScreen(!model.hideWhenFullScreen)
+        refreshFullScreenState(force: true)
+        syncCollapsedPeekVisibility()
+    }
+
+    @objc private func toggleClipboardHistoryFromMenu() {
+        toggleClipboardHistory()
+        if model.isClipboardHistoryVisible {
+            showPanel(on: preferredScreen(), keepAlive: 4)
+        }
+    }
+
+    @objc private func clearClipboardHistoryFromMenu() {
+        clipboard.clear()
+        model.showToast(model.strings.shelfCleared, symbol: "clock.arrow.circlepath")
     }
 
     @objc private func selectPureBlack() {

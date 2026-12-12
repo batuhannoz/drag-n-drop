@@ -20,8 +20,8 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var selectedIDs: Set<String> = []
     @Published var isDropTargeted = false
     @Published var isExpanded = false
-    @Published var isTimerBarVisible = false
     @Published var isMediaBarVisible = true
+    @Published var isClipboardHistoryVisible = false
     @Published var topInset: CGFloat = ShelfLayout.minimumTopInset
     @Published var compactSize = CGSize(
         width: ShelfLayout.fallbackCompactWidth,
@@ -36,6 +36,8 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var globalHotkeyEnabled: Bool
     @Published var launchAtLoginEnabled: Bool
     @Published private(set) var animateMusicVisualizer: Bool
+    @Published private(set) var showMusicWhenClosed: Bool
+    @Published private(set) var hideWhenFullScreen: Bool
 
     private static let storageKey = "raf.shelf.paths.v1"
     private static let pinnedKey = "raf.shelf.pinned.v1"
@@ -44,6 +46,8 @@ final class ShelfModel: ObservableObject {
     private static let multiMonitorKey = "raf.multiMonitor.v1"
     private static let hotkeyKey = "raf.globalHotkey.v1"
     private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
+    private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
+    private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
 
     private let defaults: UserDefaults
     private var lastSelectedID: String?
@@ -69,6 +73,18 @@ final class ShelfModel: ObservableObject {
             self.animateMusicVisualizer = true
         } else {
             self.animateMusicVisualizer = defaults.bool(forKey: Self.animateMusicVisualizerKey)
+        }
+
+        if defaults.object(forKey: Self.showMusicWhenClosedKey) == nil {
+            self.showMusicWhenClosed = true
+        } else {
+            self.showMusicWhenClosed = defaults.bool(forKey: Self.showMusicWhenClosedKey)
+        }
+
+        if defaults.object(forKey: Self.hideWhenFullScreenKey) == nil {
+            self.hideWhenFullScreen = true
+        } else {
+            self.hideWhenFullScreen = defaults.bool(forKey: Self.hideWhenFullScreenKey)
         }
 
         if defaults.object(forKey: Self.hotkeyKey) == nil {
@@ -116,6 +132,18 @@ final class ShelfModel: ObservableObject {
         defaults.set(enabled, forKey: Self.animateMusicVisualizerKey)
     }
 
+    func setShowMusicWhenClosed(_ enabled: Bool) {
+        guard showMusicWhenClosed != enabled else { return }
+        showMusicWhenClosed = enabled
+        defaults.set(enabled, forKey: Self.showMusicWhenClosedKey)
+    }
+
+    func setHideWhenFullScreen(_ enabled: Bool) {
+        guard hideWhenFullScreen != enabled else { return }
+        hideWhenFullScreen = enabled
+        defaults.set(enabled, forKey: Self.hideWhenFullScreenKey)
+    }
+
     func setGlobalHotkeyEnabled(_ enabled: Bool) {
         guard globalHotkeyEnabled != enabled else { return }
         globalHotkeyEnabled = enabled
@@ -150,8 +178,8 @@ final class ShelfModel: ObservableObject {
 
     func select(_ item: ShelfItem, extending: Bool = false, range: Bool = false) {
         if range, let anchorID = lastSelectedID,
-           let anchorIndex = items.firstIndex(where: { $0.id == anchorID }),
-           let targetIndex = items.firstIndex(where: { $0.id == item.id })
+            let anchorIndex = items.firstIndex(where: { $0.id == anchorID }),
+            let targetIndex = items.firstIndex(where: { $0.id == item.id })
         {
             let lower = min(anchorIndex, targetIndex)
             let upper = max(anchorIndex, targetIndex)
@@ -324,14 +352,14 @@ final class ShelfModel: ObservableObject {
         }
 
         if let image = NSImage(pasteboard: .general),
-           let savedURL = SnippetStore.saveImage(image)
+            let savedURL = SnippetStore.saveImage(image)
         {
             add(urls: [savedURL])
             return
         }
 
         if let text = NSPasteboard.general.string(forType: .string),
-           let savedURL = SnippetStore.saveText(text)
+            let savedURL = SnippetStore.saveText(text)
         {
             add(urls: [savedURL])
             return

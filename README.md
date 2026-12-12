@@ -23,13 +23,29 @@ DeepSeek V4.1 Flash model.
   **Remove from shelf** buttons appear.
 - **Paste from clipboard:** The **Paste** button at the top adds file URLs from
   the clipboard to the shelf.
+- **Clipboard history:** The clipboard button opens a horizontal history of
+  recent text, images, and files. Click any card to put it back on the
+  clipboard; entries persist across launches and concealed password-manager
+  content is skipped.
+- **Quick timer:** The timer icon opens a compact preset menu (5, 15, 25, or
+  45 minutes). An active timer shows its remaining time in the island and in
+  the closed notch.
+- **Now Playing:** Music and Spotify tracks appear with album artwork. When
+  artwork is unavailable Raf falls back to the media app's icon, then to a
+  small equalizer.
+- **Closed-island music control:** A menu setting hides all music information
+  while the island is closed.
 - **Post-add keep-alive:** After a new item is added, the shelf stays open about
   1 second even if the mouse leaves immediately, then closes.
 - **Drag out:** Drag shelf items to Finder or other apps to copy them.
 - **Finder integration:** Double-click a row to open it; right-click menu to
   reveal it in Finder.
+- **Full-screen aware:** A menu setting hides the closed island while a
+  full-screen app covers the display. Moving the mouse to the top center still
+  opens the shelf.
 - **Menu bar:** Left-click the tray icon to open/close the shelf, right-click to
-  add files, copy all, clear, get help, or quit.
+  add files, copy all, clear, manage clipboard history, change behavior, get
+  help, or quit.
 - **Languages:** English by default. Switch to Turkish anytime from the
   Language submenu in the menu bar icon's menu; the choice is remembered.
 
@@ -109,10 +125,13 @@ swift Tools/GenerateDMGBackground.swift
   square; only the bottom corners are rounded. The top inset is computed from
   the menu bar and notch height so it reads as one piece with the black top
   region.
-- The clipboard is read only when you press a button; there is no background
-  clipboard polling.
-- The island is always dark: opaque black background, thin white border, SF
-  Symbols icons. No shadow or transparency effects.
+- Clipboard history polls `NSPasteboard.changeCount` at a low frequency. It
+  skips concealed and transient pasteboard types and stores at most 24 items.
+- Pure Black uses an opaque `NSView` that draws `NSColor.black` directly and
+  forces a dark appearance, so wallpaper tinting, vibrancy, and appearance
+  changes cannot lighten it.
+- Full-screen detection uses the public window list and checks whether the
+  frontmost app has a layer-zero window covering the active display.
 - When closing, the island does not shrink to a point. It settles to the same
   size and position as the physical notch at the top of the screen. On displays
   without a notch it becomes a short horizontal bar. Opening expands this area

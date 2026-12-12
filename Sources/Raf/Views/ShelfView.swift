@@ -7,10 +7,12 @@ struct ShelfView: View {
     @ObservedObject var model: ShelfModel
     @ObservedObject var nowPlaying: NowPlayingController
     @ObservedObject var timer: ShelfTimerController
+    @ObservedObject var clipboard: ClipboardHistoryController
     let onAddFiles: () -> Void
     let onQuickLook: (ShelfItem) -> Void
     let onShare: ([ShelfItem]) -> Void
-    let onToggleTimerBar: () -> Void
+    let onStartTimer: (Int) -> Void
+    let onToggleClipboardHistory: () -> Void
     let onToggleMediaBar: () -> Void
     let onResetTimer: () -> Void
 
@@ -18,18 +20,21 @@ struct ShelfView: View {
         let listHeight = ShelfLayout.listHeight(forItemCount: model.items.count)
         let mediaCount = model.isMediaBarVisible ? nowPlaying.items.count : 0
         let hasMedia = mediaCount > 0
-        let hasTimer = model.isTimerBarVisible || timer.isActive
+        let hasTimer = timer.isActive
         let hasSelection = model.hasMultipleSelection
+        let hasClipboard = model.isClipboardHistoryVisible
         let bubbleHeight = ShelfLayout.bubbleHeight(
             forItemCount: model.items.count,
             topInset: model.topInset,
             mediaCount: mediaCount,
             hasTimer: hasTimer,
-            hasSelection: hasSelection
+            hasSelection: hasSelection,
+            hasClipboard: hasClipboard
         )
 
         let leftPeekActive = !model.items.isEmpty
-        let rightPeekActive = timer.isActive || nowPlaying.items.contains(where: \.state.isPlaying)
+        let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
+        let rightPeekActive = timer.isActive || (model.showMusicWhenClosed && playingMusic)
         let collapsedWidth =
             model.compactSize.width
             + (leftPeekActive ? ShelfLayout.peekWingWidth : 0)
@@ -43,7 +48,8 @@ struct ShelfView: View {
                 listHeight: listHeight,
                 hasMedia: hasMedia,
                 hasTimer: hasTimer,
-                hasSelection: hasSelection
+                hasSelection: hasSelection,
+                hasClipboard: hasClipboard
             )
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
@@ -82,7 +88,8 @@ struct ShelfView: View {
         listHeight: CGFloat,
         hasMedia: Bool,
         hasTimer: Bool,
-        hasSelection: Bool
+        hasSelection: Bool,
+        hasClipboard: Bool
     ) -> some View {
         VStack(spacing: 0) {
             Color.clear
@@ -90,6 +97,17 @@ struct ShelfView: View {
 
             header
             hairline
+
+            if hasClipboard {
+                ClipboardHistoryBar(
+                    history: clipboard,
+                    strings: model.strings,
+                    onCopy: copyClipboardEntry,
+                    onRemove: { clipboard.remove($0) },
+                    onClear: { clipboard.clear() }
+                )
+                hairline
+            }
 
             if hasMedia {
                 NowPlayingBar(
@@ -145,8 +163,10 @@ struct ShelfView: View {
                         Text(timer.formattedRemaining)
                             .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .foregroundStyle(Color.orange)
-                    } else if nowPlaying.items.contains(where: \.state.isPlaying) {
-                        AudioVisualizerView(isAnimating: model.animateMusicVisualizer)
+                    } else if model.showMusicWhenClosed,
+                        let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying })
+                    {
+                        collapsedMediaArtwork(for: playingItem)
                     }
                 }
                 .frame(width: ShelfLayout.peekWingWidth, height: model.compactSize.height)
@@ -169,28 +189,27 @@ struct ShelfView: View {
 
             Spacer(minLength: 8)
 
+            timerMenu
+
             Button {
-                // No animation: the panel is resized synchronously by the
-                // controller in this same turn, so the presets must appear
-                // in place instead of sliding down into a resized window.
                 var transaction = Transaction()
                 transaction.disablesAnimations = true
                 withTransaction(transaction) {
-                    onToggleTimerBar()
+                    onToggleClipboardHistory()
                 }
             } label: {
-                Image(systemName: "timer")
+                Image(systemName: "list.clipboard")
                     .font(.system(size: 12.5, weight: .medium))
                     .foregroundStyle(
-                        (model.isTimerBarVisible || timer.isActive)
-                            ? Color.orange
+                        model.isClipboardHistoryVisible
+                            ? Color.accentColor
                             : Color.white.opacity(0.65)
                     )
                     .frame(width: 24, height: 24)
                     .contentShape(Circle())
             }
             .buttonStyle(.plain)
-            .help(model.strings.timerTitle)
+            .help(model.strings.clipboardHistoryHelp)
 
             if !nowPlaying.items.isEmpty {
                 mediaToggleButton
@@ -206,6 +225,71 @@ struct ShelfView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: ShelfLayout.headerHeight)
+    }
+
+    private var timerMenu: some View {
+        Menu {
+            if timer.isActive {
+                Button(timer.isRunning ? model.strings.pauseTimer : model.strings.resumeTimer) {
+                    timer.togglePause()
+                }
+                Button(model.strings.resetTimer, role: .destructive) {
+                    var transaction = Transaction()
+                    transaction.disablesAnimations = true
+                    withTransaction(transaction) {
+                        onResetTimer()
+                    }
+                }
+                Divider()
+            }
+
+            ForEach([5, 15, 25, 45], id: \.self) { minutes in
+                Button(model.strings.minutesText(minutes)) {
+                    onStartTimer(minutes)
+                }
+            }
+        } label: {
+            Image(systemName: "timer")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.65))
+                .frame(width: 24, height: 24)
+                .contentShape(Circle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(model.strings.timerTitle)
+    }
+
+    @ViewBuilder
+    private func collapsedMediaArtwork(for item: NowPlayingItem) -> some View {
+        if let image = mediaArtwork(for: item) {
+            Image(nsImage: image)
+                .resizable()
+                .aspectRatio(contentMode: .fill)
+                .frame(width: 20, height: 20)
+                .clipShape(RoundedRectangle(cornerRadius: 4, style: .continuous))
+        } else {
+            AudioVisualizerView(isAnimating: model.animateMusicVisualizer)
+        }
+    }
+
+    private func mediaArtwork(for item: NowPlayingItem) -> NSImage? {
+        if let data = item.artworkData, let image = NSImage(data: data) {
+            return image
+        }
+        if nowPlaying.state == item.state, let image = nowPlaying.artworkImage {
+            return image
+        }
+        return nowPlaying.applicationIcon(for: item.state.app)
+    }
+
+    private func copyClipboardEntry(_ entry: ClipboardEntry) {
+        if clipboard.copyToPasteboard(entry) {
+            model.showToast(model.strings.clipboardHistoryCopied, symbol: "doc.on.clipboard.fill")
+        } else {
+            model.showToast(model.strings.clipboardHistoryUnavailable, symbol: "exclamationmark.triangle.fill")
+        }
     }
 
     private var mediaToggleButton: some View {

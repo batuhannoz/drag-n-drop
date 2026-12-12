@@ -18,7 +18,8 @@ struct NowPlayingBar: View {
 
     private func row(for item: NowPlayingItem, isSelected: Bool) -> some View {
         let state = item.state
-        let artImage = item.artworkData.flatMap { NSImage(data: $0) }
+        let artImage =
+            item.artworkData.flatMap { NSImage(data: $0) }
             ?? (isSelected ? nowPlaying.artworkImage : nil)
 
         return HStack(spacing: 9) {
@@ -79,11 +80,15 @@ struct NowPlayingBar: View {
                 .aspectRatio(contentMode: .fill)
                 .frame(width: 30, height: 30)
                 .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+        } else if let icon = nowPlaying.applicationIcon(for: state.app) {
+            Image(nsImage: icon)
+                .resizable()
+                .frame(width: 30, height: 30)
         } else {
             ZStack {
                 RoundedRectangle(cornerRadius: 6, style: .continuous)
                     .fill(Color.white.opacity(0.1))
-                Image(systemName: state.app == .spotify ? "music.note" : "music.quarternote.3")
+                Image(systemName: "music.quarternote.3")
                     .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
             }

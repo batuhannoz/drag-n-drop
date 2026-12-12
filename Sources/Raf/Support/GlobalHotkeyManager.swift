@@ -4,7 +4,7 @@ import Foundation
 /// Registers a system-wide Option+Space hotkey without requiring Accessibility permissions.
 @MainActor
 final class GlobalHotkeyManager {
-    private static let signature: OSType = 0x5241_4631 // "RAF1"
+    private static let signature: OSType = 0x5241_4631  // "RAF1"
     private static let hotKeyID: UInt32 = 1
 
     private var hotKeyRef: EventHotKeyRef?

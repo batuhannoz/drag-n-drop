@@ -21,6 +21,7 @@ enum ShelfLayout {
     static let headerHeight: CGFloat = 44
     static let mediaBarHeight: CGFloat = 48
     static let timerBarHeight: CGFloat = 38
+    static let clipboardBarHeight: CGFloat = 92
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
     static let rowHeight: CGFloat = 44
@@ -45,7 +46,8 @@ enum ShelfLayout {
         forItemCount count: Int,
         mediaCount: Int = 0,
         hasTimer: Bool = false,
-        hasSelection: Bool = false
+        hasSelection: Bool = false,
+        hasClipboard: Bool = false
     ) -> CGFloat {
         var height = headerHeight + 1 + listHeight(forItemCount: count) + 1 + footerHeight
         if mediaCount > 0 {
@@ -53,6 +55,9 @@ enum ShelfLayout {
         }
         if hasTimer {
             height += timerBarHeight + 1
+        }
+        if hasClipboard {
+            height += clipboardBarHeight + 1
         }
         if hasSelection {
             height += selectionBarHeight + 1
@@ -66,14 +71,17 @@ enum ShelfLayout {
         topInset: CGFloat,
         mediaCount: Int = 0,
         hasTimer: Bool = false,
-        hasSelection: Bool = false
+        hasSelection: Bool = false,
+        hasClipboard: Bool = false
     ) -> CGFloat {
-        topInset + panelHeight(
-            forItemCount: count,
-            mediaCount: mediaCount,
-            hasTimer: hasTimer,
-            hasSelection: hasSelection
-        )
+        topInset
+            + panelHeight(
+                forItemCount: count,
+                mediaCount: mediaCount,
+                hasTimer: hasTimer,
+                hasSelection: hasSelection,
+                hasClipboard: hasClipboard
+            )
     }
 
     /// The window exactly matches the island; there is no shadow padding.
@@ -82,7 +90,8 @@ enum ShelfLayout {
         topInset: CGFloat,
         mediaCount: Int = 0,
         hasTimer: Bool = false,
-        hasSelection: Bool = false
+        hasSelection: Bool = false,
+        hasClipboard: Bool = false
     ) -> CGSize {
         CGSize(
             width: expandedWidth,
@@ -91,7 +100,8 @@ enum ShelfLayout {
                 topInset: topInset,
                 mediaCount: mediaCount,
                 hasTimer: hasTimer,
-                hasSelection: hasSelection
+                hasSelection: hasSelection,
+                hasClipboard: hasClipboard
             )
         )
     }

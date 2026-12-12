@@ -12,20 +12,22 @@ enum SnippetStore {
     }()
 
     static var snippetsDirectory: URL {
-        let appSupport = FileManager.default.urls(
-            for: .applicationSupportDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
+        let appSupport =
+            FileManager.default.urls(
+                for: .applicationSupportDirectory,
+                in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
         let dir = appSupport.appendingPathComponent("Raf/Snippets", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
     }
 
     static var archivesDirectory: URL {
-        let caches = FileManager.default.urls(
-            for: .cachesDirectory,
-            in: .userDomainMask
-        ).first ?? FileManager.default.temporaryDirectory
+        let caches =
+            FileManager.default.urls(
+                for: .cachesDirectory,
+                in: .userDomainMask
+            ).first ?? FileManager.default.temporaryDirectory
         let dir = caches.appendingPathComponent("Raf/Archives", isDirectory: true)
         try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir
@@ -101,7 +103,7 @@ enum SnippetStore {
             process.waitUntilExit()
 
             guard process.terminationStatus == 0,
-                  FileManager.default.fileExists(atPath: archiveURL.path)
+                FileManager.default.fileExists(atPath: archiveURL.path)
             else {
                 return nil
             }

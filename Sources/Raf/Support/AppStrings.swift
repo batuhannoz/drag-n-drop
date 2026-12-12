@@ -34,6 +34,38 @@ struct AppStrings: Sendable {
         isTurkish ? "Panodaki dosyaları rafa ekle" : "Add files from the clipboard to the shelf"
     }
 
+    var clipboardHistoryTitle: String { isTurkish ? "Pano Geçmişi" : "Clipboard History" }
+
+    var clipboardHistoryHelp: String {
+        isTurkish ? "Son kopyalananları göster" : "Show recently copied items"
+    }
+
+    var clipboardHistoryEmpty: String {
+        isTurkish ? "Henüz kopyalanan bir şey yok" : "Nothing copied yet"
+    }
+
+    var clipboardHistoryClear: String { isTurkish ? "Temizle" : "Clear" }
+
+    var clipboardHistoryCopied: String {
+        isTurkish ? "Panoya geri kopyalandı" : "Copied back to the clipboard"
+    }
+
+    var removeFromHistory: String {
+        isTurkish ? "Geçmişten Kaldır" : "Remove from History"
+    }
+
+    var clipboardHistoryUnavailable: String {
+        isTurkish ? "Bu öğe artık kullanılamıyor" : "This item is no longer available"
+    }
+
+    var imageLabel: String { isTurkish ? "Görsel" : "Image" }
+
+    var fileLabel: String { isTurkish ? "Dosya" : "File" }
+
+    func fileCountText(_ count: Int) -> String {
+        isTurkish ? "\(count) dosya" : "\(count) files"
+    }
+
     var copyAll: String { isTurkish ? "Tümünü Kopyala" : "Copy All" }
 
     var clear: String { isTurkish ? "Temizle" : "Clear" }
@@ -108,6 +140,16 @@ struct AppStrings: Sendable {
     var playPause: String { isTurkish ? "Oynat / Duraklat" : "Play / Pause" }
 
     var nextTrack: String { isTurkish ? "Sonraki Parça" : "Next Track" }
+
+    var resetTimer: String { isTurkish ? "Zamanlayıcıyı Sıfırla" : "Reset Timer" }
+
+    var pauseTimer: String { isTurkish ? "Duraklat" : "Pause" }
+
+    var resumeTimer: String { isTurkish ? "Devam Et" : "Resume" }
+
+    func minutesText(_ minutes: Int) -> String {
+        isTurkish ? "\(minutes) dk" : "\(minutes) min"
+    }
 
     // MARK: - Toasts
 
@@ -187,6 +229,22 @@ struct AppStrings: Sendable {
         isTurkish ? "Müzik İkonunu Canlandır" : "Animate Music Icon"
     }
 
+    var showMusicWhenClosedMenuTitle: String {
+        isTurkish ? "Kapalıyken Müziği Göster" : "Show Music When Closed"
+    }
+
+    var hideWhenFullScreenMenuTitle: String {
+        isTurkish ? "Tam Ekranda Gizle" : "Hide When Full Screen"
+    }
+
+    var clipboardHistoryMenuTitle: String {
+        isTurkish ? "Pano Geçmişini Göster" : "Show Clipboard History"
+    }
+
+    var clearClipboardHistoryMenuTitle: String {
+        isTurkish ? "Pano Geçmişini Temizle" : "Clear Clipboard History"
+    }
+
     var languageMenuTitle: String { isTurkish ? "Dil" : "Language" }
 
     var howToUse: String { isTurkish ? "Nasıl Kullanılır?" : "How to Use?" }
@@ -218,8 +276,12 @@ struct AppStrings: Sendable {
                 üzerine geldiğinizde kopyalama, kesme ve kaldırma düğmeleri görünür. \
                 Öğeleri rafın dışına sürükleyerek de kopyalayabilirsiniz.
 
+                Saat simgesiyle hızlı bir geri sayım başlatabilir, pano simgesiyle son \
+                kopyaladığınız metin, görsel ve dosyaları görebilirsiniz.
+
                 Menü çubuğundaki Raf simgesine tıklayarak rafı açabilir, sağ tıklayarak \
-                diğer işlemlere ulaşabilirsiniz.
+                diğer işlemlere ulaşabilirsiniz. Menüden kapalıyken müziğin görünmesini \
+                ve tam ekran uygulamalarda rafın gizlenmesini ayarlayabilirsiniz.
                 """
         }
         return """
@@ -229,8 +291,12 @@ struct AppStrings: Sendable {
             copy, cut, and remove buttons appear. You can also drag items out of \
             the shelf to copy them.
 
+            Use the timer icon for a quick countdown and the clipboard icon to see \
+            recent text, images, and files.
+
             Click the Raf icon in the menu bar to open the shelf, or right-click it \
-            for more actions.
+            for more actions. The menu also controls whether music appears while the \
+            shelf is closed and whether Raf hides over full-screen apps.
             """
     }
 

@@ -1,19 +1,39 @@
 import AppKit
 import SwiftUI
 
-/// Opaque #000000 background unaffected by macOS wallpaper tinting.
+/// Opaque #000000 background that cannot pick up wallpaper tinting,
+/// vibrancy, or a changing effective appearance.
 struct PureBlackBackground: NSViewRepresentable {
-    func makeNSView(context: Context) -> NSView {
-        let view = NSView()
-        view.wantsLayer = true
-        view.layer?.isOpaque = true
-        view.layer?.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).cgColor
+    func makeNSView(context: Context) -> OpaqueBlackView {
+        let view = OpaqueBlackView()
+        view.applyPureBlack()
         return view
     }
 
-    func updateNSView(_ nsView: NSView, context: Context) {
-        nsView.layer?.isOpaque = true
-        nsView.layer?.backgroundColor = NSColor(srgbRed: 0, green: 0, blue: 0, alpha: 1).cgColor
+    func updateNSView(_ nsView: OpaqueBlackView, context: Context) {
+        nsView.applyPureBlack()
+    }
+}
+
+final class OpaqueBlackView: NSView {
+    override var isOpaque: Bool { true }
+
+    override func draw(_ dirtyRect: NSRect) {
+        NSColor.black.setFill()
+        dirtyRect.fill()
+    }
+
+    override func viewDidChangeEffectiveAppearance() {
+        super.viewDidChangeEffectiveAppearance()
+        applyPureBlack()
+    }
+
+    func applyPureBlack() {
+        appearance = NSAppearance(named: .darkAqua)
+        wantsLayer = true
+        layer?.isOpaque = true
+        layer?.backgroundColor = NSColor.black.cgColor
+        needsDisplay = true
     }
 }
 
@@ -57,7 +77,7 @@ struct LiquidGlassBackground: View {
                 stops: [
                     .init(color: Color.black.opacity(0.95), location: 0.0),
                     .init(color: Color.black.opacity(0.55), location: 0.22),
-                    .init(color: Color.clear, location: 0.55)
+                    .init(color: Color.clear, location: 0.55),
                 ],
                 startPoint: .top,
                 endPoint: .bottom
