@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 /// Chat panel inside Raf. Talks to Apple Intelligence or a local LLM
 /// server (see `LLMConfiguration`), supports file attachments whose text
@@ -18,6 +19,7 @@ struct IntelligenceChatView: View {
     @State private var renameText = ""
     @State private var newGroupTargetID: UUID?
     @State private var newGroupText = ""
+    @State private var isChatDropTargeted = false
     @FocusState private var inputFocused: Bool
 
     private var appleUnavailable: Bool {
@@ -84,6 +86,12 @@ struct IntelligenceChatView: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(height: ShelfLayout.intelligenceChatHeight)
+        .overlay { chatDropOverlay }
+        .onDrop(
+            of: [UTType.fileURL, UTType.image],
+            isTargeted: $isChatDropTargeted,
+            perform: handleChatDrop(providers:)
+        )
         .onAppear {
             if !appleUnavailable {
                 inputFocused = true
@@ -648,6 +656,77 @@ struct IntelligenceChatView: View {
         .overlay {
             Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
         }
+    }
+
+    @ViewBuilder
+    private var chatDropOverlay: some View {
+        if isChatDropTargeted {
+            ZStack {
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.14))
+
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 1.5)
+
+                Label(strings.chatDropToAttach, systemImage: "tray.and.arrow.down")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(.white)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Capsule().fill(Color.black.opacity(0.55)))
+            }
+            .padding(4)
+            .allowsHitTesting(false)
+        }
+    }
+
+    /// Files dropped straight onto the chat area become attachments —
+    /// they never enter the shelf. (The shelf's own drop handles the rest
+    /// of the island; this nested target only sees drops over the chat.)
+    private func handleChatDrop(providers: [NSItemProvider]) -> Bool {
+        guard !appleUnavailable else { return false }
+
+        let fileProviders = providers.filter {
+            $0.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
+        }
+        if !fileProviders.isEmpty {
+            for provider in fileProviders {
+                provider.loadObject(ofClass: NSURL.self) { object, _ in
+                    guard let url = object as? URL else { return }
+                    DispatchQueue.main.async {
+                        completeChatDrop(with: url)
+                    }
+                }
+            }
+            return true
+        }
+
+        if let imageProvider = providers.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+        }) {
+            imageProvider.loadDataRepresentation(
+                forTypeIdentifier: UTType.image.identifier
+            ) { data, _ in
+                guard let data else { return }
+                DispatchQueue.main.async {
+                    let url = FileManager.default.temporaryDirectory
+                        .appendingPathComponent("RafChatDrop-\(UUID().uuidString).png")
+                    guard (try? data.write(to: url)) != nil else { return }
+                    completeChatDrop(with: url)
+                }
+            }
+            return true
+        }
+
+        return false
+    }
+
+    private func completeChatDrop(with url: URL) {
+        if showingHistory {
+            showingHistory = false
+        }
+        addAttachment(url)
+        inputFocused = true
     }
 
     private func attachFiles() {

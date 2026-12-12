@@ -648,6 +648,12 @@ struct AppStrings: Sendable {
 
     var chatAttachFile: String { isTurkish ? "Dosya ekle…" : "Attach file…" }
 
+    var chatDropToAttach: String {
+        isTurkish
+            ? "Eklemek için dosyaları buraya bırak"
+            : "Drop files here to attach them"
+    }
+
     var chatRemoveAttachment: String {
         isTurkish ? "Eki kaldır" : "Remove attachment"
     }
