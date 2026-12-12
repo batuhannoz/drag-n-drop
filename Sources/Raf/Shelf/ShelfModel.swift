@@ -1,7 +1,6 @@
 import AppKit
 import Combine
 import Foundation
-import SwiftUI
 
 /// Transient confirmation shown at the bottom of the shelf.
 struct ShelfToast: Identifiable, Equatable {
@@ -604,19 +603,6 @@ final class ShelfModel: ObservableObject {
         defaults.set(color.rawValue, forKey: Self.catFurColorKey)
     }
 
-    /// The island cat occasionally drops a small gift note onto the shelf.
-    /// Inserted silently and without animations (no toast, no panel
-    /// pop-up, no spring transaction) so the gift never makes the island
-    /// bounce when it appears.
-    func dropCatGift() {
-        guard let url = SnippetStore.saveCatGift(message: strings.catGiftNote) else { return }
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) {
-            add(urls: [url], announce: false)
-        }
-    }
-
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {
         enabledHeaderTools.contains(tool)
     }
@@ -694,7 +680,7 @@ final class ShelfModel: ObservableObject {
 
     // MARK: - Adding, pinning, and removing
 
-    func add(urls: [URL], announce: Bool = true) {
+    func add(urls: [URL]) {
         guard !urls.isEmpty else { return }
 
         var knownPaths = Set(items.map(\.id))
@@ -713,20 +699,16 @@ final class ShelfModel: ObservableObject {
         }
 
         guard !newItems.isEmpty else {
-            if announce {
-                showToast(strings.itemAlreadyOnShelf, symbol: "info.circle.fill")
-            }
+            showToast(strings.itemAlreadyOnShelf, symbol: "info.circle.fill")
             return
         }
 
         items.insert(contentsOf: newItems, at: 0)
         persist()
-        if announce {
-            showToast(
-                strings.itemsAddedText(newItems.count),
-                symbol: "checkmark.circle.fill"
-            )
-        }
+        showToast(
+            strings.itemsAddedText(newItems.count),
+            symbol: "checkmark.circle.fill"
+        )
     }
 
     func addDroppedImage(_ image: NSImage) {

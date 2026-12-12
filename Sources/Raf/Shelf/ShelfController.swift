@@ -540,18 +540,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     private func handleItemsChange(_ items: [ShelfItem]) {
         let currentIDs = Set(items.map(\.id))
-        let newIDs = currentIDs.subtracting(previousItemIDs)
-        let hasNewItems = !newIDs.isEmpty
+        let hasNewItems = !currentIDs.subtracting(previousItemIDs).isEmpty
         previousItemIDs = currentIDs
 
-        // Cat gifts are dropped silently: they must not pop the island
-        // open (keep-alive) — only real additions get that treatment.
-        let newItems = items.filter { newIDs.contains($0.id) }
-        let hasRealNewItems = newItems.contains {
-            !$0.url.lastPathComponent.hasPrefix("CatGift-")
-        }
-
-        if hasNewItems && hasRealNewItems {
+        if hasNewItems {
             extendKeepAlive(for: Self.addedItemKeepAlive)
         }
 

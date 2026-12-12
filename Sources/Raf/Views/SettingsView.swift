@@ -293,9 +293,6 @@ struct SettingsView: View {
                         Button(model.language == .turkish ? "Sev" : "Pet") {
                             NotificationCenter.default.post(name: .rafTriggerIslandCatPet, object: nil)
                         }
-                        Button(model.language == .turkish ? "Hediye" : "Gift") {
-                            NotificationCenter.default.post(name: .rafTriggerIslandCatGift, object: nil)
-                        }
                     }
                 }
                 .buttonStyle(.bordered)

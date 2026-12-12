@@ -9,7 +9,6 @@ extension Notification.Name {
     /// Settings test buttons for the newer cat features.
     static let rafTriggerIslandCatDance = Notification.Name("RafTriggerIslandCatDance")
     static let rafTriggerIslandCatPet = Notification.Name("RafTriggerIslandCatPet")
-    static let rafTriggerIslandCatGift = Notification.Name("RafTriggerIslandCatGift")
 }
 
 /// Cute closed-island cat mascot that occasionally strolls across the
@@ -51,9 +50,6 @@ final class IslandCatController: ObservableObject {
     @Published private(set) var forceDance = false
 
     private var danceTask: Task<Void, Never>?
-
-    /// Called when the cat decides to drop a gift onto the shelf.
-    var onGiftDrop: (() -> Void)?
 
     private var lovedTask: Task<Void, Never>?
 
@@ -155,12 +151,6 @@ final class IslandCatController: ObservableObject {
         UNUserNotificationCenter.current().add(request)
     }
 
-    /// Occasionally the cat leaves a small gift on the shelf before leaving.
-    private func maybeDropGift(probability: Double) {
-        guard Double.random(in: 0..<1) < probability else { return }
-        onGiftDrop?()
-    }
-
     /// Wakes a sleeping cat (a new closed-island icon appeared). The cat
     /// stretches briefly, then wanders off.
     func wakeUp() {
@@ -173,7 +163,6 @@ final class IslandCatController: ObservableObject {
             guard let self else { return }
             try? await Task.sleep(nanoseconds: 900_000_000)
             guard !Task.isCancelled else { return }
-            maybeDropGift(probability: 0.25)
             isVisible = false
             walkTask = nil
         }
@@ -327,7 +316,6 @@ final class IslandCatController: ObservableObject {
                 try? await Task.sleep(nanoseconds: stepDuration)
             }
 
-            maybeDropGift(probability: 0.35)
             isVisible = false
             walkTask = nil
         }

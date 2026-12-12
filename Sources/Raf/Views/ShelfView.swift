@@ -185,18 +185,13 @@ struct ShelfView: View {
                 }
             }
         }
-        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCatGift)) { _ in
-            model.dropCatGift()
-        }
+
         .onAppear {
             islandCat.configure(
                 enabled: model.closedIslandCatEnabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
                 rightHasWidgets: !rightWidgets.isEmpty
             )
-            islandCat.onGiftDrop = { [model] in
-                model.dropCatGift()
-            }
         }
         .onChange(of: model.closedIslandCatEnabled) { _, enabled in
             islandCat.configure(

@@ -832,27 +832,6 @@ struct AppStrings: Sendable {
         isTurkish ? "Siyah" : "Black"
     }
 
-    var catGiftToast: String {
-        isTurkish ? "Kedi sana bir hediye bıraktı 🐾" : "The cat brought you a gift 🐾"
-    }
-
-    /// Cute note left inside the file the cat drops on the shelf.
-    var catGiftNote: String {
-        let notes =
-            isTurkish
-            ? [
-                "Kediden sana küçük bir hediye. 🐾\nBugün harika bir gün olacak!",
-                "Mır mır… bunu senin için getirdim. 🐾",
-                "Adada kısa bir yürüyüş yaptım ve bunu buldum. 🐾",
-            ]
-            : [
-                "A small gift from the island cat. 🐾\nToday is going to be a great day!",
-                "Mrrrow… I brought this for you. 🐾",
-                "I took a little stroll around the island and found this. 🐾",
-            ]
-        return notes.randomElement() ?? notes[0]
-    }
-
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }
 
     func updateAvailableBody(_ version: String) -> String {
