@@ -100,6 +100,7 @@ struct ShelfView: View {
                 width: hasChat ? ShelfLayout.chatWidth : ShelfLayout.width,
                 height: bubbleHeight
             )
+            .animation(.easeInOut(duration: 0.22), value: hasChat)
             .opacity(model.isExpanded ? 1 : 0)
 
             if !model.isExpanded && peekActive {
@@ -401,11 +402,7 @@ struct ShelfView: View {
 
     private var intelligenceChatButton: some View {
         Button {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                onToggleIntelligenceChat()
-            }
+            onToggleIntelligenceChat()
         } label: {
             Image(systemName: "sparkles")
                 .font(.system(size: 11.5, weight: .semibold))
