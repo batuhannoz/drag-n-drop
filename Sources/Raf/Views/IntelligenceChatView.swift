@@ -591,43 +591,41 @@ struct IntelligenceChatView: View {
             : conversation.title
         let subtitleDate = conversation.updatedAt.formatted(date: .abbreviated, time: .shortened)
 
-        return Button {
-            openConversation(conversation.id)
-        } label: {
-            HStack(spacing: 8) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(title)
-                        .font(.system(size: 11.5, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
+        return HStack(spacing: 8) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(.system(size: 11.5, weight: .medium))
+                    .foregroundStyle(.white)
+                    .lineLimit(1)
 
-                    Text("\(subtitleDate) · \(conversation.messages.count)")
-                        .font(.system(size: 9.5))
-                        .foregroundStyle(Color.white.opacity(0.5))
-                        .lineLimit(1)
-                }
-
-                Spacer(minLength: 4)
-
-                if isActive {
-                    Image(systemName: "checkmark.circle.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-                }
-
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 9, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.35))
+                Text("\(subtitleDate) · \(conversation.messages.count)")
+                    .font(.system(size: 9.5))
+                    .foregroundStyle(Color.white.opacity(0.5))
+                    .lineLimit(1)
             }
-            .padding(.horizontal, 10)
-            .padding(.vertical, 7)
-            .background {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .fill(Color.white.opacity(isActive ? 0.11 : 0.05))
+
+            Spacer(minLength: 4)
+
+            if isActive {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+
+            Image(systemName: "chevron.right")
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.35))
         }
-        .buttonStyle(.plain)
+        .padding(.horizontal, 10)
+        .padding(.vertical, 7)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(Color.white.opacity(isActive ? 0.11 : 0.05))
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onTapGesture {
+            openConversation(conversation.id)
+        }
         .contextMenu {
             conversationMenu(conversation)
         }
