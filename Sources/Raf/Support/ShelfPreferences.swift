@@ -45,7 +45,7 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .timer: return 31
         case .music: return 20
         case .calendar: return 43
-        case .battery: return 46
+        case .battery: return 48
         }
     }
 
@@ -54,8 +54,11 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     /// much narrower wing than a 100-item one.
     func contentWidth(itemCount: Int) -> CGFloat {
         guard self == .items else { return contentWidth }
+        // Tray icon (~17pt at the wing's font size) + 4pt spacing, then
+        // ~7pt per digit. Underestimating here squeezes the count out of
+        // the wing, so this deliberately rounds up.
         let digits = max(1, String(max(0, itemCount)).count)
-        return 16 + CGFloat(digits) * 7
+        return 21 + CGFloat(digits) * 7
     }
 
     func title(strings: AppStrings) -> String {
