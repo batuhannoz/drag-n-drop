@@ -278,16 +278,16 @@ final class ShelfController: NSObject {
     private func currentBubbleRect() -> NSRect {
         guard let screen = activeScreen else { return .zero }
 
-        let height = ShelfLayout.bubbleHeight(
+        let size = ShelfLayout.windowSize(
             forItemCount: model.items.count,
             topInset: model.topInset
         )
 
         return NSRect(
-            x: screen.frame.midX - (ShelfLayout.width / 2),
-            y: screen.frame.maxY - height,
-            width: ShelfLayout.width,
-            height: height
+            x: screen.frame.midX - (size.width / 2),
+            y: screen.frame.maxY - size.height,
+            width: size.width,
+            height: size.height
         )
     }
 

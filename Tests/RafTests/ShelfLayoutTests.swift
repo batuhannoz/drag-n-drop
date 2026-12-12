@@ -63,10 +63,11 @@ struct ShelfLayoutTests {
         #expect(size.width > size.height * 4)
     }
 
-    @Test("The window matches the island width exactly")
+    @Test("The window matches the expanded island width including top corner flares")
     func fixedWidth() {
-        #expect(ShelfLayout.windowSize(forItemCount: 0, topInset: 8).width == ShelfLayout.width)
-        #expect(ShelfLayout.windowSize(forItemCount: 10, topInset: 38).width == ShelfLayout.width)
+        #expect(ShelfLayout.windowSize(forItemCount: 0, topInset: 8).width == ShelfLayout.expandedWidth)
+        #expect(ShelfLayout.windowSize(forItemCount: 10, topInset: 38).width == ShelfLayout.expandedWidth)
+        #expect(ShelfLayout.expandedWidth == ShelfLayout.width + (ShelfLayout.topCornerRadius * 2))
     }
 
     @Test("The window matches the island height exactly, without shadow padding")

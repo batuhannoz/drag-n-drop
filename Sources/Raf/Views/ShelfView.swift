@@ -17,15 +17,15 @@ struct ShelfView: View {
         bubbleBody(listHeight: listHeight)
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .frame(
-                width: model.isExpanded ? ShelfLayout.width : model.compactSize.width,
+                width: model.isExpanded ? ShelfLayout.expandedWidth : model.compactSize.width,
                 height: model.isExpanded ? bubbleHeight : model.compactSize.height,
                 alignment: .top
             )
             .background { bubbleBackground }
-            .clipShape(IslandShape())
             .overlay { border }
             .overlay { dropHighlight }
             .overlay(alignment: .bottom) { toast }
+            .clipShape(IslandShape())
             .onDrop(
                 of: [UTType.fileURL],
                 isTargeted: $model.isDropTargeted,
@@ -34,7 +34,7 @@ struct ShelfView: View {
             .environment(\.colorScheme, .dark)
             .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
             .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
-            .frame(width: ShelfLayout.width, height: bubbleHeight, alignment: .top)
+            .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
     }
 
     private func bubbleBody(listHeight: CGFloat) -> some View {

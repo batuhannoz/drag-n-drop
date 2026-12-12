@@ -6,8 +6,13 @@ import CoreGraphics
 /// so every measurement lives in one place.
 enum ShelfLayout {
     static let width: CGFloat = 380
+    static let topCornerRadius: CGFloat = 6
     static let bottomCornerRadius: CGFloat = 14
     static let minimumTopInset: CGFloat = 8
+
+    static var expandedWidth: CGFloat {
+        width + (topCornerRadius * 2)
+    }
 
     /// Fallback size for displays without a physical notch.
     static let fallbackCompactWidth: CGFloat = 200
@@ -44,7 +49,7 @@ enum ShelfLayout {
     /// The window exactly matches the island; there is no shadow padding.
     static func windowSize(forItemCount count: Int, topInset: CGFloat) -> CGSize {
         CGSize(
-            width: width,
+            width: expandedWidth,
             height: bubbleHeight(forItemCount: count, topInset: topInset)
         )
     }
