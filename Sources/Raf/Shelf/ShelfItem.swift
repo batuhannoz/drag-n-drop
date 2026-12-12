@@ -1,0 +1,69 @@
+import AppKit
+
+/// A file or folder currently shown on the shelf.
+///
+/// The shelf only stores references to items on disk. Removing an item from
+/// the shelf never deletes the underlying file.
+struct ShelfItem: Identifiable, Hashable {
+    let url: URL
+    let name: String
+    let detail: String
+    let icon: NSImage
+
+    var id: String { url.path }
+
+    static func == (lhs: ShelfItem, rhs: ShelfItem) -> Bool {
+        lhs.url == rhs.url
+    }
+
+    func hash(into hasher: inout Hasher) {
+        hasher.combine(url)
+    }
+
+    /// Creates a display model for an existing file URL.
+    ///
+    /// Returns `nil` when the file no longer exists.
+    @MainActor
+    static func make(url: URL) -> ShelfItem? {
+        let standardizedURL = url.standardizedFileURL
+        var isDirectory: ObjCBool = false
+
+        guard
+            FileManager.default.fileExists(
+                atPath: standardizedURL.path,
+                isDirectory: &isDirectory
+            )
+        else {
+            return nil
+        }
+
+        let resources = try? standardizedURL.resourceValues(
+            forKeys: [.fileSizeKey, .localizedTypeDescriptionKey]
+        )
+        let icon = NSWorkspace.shared.icon(forFile: standardizedURL.path)
+        icon.size = NSSize(width: 32, height: 32)
+
+        let name = FileManager.default.displayName(atPath: standardizedURL.path)
+        let typeDescription = resources?.localizedTypeDescription
+        let detail: String
+
+        if isDirectory.boolValue {
+            if let type = typeDescription, !type.isEmpty {
+                detail = type
+            } else {
+                detail = "Klasör"
+            }
+        } else {
+            let byteCount = Int64(resources?.fileSize ?? 0)
+            let size = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
+
+            if let type = typeDescription, !type.isEmpty {
+                detail = "\(size) · \(type)"
+            } else {
+                detail = size
+            }
+        }
+
+        return ShelfItem(url: standardizedURL, name: name, detail: detail, icon: icon)
+    }
+}
