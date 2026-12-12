@@ -41,11 +41,11 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     /// the user's minimum wing width on top of this.
     var contentWidth: CGFloat {
         switch self {
-        case .items: return 31
-        case .timer: return 35
+        case .items: return 27
+        case .timer: return 31
         case .music: return 20
-        case .calendar: return 49
-        case .battery: return 48
+        case .calendar: return 46
+        case .battery: return 44
         }
     }
 
@@ -54,11 +54,11 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     /// much narrower wing than a 100-item one.
     func contentWidth(itemCount: Int) -> CGFloat {
         guard self == .items else { return contentWidth }
-        // Tray icon (~18pt at the wing's font size) + 4pt spacing, then
-        // ~7pt per digit, rounded up. Underestimating makes SwiftUI
-        // truncate the count text entirely, so keep a safety margin.
+        // Measured: tray icon 16pt + 4pt spacing + ~7pt per digit.
+        // Widget content uses fixedSize, so a small underestimate cannot
+        // truncate the count — it only eats into the wing padding.
         let digits = max(1, String(max(0, itemCount)).count)
-        return 24 + CGFloat(digits) * 7
+        return 20 + CGFloat(digits) * 7
     }
 
     func title(strings: AppStrings) -> String {

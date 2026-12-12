@@ -94,30 +94,30 @@ struct ShelfLayoutTests {
 
     @Test("Multiple widgets stretch the wing beyond the minimum width")
     func closedWingWidthStretches() {
-        // timer (35) + battery (48) + 8 spacing + 28 padding = 119
+        // timer (31) + battery (44) + 8 spacing + 28 padding = 111
         let width = ShelfLayout.closedWingWidth(widgets: [.timer, .battery], minimumWidth: 54)
-        #expect(width == 119)
+        #expect(width == 111)
         #expect(width > 54)
     }
 
     @Test("The closed island width sums compact width and both wings")
     func closedIslandWidthSumsWings() {
-        // Left: items (31 for one digit) + 28 padding = 59. Right: timer + battery = 119.
+        // Left: items (27 for one digit) + 28 padding = 55. Right: timer + battery = 111.
         let width = ShelfLayout.closedIslandWidth(
             compactWidth: 220,
             leftWidgets: [.items],
             rightWidgets: [.timer, .battery],
             minimumWingWidth: 54
         )
-        #expect(width == CGFloat(220 + 59 + 119))
+        #expect(width == CGFloat(220 + 55 + 111))
     }
 
     @Test("The items wing grows with the number of digits in the shelf count")
     func itemsWingScalesWithDigits() {
-        // items content = 24 + 7 per digit; plus 28 padding.
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 5) == 59)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 42) == 66)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 73)
+        // items content = 20 + 7 per digit; plus 28 padding.
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 5) == 55)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 42) == 62)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 69)
     }
 
     @Test("The window grows horizontally when the closed island is wider than the shelf")
