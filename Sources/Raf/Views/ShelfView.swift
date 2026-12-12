@@ -83,9 +83,13 @@ struct ShelfView: View {
             widgetSpacing: geometry.widgetSpacing,
             mirrorExtra: mirrorExtras.right
         )
-        let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
-        let collapsedWidth = model.compactSize.width + leftWingWidth + rightWingWidth
-        let collapsedOffsetX: CGFloat = (rightWingWidth - leftWingWidth) / 2
+        let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty || islandCat.isVisible
+        let effectiveLeftWingWidth =
+            leftWingWidth > 0 ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
+        let effectiveRightWingWidth =
+            rightWingWidth > 0 ? rightWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
+        let collapsedWidth = model.compactSize.width + effectiveLeftWingWidth + effectiveRightWingWidth
+        let collapsedOffsetX: CGFloat = (effectiveRightWingWidth - effectiveLeftWingWidth) / 2
         let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
 
         ZStack(alignment: .top) {
@@ -256,8 +260,7 @@ struct ShelfView: View {
             facingRight: islandCat.facingRight
         )
         .offset(x: xOffset)
-        .frame(width: width, height: height, alignment: .bottom)
-        .padding(.bottom, 3)
+        .frame(width: width, height: height, alignment: .center)
         .mask {
             // Hide the cat while behind the physical notch.
             HStack(spacing: 0) {

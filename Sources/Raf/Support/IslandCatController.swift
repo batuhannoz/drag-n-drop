@@ -78,7 +78,8 @@ final class IslandCatController: ObservableObject {
         walkTask?.cancel()
         lastAppearance = Date()
         facingRight = Bool.random()
-        progress = facingRight ? 0.12 : 0.88
+        // Sit centered in the left (0.25) or right (0.75) wing.
+        progress = facingRight ? 0.25 : 0.75
         action = .sleeping
         isVisible = true
 
@@ -104,7 +105,8 @@ final class IslandCatController: ObservableObject {
 
         let pauseAction: Action =
             forcedAction ?? ([.eating, .sleeping, .stretching].randomElement() ?? .eating)
-        let pauseAt = CGFloat.random(in: 0.32...0.68)
+        // Pause in the middle of one of the two wings (0.25 or 0.75), never behind the notch.
+        let pauseAt: CGFloat = Bool.random() ? 0.25 : 0.75
 
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
