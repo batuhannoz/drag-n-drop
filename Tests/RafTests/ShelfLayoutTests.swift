@@ -193,8 +193,8 @@ struct ShelfLayoutTests {
 
     @Test("Automatic geometry scales with notch height and clamps")
     func automaticGeometry() {
-        // Reference notch (37pt tall): the tuned reference values.
-        let reference = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 220, height: 37))
+        // Reference notch (39pt tall): the tuned reference values.
+        let reference = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 220, height: 39))
         #expect(reference == ClosedIslandGeometry(wingWidth: 54, outerInset: 0, widgetSpacing: 8, islandHeight: 0))
 
         // Very small notch: scale clamps at 0.8 so content still fits.

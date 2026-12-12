@@ -332,7 +332,7 @@ final class ShelfModel: ObservableObject {
             // (derived from the notch size), not from whatever custom
             // values were saved before — switching to Custom starts from
             // the balanced auto layout.
-            let seeded = ShelfLayout.autoClosedIslandGeometry(compactSize: compactSize)
+            let seeded = closedIslandGeometry
             closedWingWidth = min(160, max(0, Int(seeded.wingWidth.rounded())))
             closedWingPadding = min(28, max(0, Int(seeded.outerInset.rounded())))
             closedWidgetSpacing = min(24, max(0, Int(seeded.widgetSpacing.rounded())))
@@ -359,7 +359,16 @@ final class ShelfModel: ObservableObject {
     var closedIslandGeometry: ClosedIslandGeometry {
         switch closedIslandLayoutMode {
         case .auto:
-            return ShelfLayout.autoClosedIslandGeometry(compactSize: compactSize)
+            // The auxiliary notch area can undershoot the menu-bar region
+            // by a point or two (38pt notch vs 39pt menu bar on some Macs),
+            // so the effective height covers the top inset as well.
+            let effectiveSize = CGSize(
+                width: compactSize.width,
+                height: max(compactSize.height, topInset)
+            )
+            var geometry = ShelfLayout.autoClosedIslandGeometry(compactSize: effectiveSize)
+            geometry.islandHeight = effectiveSize.height
+            return geometry
         case .custom:
             return ClosedIslandGeometry(
                 wingWidth: CGFloat(closedWingWidth),

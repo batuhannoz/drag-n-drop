@@ -123,8 +123,10 @@ enum ShelfLayout {
     static let closedWingNotchInset: CGFloat = 6
 
     /// Reference notch height the automatic layout is tuned for, with the
-    /// geometry values it produces at that size.
-    static let referenceNotchHeight: CGFloat = 37
+    /// geometry values it produces at that size. (A current notch Mac
+    /// measures a 39pt menu-bar region; the auxiliary notch area alone
+    /// reports 38pt, so callers fold the top inset in — see ShelfModel.)
+    static let referenceNotchHeight: CGFloat = 39
     static let automaticWingWidth: CGFloat = 54
     static let automaticOuterInset: CGFloat = 0
     static let automaticWidgetSpacing: CGFloat = 8

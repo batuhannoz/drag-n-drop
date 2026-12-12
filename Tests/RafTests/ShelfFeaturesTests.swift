@@ -238,7 +238,9 @@ struct ShelfFeaturesTests {
         let model = ShelfModel(defaults: defaults)
         #expect(model.closedIslandLayoutMode == .auto)
         #expect(!model.hasCompletedOnboarding)
-        #expect(model.closedIslandGeometry == ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize))
+        var expectedGeometry = ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize)
+        expectedGeometry.islandHeight = max(model.compactSize.height, model.topInset)
+        #expect(model.closedIslandGeometry == expectedGeometry)
         #expect(model.closedWingWidth == 54)
         #expect(model.closedWingPadding == 0)
         #expect(model.closedWidgetSpacing == 8)
@@ -380,7 +382,7 @@ struct ShelfFeaturesTests {
         // Switching to custom seeds the fields from the automatic values,
         // discarding the previously stored manual ones.
         model.setClosedIslandLayoutMode(.custom)
-        #expect(model.closedIslandHeight == 0)
+        #expect(model.closedIslandHeight == Int(max(model.compactSize.height, model.topInset).rounded()))
         #expect(
             model.closedIslandGeometry.wingWidth
                 == ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize).wingWidth
