@@ -17,7 +17,7 @@ enum HeaderTool: String, CaseIterable, Sendable {
         case .timer: return strings.timerTitle
         case .intelligenceChat: return strings.intelligenceChatTitle
         case .clipboard: return strings.clipboardHistoryTitle
-        case .paste: return strings.pasteToShelf
+        case .paste: return strings.pasteShelfItems
         }
     }
 }
