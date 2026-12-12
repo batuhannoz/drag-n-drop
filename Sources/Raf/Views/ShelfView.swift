@@ -405,13 +405,16 @@ struct ShelfView: View {
             }
         } label: {
             Image(systemName: "sparkles")
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(
                     model.isIntelligenceChatVisible
                         ? Color.accentColor
-                        : Color.white.opacity(0.65)
+                        : Color.white.opacity(0.75)
                 )
                 .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(Color.white.opacity(model.isIntelligenceChatVisible ? 0.22 : 0.08))
+                )
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -427,13 +430,16 @@ struct ShelfView: View {
             }
         } label: {
             Image(systemName: "list.clipboard")
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(
                     model.isClipboardHistoryVisible
                         ? Color.accentColor
-                        : Color.white.opacity(0.65)
+                        : Color.white.opacity(0.75)
                 )
                 .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(Color.white.opacity(model.isClipboardHistoryVisible ? 0.22 : 0.08))
+                )
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
@@ -444,16 +450,12 @@ struct ShelfView: View {
         Button {
             model.pasteFromPasteboard()
         } label: {
-            HStack(spacing: 4) {
-                Image(systemName: "doc.on.clipboard")
-                    .font(.system(size: 11, weight: .medium))
-                Text(model.strings.pasteShelfItems)
-                    .font(.system(size: 11, weight: .medium))
-                    .lineLimit(1)
-            }
-            .foregroundStyle(Color.accentColor)
-            .frame(width: 78, height: 28)
-            .contentShape(Rectangle())
+            Image(systemName: "doc.on.clipboard")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.75))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
         .help(model.strings.pasteHelp)
@@ -525,43 +527,48 @@ struct ShelfView: View {
     }
 
     private var timerMenu: some View {
-        Menu {
-            if timer.isActive {
-                Button(timer.isRunning ? model.strings.pauseTimer : model.strings.resumeTimer) {
-                    timer.togglePause()
+        ZStack {
+            Circle()
+                .fill(Color.white.opacity(timer.isActive ? 0.22 : 0.08))
+                .frame(width: 28, height: 28)
+
+            Menu {
+                if timer.isActive {
+                    Button(timer.isRunning ? model.strings.pauseTimer : model.strings.resumeTimer) {
+                        timer.togglePause()
+                    }
+                    Button(model.strings.resetTimer, role: .destructive) {
+                        var transaction = Transaction()
+                        transaction.disablesAnimations = true
+                        withTransaction(transaction) {
+                            onResetTimer()
+                        }
+                    }
+                    Divider()
                 }
-                Button(model.strings.resetTimer, role: .destructive) {
-                    var transaction = Transaction()
-                    transaction.disablesAnimations = true
-                    withTransaction(transaction) {
-                        onResetTimer()
+
+                ForEach([5, 15, 25, 45], id: \.self) { minutes in
+                    Button(model.strings.minutesText(minutes)) {
+                        onStartTimer(minutes)
                     }
                 }
+
                 Divider()
-            }
 
-            ForEach([5, 15, 25, 45], id: \.self) { minutes in
-                Button(model.strings.minutesText(minutes)) {
-                    onStartTimer(minutes)
+                Button(model.strings.startPomodoro) {
+                    onStartPomodoro()
                 }
+            } label: {
+                Image(systemName: "timer")
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.75))
+                    .frame(width: 28, height: 28)
+                    .contentShape(Circle())
             }
-
-            Divider()
-
-            Button(model.strings.startPomodoro) {
-                onStartPomodoro()
-            }
-        } label: {
-            Image(systemName: "timer")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.75))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.white.opacity(timer.isActive ? 0.22 : 0.08)))
-                .contentShape(Circle())
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .frame(width: 28, height: 28)
         }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .frame(width: 28, height: 28)
         .help(model.strings.timerTitle)
     }
 
@@ -648,13 +655,16 @@ struct ShelfView: View {
             }
         } label: {
             Image(systemName: "play.circle")
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 11.5, weight: .semibold))
                 .foregroundStyle(
                     model.isMediaBarVisible
                         ? Color.accentColor
-                        : Color.white.opacity(0.65)
+                        : Color.white.opacity(0.75)
                 )
                 .frame(width: 28, height: 28)
+                .background(
+                    Circle().fill(Color.white.opacity(model.isMediaBarVisible ? 0.22 : 0.08))
+                )
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
