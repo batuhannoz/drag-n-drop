@@ -18,9 +18,10 @@ struct ShelfToast: Identifiable, Equatable {
 }
 
 /// What the intelligence wing indicator is doing right now: a request
-/// is in flight, or one just finished (shown briefly through the
-/// mini cat's celebration/sleep so the user notices without opening
-/// the island).
+/// is in flight, or one just finished. The finished state is held
+/// until the user next opens the popup, so the result stays visible
+/// in the wing (celebration on success, asleep on failure) instead
+/// of flashing by.
 enum IntelligenceWingActivity: Equatable, Sendable {
     case none
     case working
@@ -200,7 +201,6 @@ final class ShelfModel: ObservableObject {
     private let defaults: UserDefaults
     private var lastSelectedID: String?
     private var toastTask: Task<Void, Never>?
-    private var intelligenceFinishID = UUID()
 
     /// One removed item together with where it used to sit, so undo can
     /// restore the exact previous order.
@@ -530,29 +530,27 @@ final class ShelfModel: ObservableObject {
     }
 
     /// A chat request just started processing: the wing indicator
-    /// switches to its working state. Cancels any pending "finished"
-    /// flash from the previous request.
+    /// switches to its working state, replacing any held finished
+    /// state from the previous request.
     func beginIntelligenceRequest() {
-        // Rotating the ID invalidates any pending finished-flash
-        // expiry scheduled by `finishIntelligenceRequest`.
-        intelligenceFinishID = UUID()
         guard intelligenceWingActivity != .working else { return }
         intelligenceWingActivity = .working
     }
 
-    /// A chat request just ended: hold the finished state briefly
-    /// (the cat celebrates on success, falls asleep on failure), then
-    /// clear back to none so the indicator leaves the wing.
+    /// A chat request just ended: hold the finished state (the cat
+    /// celebrates with a green check on success, falls asleep on
+    /// failure) until the user next opens the popup — see
+    /// `clearFinishedIntelligenceActivity`.
     func finishIntelligenceRequest(succeeded: Bool) {
-        let finishID = UUID()
-        intelligenceFinishID = finishID
         intelligenceWingActivity = .finished(succeeded: succeeded)
+    }
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
-            MainActor.assumeIsolated {
-                guard let self, self.intelligenceFinishID == finishID else { return }
-                self.intelligenceWingActivity = .none
-            }
+    /// The user opened the popup, so a held finished indicator has
+    /// been seen: clear it from the wing. A request that is still
+    /// working is never interrupted.
+    func clearFinishedIntelligenceActivity() {
+        if case .finished = intelligenceWingActivity {
+            intelligenceWingActivity = .none
         }
     }
 

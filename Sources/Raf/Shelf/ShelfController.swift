@@ -360,9 +360,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .store(in: &cancellables)
 
         // Drive the intelligence wing indicator from the chat's
-        // responding transitions: working while a request runs, a
-        // brief finished flash when it ends (plus the optional
-        // completion sound, success only).
+        // responding transitions: working while a request runs, then
+        // a finished state held in the wing until the popup is next
+        // opened (plus the optional completion sound, success only).
         chat.$isResponding
             .dropFirst()
             .sink { [weak self] responding in
@@ -404,6 +404,21 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                             self?.syncCollapsedPeekVisibility()
                         }
                     }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Opening the popup acknowledges a held finished indicator:
+        // the result has been seen (the expanded island replaces
+        // the peek), so it leaves the wing. Clearing here — on the
+        // transition to expanded, from any path that opens the
+        // popup — keeps the finished state visible until then.
+        model.$isExpanded
+            .dropFirst()
+            .sink { [weak self] expanded in
+                MainActor.assumeIsolated {
+                    guard expanded else { return }
+                    self?.model.clearFinishedIntelligenceActivity()
                 }
             }
             .store(in: &cancellables)
