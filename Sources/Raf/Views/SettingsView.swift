@@ -11,6 +11,9 @@ struct SettingsView: View {
     let onShowHelp: () -> Void
     let onShowOnboarding: () -> Void
 
+    @State private var isTestingLLMConnection = false
+    @State private var llmConnectionStatus: Bool?
+
     var body: some View {
         TabView {
             generalTab
@@ -313,18 +316,88 @@ struct SettingsView: View {
 
     private var intelligenceTab: some View {
         Form {
-            LabeledContent(model.strings.intelligenceSettingsTitle) {
-                Text(
-                    AppleIntelligence.isAvailable
-                        ? model.strings.intelligenceAvailable
-                        : model.strings.intelligenceUnavailable
-                )
-                .foregroundStyle(.secondary)
+            Picker(model.strings.chatBackend, selection: chatBackendBinding) {
+                ForEach(ChatBackend.allCases, id: \.self) { backend in
+                    Text(model.strings.chatBackendTitle(backend)).tag(backend)
+                }
             }
-            Text(model.strings.intelligenceDescription)
-                .foregroundStyle(.secondary)
+            .pickerStyle(.segmented)
+
+            if model.chatBackend == .appleIntelligence {
+                LabeledContent(model.strings.intelligenceSettingsTitle) {
+                    Text(
+                        AppleIntelligence.isAvailable
+                            ? model.strings.intelligenceAvailable
+                            : model.strings.intelligenceUnavailable
+                    )
+                    .foregroundStyle(.secondary)
+                }
+                Text(model.strings.intelligenceDescription)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text(model.strings.chatLocalLLMDescription)
+                    .foregroundStyle(.secondary)
+
+                LabeledContent(model.strings.chatBaseURL) {
+                    TextField(
+                        model.chatBackend.defaultBaseURL,
+                        text: llmBaseURLBinding
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled(true)
+                    .frame(width: 260)
+                }
+
+                LabeledContent(model.strings.chatModelName) {
+                    TextField(
+                        model.strings.chatModelAutoPlaceholder,
+                        text: llmModelNameBinding
+                    )
+                    .textFieldStyle(.roundedBorder)
+                    .autocorrectionDisabled(true)
+                    .frame(width: 260)
+                }
+
+                HStack(spacing: 10) {
+                    Button(isTestingLLMConnection ? model.strings.llmTesting : model.strings.llmTestConnection) {
+                        testLLMConnection()
+                    }
+                    .disabled(isTestingLLMConnection)
+
+                    if let llmConnectionStatus {
+                        Text(
+                            llmConnectionStatus
+                                ? model.strings.llmConnected
+                                : model.strings.llmConnectionFailed
+                        )
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(llmConnectionStatus ? Color.green : Color.red)
+                    }
+                }
+            }
         }
         .formStyle(.grouped)
+        .onChange(of: model.chatBackend) { _, _ in
+            llmConnectionStatus = nil
+        }
+        .onChange(of: model.llmBaseURL) { _, _ in
+            llmConnectionStatus = nil
+        }
+        .onChange(of: model.llmModelName) { _, _ in
+            llmConnectionStatus = nil
+        }
+    }
+
+    private func testLLMConnection() {
+        guard !isTestingLLMConnection else { return }
+        isTestingLLMConnection = true
+        llmConnectionStatus = nil
+        let configuration = model.llmConfiguration
+        Task { @MainActor in
+            let connected = await LocalLLMClient.testConnection(configuration: configuration)
+            llmConnectionStatus = connected
+            isTestingLLMConnection = false
+        }
     }
 
     private var aboutTab: some View {
@@ -381,6 +454,27 @@ struct SettingsView: View {
         Binding(
             get: { model.closedIslandLayoutMode },
             set: { model.setClosedIslandLayoutMode($0) }
+        )
+    }
+
+    private var chatBackendBinding: Binding<ChatBackend> {
+        Binding(
+            get: { model.chatBackend },
+            set: { model.setChatBackend($0) }
+        )
+    }
+
+    private var llmBaseURLBinding: Binding<String> {
+        Binding(
+            get: { model.llmBaseURL },
+            set: { model.setLLMBaseURL($0) }
+        )
+    }
+
+    private var llmModelNameBinding: Binding<String> {
+        Binding(
+            get: { model.llmModelName },
+            set: { model.setLLMModelName($0) }
         )
     }
 }

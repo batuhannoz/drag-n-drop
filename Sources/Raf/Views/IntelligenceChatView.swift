@@ -1,43 +1,140 @@
 import AppKit
 import SwiftUI
 
-/// Chat panel for talking directly to Apple Intelligence from inside Raf.
+/// Chat panel inside Raf. Talks to Apple Intelligence or a local LLM
+/// server (see `LLMConfiguration`), supports file attachments whose text
+/// is extracted for the model, and keeps a persistent, groupable,
+/// forkable chat history.
 struct IntelligenceChatView: View {
     @ObservedObject var chat: IntelligenceChatController
     let strings: AppStrings
+    let configuration: LLMConfiguration
     let onCopied: () -> Void
 
     @State private var draft = ""
+    @State private var attachments: [ChatAttachment] = []
+    @State private var showingHistory = false
+    @State private var renameTargetID: UUID?
+    @State private var renameText = ""
+    @State private var newGroupTargetID: UUID?
+    @State private var newGroupText = ""
     @FocusState private var inputFocused: Bool
 
+    private var appleUnavailable: Bool {
+        configuration.usesAppleIntelligence && !AppleIntelligence.isAvailable
+    }
+
+    private var isExtractingAttachment: Bool {
+        attachments.contains { $0.isExtracting }
+    }
+
+    private var hasFinishedAttachment: Bool {
+        attachments.contains { !$0.isExtracting }
+    }
+
     private var canSend: Bool {
-        AppleIntelligence.isAvailable
+        !appleUnavailable
             && !chat.isResponding
-            && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            && !isExtractingAttachment
+            && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                || hasFinishedAttachment)
+    }
+
+    private var inputPlaceholder: String {
+        configuration.usesAppleIntelligence
+            ? strings.intelligenceChatPlaceholder
+            : strings.chatLocalPlaceholder
+    }
+
+    /// Header/empty-state heading: the active chat's title when there is
+    /// one (replies keep the conversation recognizable), else the backend.
+    private var chatHeading: String {
+        if let title = chat.activeConversation?.title,
+            !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        {
+            return title
+        }
+        return configuration.usesAppleIntelligence
+            ? strings.intelligenceChatTitle
+            : strings.chatTitle
     }
 
     var body: some View {
         VStack(spacing: 10) {
             header
 
-            if !AppleIntelligence.isAvailable {
-                unavailableState
-            } else if chat.messages.isEmpty {
-                emptyState
+            if showingHistory {
+                historyList
             } else {
-                messageList
-            }
+                if appleUnavailable {
+                    unavailableState
+                } else if chat.messages.isEmpty {
+                    emptyState
+                } else {
+                    messageList
+                }
 
-            inputRow
+                if !attachments.isEmpty {
+                    attachmentRow
+                }
+
+                inputRow
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(height: ShelfLayout.intelligenceChatHeight)
         .onAppear {
-            if AppleIntelligence.isAvailable {
+            if !appleUnavailable {
                 inputFocused = true
             }
         }
+        .alert(strings.chatRename, isPresented: renameAlertBinding) {
+            TextField(strings.chatRenamePrompt, text: $renameText)
+            Button(strings.chatSave) {
+                if let renameTargetID {
+                    let title = renameText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    if !title.isEmpty {
+                        chat.renameConversation(id: renameTargetID, title: title)
+                    }
+                }
+                renameTargetID = nil
+            }
+            Button(strings.chatCancel, role: .cancel) {
+                renameTargetID = nil
+            }
+        }
+        .alert(strings.chatNewGroup, isPresented: newGroupAlertBinding) {
+            TextField(strings.chatNewGroupPrompt, text: $newGroupText)
+            Button(strings.chatSave) {
+                if let newGroupTargetID {
+                    let group = newGroupText.trimmingCharacters(in: .whitespacesAndNewlines)
+                    chat.setConversationGroup(id: newGroupTargetID, group: group)
+                }
+                newGroupTargetID = nil
+            }
+            Button(strings.chatCancel, role: .cancel) {
+                newGroupTargetID = nil
+            }
+        }
+    }
+
+    private var renameAlertBinding: Binding<Bool> {
+        Binding(
+            get: { renameTargetID != nil },
+            set: {
+                if !$0 { renameTargetID = nil }
+            }
+        )
+    }
+
+    private var newGroupAlertBinding: Binding<Bool> {
+        Binding(
+            get: { newGroupTargetID != nil },
+            set: {
+                if !$0 { newGroupTargetID = nil }
+            }
+        )
     }
 
     // MARK: - Header
@@ -53,27 +150,57 @@ struct IntelligenceChatView: View {
                         .fill(intelligenceGradient)
                 }
 
-            Text(strings.intelligenceChatTitle)
+            Text(showingHistory ? strings.chatHistoryTitle : chatHeading)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(.white)
+                .lineLimit(1)
 
             Spacer(minLength: 4)
 
-            if !chat.messages.isEmpty {
-                Button {
-                    chat.clear()
-                } label: {
-                    Image(systemName: "trash")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.65))
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(Color.white.opacity(0.07)))
-                        .contentShape(Circle())
+            headerButton(symbol: "square.and.pencil", help: strings.chatNewChat) {
+                startNewChat()
+            }
+
+            headerButton(
+                symbol: "clock.arrow.circlepath",
+                help: strings.chatHistoryTitle,
+                isActive: showingHistory
+            ) {
+                showingHistory.toggle()
+                if !showingHistory {
+                    inputFocused = true
                 }
-                .buttonStyle(.plain)
-                .help(strings.intelligenceChatClear)
+            }
+
+            if !showingHistory, chat.activeConversation != nil {
+                headerButton(symbol: "trash", help: strings.chatDeleteCurrent) {
+                    chat.clear()
+                    resetDraft()
+                }
             }
         }
+    }
+
+    private func headerButton(
+        symbol: String,
+        help: String,
+        isActive: Bool = false,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol)
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(isActive ? 1 : 0.65))
+                .frame(width: 22, height: 22)
+                .background(
+                    Circle().fill(
+                        Color.white.opacity(isActive ? 0.22 : 0.07)
+                    )
+                )
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
     }
 
     private var intelligenceGradient: LinearGradient {
@@ -115,19 +242,23 @@ struct IntelligenceChatView: View {
                 .frame(width: 42, height: 42)
                 .background(Circle().fill(intelligenceGradient))
 
-            Text(strings.intelligenceChatTitle)
+            Text(configuration.usesAppleIntelligence ? strings.intelligenceChatTitle : strings.chatTitle)
                 .font(.system(size: 12.5, weight: .semibold))
                 .foregroundStyle(.white)
 
-            Text(strings.intelligenceChatEmptyHint)
-                .font(.system(size: 11))
-                .foregroundStyle(Color.white.opacity(0.55))
-                .multilineTextAlignment(.center)
+            Text(
+                configuration.usesAppleIntelligence
+                    ? strings.intelligenceChatEmptyHint
+                    : strings.chatLocalEmptyHint
+            )
+            .font(.system(size: 11))
+            .foregroundStyle(Color.white.opacity(0.55))
+            .multilineTextAlignment(.center)
 
             HStack(spacing: 6) {
                 ForEach(strings.intelligenceChatSuggestions, id: \.self) { suggestion in
                     Button(suggestion) {
-                        sendText(suggestion)
+                        startSend(suggestion)
                     }
                     .font(.system(size: 10.5, weight: .medium))
                     .foregroundStyle(Color.white.opacity(0.8))
@@ -140,12 +271,166 @@ struct IntelligenceChatView: View {
                         Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
                     }
                     .buttonStyle(.plain)
-                    .disabled(chat.isResponding)
+                    .disabled(chat.isResponding || appleUnavailable)
                 }
             }
             .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+
+    // MARK: - History
+
+    private var historyList: some View {
+        Group {
+            if chat.conversations.isEmpty {
+                VStack(spacing: 8) {
+                    Image(systemName: "clock.arrow.circlepath")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.4))
+                        .frame(width: 40, height: 40)
+                        .background(Circle().fill(Color.white.opacity(0.06)))
+
+                    Text(strings.chatNoHistory)
+                        .font(.system(size: 11))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .multilineTextAlignment(.center)
+                        .padding(.horizontal, 24)
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: 10) {
+                        ForEach(
+                            Array(chat.groupedConversations.enumerated()),
+                            id: \.offset
+                        ) { _, section in
+                            VStack(alignment: .leading, spacing: 4) {
+                                Text(section.group.isEmpty ? strings.chatUngrouped : section.group)
+                                    .font(.system(size: 9.5, weight: .semibold))
+                                    .foregroundStyle(Color.white.opacity(0.45))
+                                    .textCase(.uppercase)
+
+                                ForEach(section.items) { conversation in
+                                    historyRow(conversation)
+                                }
+                            }
+                        }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .frame(maxHeight: .infinity)
+            }
+        }
+    }
+
+    private func historyRow(_ conversation: ChatConversation) -> some View {
+        let isActive = conversation.id == chat.activeConversationID
+        let title =
+            conversation.title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+            ? strings.chatUntitled
+            : conversation.title
+        let subtitleDate = conversation.updatedAt.formatted(date: .abbreviated, time: .shortened)
+
+        return Button {
+            openConversation(conversation.id)
+        } label: {
+            HStack(spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(title)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+
+                    Text("\(subtitleDate) · \(conversation.messages.count)")
+                        .font(.system(size: 9.5))
+                        .foregroundStyle(Color.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                if isActive {
+                    Image(systemName: "checkmark.circle.fill")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                }
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 9, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.35))
+            }
+            .padding(.horizontal, 10)
+            .padding(.vertical, 7)
+            .background {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .fill(Color.white.opacity(isActive ? 0.11 : 0.05))
+            }
+            .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        }
+        .buttonStyle(.plain)
+        .contextMenu {
+            conversationMenu(conversation)
+        }
+    }
+
+    @ViewBuilder
+    private func conversationMenu(_ conversation: ChatConversation) -> some View {
+        Button {
+            openConversation(conversation.id)
+        } label: {
+            Label(strings.open, systemImage: "arrow.up.forward.square")
+        }
+
+        Button {
+            forkConversation(conversation.id)
+        } label: {
+            Label(strings.chatFork, systemImage: "arrow.branch")
+        }
+
+        Button {
+            beginRename(conversation)
+        } label: {
+            Label(strings.chatRename, systemImage: "pencil")
+        }
+
+        Menu {
+            groupMenuItems(conversation)
+        } label: {
+            Label(strings.chatMoveToGroup, systemImage: "folder")
+        }
+
+        Divider()
+
+        Button(role: .destructive) {
+            chat.deleteConversation(id: conversation.id)
+            if conversation.id == chat.activeConversationID {
+                resetDraft()
+            }
+        } label: {
+            Label(strings.chatDelete, systemImage: "trash")
+        }
+    }
+
+    @ViewBuilder
+    private func groupMenuItems(_ conversation: ChatConversation) -> some View {
+        ForEach(chat.groupNames.filter { $0 != conversation.group }, id: \.self) { name in
+            Button(name) {
+                chat.setConversationGroup(id: conversation.id, group: name)
+            }
+        }
+
+        Button {
+            beginNewGroup(conversation)
+        } label: {
+            Label(strings.chatNewGroup, systemImage: "plus")
+        }
+
+        if !conversation.group.isEmpty {
+            Button(strings.chatUngrouped) {
+                chat.setConversationGroup(id: conversation.id, group: "")
+            }
+        }
     }
 
     // MARK: - Messages
@@ -201,23 +486,37 @@ struct IntelligenceChatView: View {
             HStack(alignment: .top, spacing: 6) {
                 Spacer(minLength: 32)
 
-                Text(text)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.white)
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 16,
-                            bottomLeadingRadius: 16,
-                            bottomTrailingRadius: 4,
-                            topTrailingRadius: 16,
-                            style: .continuous
-                        )
-                        .fill(Color.accentColor)
+                VStack(alignment: .trailing, spacing: 4) {
+                    Text(text)
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(.white)
+                        .textSelection(.enabled)
+
+                    if !message.attachmentNames.isEmpty {
+                        ForEach(message.attachmentNames, id: \.self) { name in
+                            Label(name, systemImage: "paperclip")
+                                .font(.system(size: 9.5, weight: .medium))
+                                .foregroundStyle(Color.white.opacity(0.85))
+                                .lineLimit(1)
+                        }
                     }
-                    .frame(maxWidth: 290, alignment: .trailing)
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 16,
+                        bottomLeadingRadius: 16,
+                        bottomTrailingRadius: 4,
+                        topTrailingRadius: 16,
+                        style: .continuous
+                    )
+                    .fill(Color.accentColor)
+                }
+                .frame(maxWidth: 290, alignment: .trailing)
+            }
+            .contextMenu {
+                forkHereButton(message)
             }
         } else {
             HStack(alignment: .top, spacing: 6) {
@@ -262,6 +561,20 @@ struct IntelligenceChatView: View {
 
                 Spacer(minLength: 0)
             }
+            .contextMenu {
+                forkHereButton(message)
+            }
+        }
+    }
+
+    private func forkHereButton(_ message: IntelligenceChatMessage) -> some View {
+        Button {
+            chat.forkActiveConversation(atMessageID: message.id)
+            resetDraft()
+            showingHistory = false
+            inputFocused = true
+        } label: {
+            Label(strings.chatForkHere, systemImage: "arrow.branch")
         }
     }
 
@@ -289,21 +602,112 @@ struct IntelligenceChatView: View {
         }
     }
 
+    // MARK: - Attachments
+
+    private var attachmentRow: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            HStack(spacing: 6) {
+                ForEach(attachments) { attachment in
+                    attachmentChip(attachment)
+                }
+            }
+        }
+        .frame(height: 26)
+    }
+
+    private func attachmentChip(_ attachment: ChatAttachment) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: attachment.isImage ? "photo" : "doc")
+                .font(.system(size: 9.5, weight: .semibold))
+
+            Text(attachment.name)
+                .lineLimit(1)
+                .truncationMode(.middle)
+
+            if attachment.isExtracting {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(.white)
+            } else {
+                Button {
+                    attachments.removeAll { $0.id == attachment.id }
+                } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 8.5, weight: .bold))
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(strings.chatRemoveAttachment)
+            }
+        }
+        .font(.system(size: 10, weight: .medium))
+        .foregroundStyle(Color.white.opacity(0.9))
+        .padding(.horizontal, 8)
+        .padding(.vertical, 4)
+        .background(Capsule().fill(Color.white.opacity(0.09)))
+        .overlay {
+            Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+        }
+    }
+
+    private func attachFiles() {
+        let panel = NSOpenPanel()
+        panel.title = strings.chatAttachFile
+        panel.allowsMultipleSelection = true
+        panel.canChooseFiles = true
+        panel.canChooseDirectories = false
+        panel.resolvesAliases = true
+
+        guard panel.runModal() == .OK else { return }
+
+        for url in panel.urls {
+            addAttachment(url)
+        }
+        inputFocused = true
+    }
+
+    private func addAttachment(_ url: URL) {
+        let attachment = ChatAttachment(url: url)
+        attachments.append(attachment)
+        let attachmentID = attachment.id
+
+        Task { @MainActor in
+            let extracted = await ChatAttachmentExtractor.extractText(from: url)
+            if let index = attachments.firstIndex(where: { $0.id == attachmentID }) {
+                attachments[index].extractedText = extracted
+                attachments[index].isExtracting = false
+            }
+        }
+    }
+
     // MARK: - Input
 
     private var inputRow: some View {
         HStack(spacing: 6) {
-            TextField(strings.intelligenceChatPlaceholder, text: $draft)
+            Button {
+                attachFiles()
+            } label: {
+                Image(systemName: "paperclip")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color.white.opacity(0.7))
+                    .frame(width: 26, height: 28)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(appleUnavailable || chat.isResponding)
+            .help(strings.chatAttachFile)
+
+            TextField(inputPlaceholder, text: $draft)
                 .textFieldStyle(.plain)
                 .font(.system(size: 12))
                 .foregroundStyle(.white)
                 .focused($inputFocused)
-                .disabled(!AppleIntelligence.isAvailable || chat.isResponding)
+                .disabled(appleUnavailable || chat.isResponding)
                 .onSubmit(sendDraft)
 
             sendButton
         }
-        .padding(.leading, 13)
+        .padding(.leading, 9)
         .padding(.trailing, 4)
         .padding(.vertical, 4)
         .background {
@@ -336,17 +740,60 @@ struct IntelligenceChatView: View {
 
     // MARK: - Actions
 
-    private func sendDraft() {
-        let text = draft
+    private func resetDraft() {
         draft = ""
-        sendText(text)
+        attachments = []
     }
 
-    private func sendText(_ text: String) {
-        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !trimmed.isEmpty else { return }
+    private func startNewChat() {
+        chat.newChat()
+        resetDraft()
+        showingHistory = false
+        inputFocused = true
+    }
+
+    private func openConversation(_ id: UUID) {
+        chat.openConversation(id: id)
+        resetDraft()
+        showingHistory = false
+        inputFocused = true
+    }
+
+    private func forkConversation(_ id: UUID) {
+        chat.forkConversation(id: id)
+        resetDraft()
+        showingHistory = false
+        inputFocused = true
+    }
+
+    private func beginRename(_ conversation: ChatConversation) {
+        renameTargetID = conversation.id
+        renameText = conversation.title
+    }
+
+    private func beginNewGroup(_ conversation: ChatConversation) {
+        newGroupTargetID = conversation.id
+        newGroupText = ""
+    }
+
+    private func sendDraft() {
+        startSend(draft)
+    }
+
+    private func startSend(_ rawText: String) {
+        let trimmed = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
+        let files = attachments
+        let canStart =
+            !appleUnavailable
+            && !chat.isResponding
+            && !isExtractingAttachment
+            && (!trimmed.isEmpty || files.contains { !$0.isExtracting })
+        guard canStart else { return }
+
+        draft = ""
+        attachments = []
         Task { @MainActor in
-            await chat.send(trimmed)
+            await chat.send(trimmed, attachments: files, configuration: configuration)
         }
     }
 }

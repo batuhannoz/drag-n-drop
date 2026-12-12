@@ -632,6 +632,113 @@ struct AppStrings: Sendable {
             : ["Say hello", "Give me an idea", "Write a short summary"]
     }
 
+    // MARK: - Chat expansion (attachments, history, local LLMs)
+
+    var chatTitle: String { isTurkish ? "Raf Sohbet" : "Raf Chat" }
+
+    var chatLocalPlaceholder: String {
+        isTurkish ? "Yerel modele mesaj yaz…" : "Message your local model…"
+    }
+
+    var chatLocalEmptyHint: String {
+        isTurkish
+            ? "Bir şey sor — yanıtlar seçili yerel modelinden gelir."
+            : "Ask anything — answers come from your selected local model."
+    }
+
+    var chatAttachFile: String { isTurkish ? "Dosya ekle…" : "Attach file…" }
+
+    var chatRemoveAttachment: String {
+        isTurkish ? "Eki kaldır" : "Remove attachment"
+    }
+
+    var chatExtracting: String { isTurkish ? "Okunuyor…" : "Extracting…" }
+
+    var chatHistoryTitle: String { isTurkish ? "Sohbet Geçmişi" : "Chat History" }
+
+    var chatNewChat: String { isTurkish ? "Yeni Sohbet" : "New Chat" }
+
+    var chatDeleteCurrent: String {
+        isTurkish ? "Bu sohbeti sil" : "Delete this chat"
+    }
+
+    var chatDelete: String { isTurkish ? "Sil" : "Delete" }
+
+    var chatFork: String { isTurkish ? "Fork Oluştur" : "Fork" }
+
+    var chatForkHere: String {
+        isTurkish ? "Buradan fork oluştur" : "Fork here"
+    }
+
+    var chatSave: String { isTurkish ? "Kaydet" : "Save" }
+
+    var chatCancel: String { isTurkish ? "Vazgeç" : "Cancel" }
+
+    var chatRename: String { isTurkish ? "Yeniden Adlandır…" : "Rename…" }
+
+    var chatRenamePrompt: String {
+        isTurkish ? "Sohbet başlığı" : "Chat title"
+    }
+
+    var chatMoveToGroup: String { isTurkish ? "Gruba Taşı" : "Move to Group" }
+
+    var chatNewGroup: String { isTurkish ? "Yeni Grup…" : "New Group…" }
+
+    var chatNewGroupPrompt: String {
+        isTurkish ? "Grup adı" : "Group name"
+    }
+
+    var chatUngrouped: String { isTurkish ? "Gruplanmamış" : "Ungrouped" }
+
+    var chatNoHistory: String {
+        isTurkish
+            ? "Henüz kayıtlı sohbet yok. Bir sohbet başlat, burada görünsün."
+            : "No saved chats yet. Start a conversation and it will appear here."
+    }
+
+    var chatUntitled: String { isTurkish ? "Başlıksız sohbet" : "Untitled chat" }
+
+    var chatBackend: String { isTurkish ? "Sohbet Modeli" : "Chat Backend" }
+
+    var chatBaseURL: String { isTurkish ? "Sunucu Adresi" : "Base URL" }
+
+    var chatModelName: String { isTurkish ? "Model Adı" : "Model Name" }
+
+    var chatModelAutoPlaceholder: String {
+        isTurkish
+            ? "Otomatik (bulunan ilk model)"
+            : "Auto (first available model)"
+    }
+
+    var chatLocalLLMDescription: String {
+        isTurkish
+            ? "Yerel bir LLM sunucusuna bağlan (Ollama, LM Studio veya OpenAI uyumlu). Model adı boş bırakılırsa sunucunun bulduğu ilk model kullanılır."
+            : "Connect to a local LLM server (Ollama, LM Studio, or any OpenAI-compatible endpoint). Leave the model name empty to use the first model the server advertises."
+    }
+
+    var llmTestConnection: String {
+        isTurkish ? "Bağlantıyı Test Et" : "Test Connection"
+    }
+
+    var llmTesting: String { isTurkish ? "Test ediliyor…" : "Testing…" }
+
+    var llmConnected: String { isTurkish ? "Bağlantı başarılı" : "Connected" }
+
+    var llmConnectionFailed: String {
+        isTurkish
+            ? "Bağlanılamadı — sunucunun çalıştığını ve adresi kontrol et."
+            : "Couldn't connect — check that the server is running and the URL is right."
+    }
+
+    func chatBackendTitle(_ backend: ChatBackend) -> String {
+        switch backend {
+        case .appleIntelligence: return "Apple Intelligence"
+        case .ollama: return "Ollama"
+        case .lmStudio: return "LM Studio"
+        case .openAICompatible: return isTurkish ? "OpenAI Uyumlu" : "OpenAI-Compatible"
+        }
+    }
+
     var checkForUpdates: String { isTurkish ? "Güncellemeleri Denetle" : "Check for Updates" }
 
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }

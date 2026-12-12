@@ -445,4 +445,233 @@ struct ShelfFeaturesTests {
         #expect(!UpdateChecker.isNewer("1.3.0", than: "1.3.0"))
         #expect(!UpdateChecker.isNewer("1.2.9", than: "1.3.0"))
     }
+
+    @Test("Chat history persists, groups, forks at a message, and deletes")
+    func chatHistoryStore() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let fileURL = tempDir.appendingPathComponent("chat-history.json")
+
+        let now = Date()
+        let first = IntelligenceChatMessage(isUser: true, text: "one")
+        let second = IntelligenceChatMessage(isUser: false, text: "two")
+        let third = IntelligenceChatMessage(isUser: true, text: "three")
+        let source = ChatConversation(
+            title: "Trip",
+            group: "Work",
+            createdAt: now,
+            updatedAt: now,
+            messages: [first, second, third],
+            parentID: nil
+        )
+
+        let store = ChatHistoryStore(fileURL: fileURL)
+        store.upsert(source)
+        store.rename(id: source.id, title: "Trip v2")
+        store.setGroup(id: source.id, group: " Planning ")
+        #expect(store.conversation(withID: source.id)?.title == "Trip v2")
+        #expect(store.conversation(withID: source.id)?.group == "Planning")
+        #expect(store.groupNames == ["Planning"])
+
+        let branch = store.fork(conversationID: source.id, atMessageID: second.id)
+        #expect(branch?.parentID == source.id)
+        #expect(branch?.group == "Planning")
+        #expect(branch?.title == "Trip v2 (fork)")
+        #expect(branch?.messages.map(\.id) == [first.id, second.id])
+        #expect(store.conversation(withID: source.id)?.messages.count == 3)
+
+        let wholeBranch = store.fork(conversationID: source.id)
+        #expect(wholeBranch?.messages.count == 3)
+        #expect(store.conversations.count == 3)
+
+        if let wholeBranch {
+            store.delete(id: wholeBranch.id)
+        }
+        #expect(store.conversations.count == 2)
+
+        let reloaded = ChatHistoryStore(fileURL: fileURL)
+        #expect(reloaded.conversations.count == 2)
+        #expect(reloaded.conversation(withID: source.id)?.title == "Trip v2")
+        #expect(reloaded.conversation(withID: source.id)?.group == "Planning")
+        #expect(reloaded.groupNames == ["Planning"])
+    }
+
+    @Test("Chat controller forks the active chat and groups conversations for history")
+    @MainActor
+    func chatControllerLifecycle() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-controller-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let fileURL = tempDir.appendingPathComponent("chat-history.json")
+
+        let now = Date()
+        let first = IntelligenceChatMessage(isUser: true, text: "hello")
+        let second = IntelligenceChatMessage(isUser: false, text: "hi")
+        let third = IntelligenceChatMessage(isUser: true, text: "again")
+        let source = ChatConversation(
+            title: "Source",
+            group: "",
+            createdAt: now,
+            updatedAt: now,
+            messages: [first, second, third],
+            parentID: nil
+        )
+
+        let store = ChatHistoryStore(fileURL: fileURL)
+        store.upsert(source)
+
+        let controller = IntelligenceChatController(store: store)
+        #expect(controller.activeConversationID == source.id)
+        #expect(controller.messages.map(\.id) == [first.id, second.id, third.id])
+
+        controller.forkActiveConversation(atMessageID: second.id)
+        #expect(controller.activeConversation?.messages.map(\.id) == [first.id, second.id])
+        #expect(controller.activeConversation?.parentID == source.id)
+        #expect(controller.conversations.count == 2)
+
+        if let branchID = controller.activeConversationID {
+            controller.renameConversation(id: branchID, title: "Branch")
+            controller.setConversationGroup(id: branchID, group: "Ideas")
+            #expect(controller.activeConversation?.title == "Branch")
+            #expect(controller.activeConversation?.group == "Ideas")
+            #expect(controller.groupNames == ["Ideas"])
+            #expect(controller.groupedConversations.first?.group == "Ideas")
+            #expect(controller.groupedConversations.last?.group == "")
+            controller.deleteConversation(id: branchID)
+        }
+        #expect(controller.activeConversationID == nil)
+        #expect(controller.conversations.map(\.id) == [source.id])
+    }
+
+    @Test("Attachment extractor reads text files and truncates long content")
+    func attachmentExtractor() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-attachment-tests-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let textURL = tempDir.appendingPathComponent("note.txt")
+        try "hello attachment".write(to: textURL, atomically: true, encoding: .utf8)
+        #expect(await ChatAttachmentExtractor.extractText(from: textURL) == "hello attachment")
+
+        let longURL = tempDir.appendingPathComponent("long.txt")
+        try String(repeating: "a", count: ChatAttachmentExtractor.maximumCharacters + 25)
+            .write(to: longURL, atomically: true, encoding: .utf8)
+        let extracted = await ChatAttachmentExtractor.extractText(from: longURL)
+        #expect(extracted.count == ChatAttachmentExtractor.maximumCharacters)
+
+        let unsupportedURL = tempDir.appendingPathComponent("mystery.rafxyz")
+        try Data([0, 1, 2, 3]).write(to: unsupportedURL)
+        #expect(await ChatAttachmentExtractor.extractText(from: unsupportedURL) == "")
+    }
+
+    @Test("Local LLM payloads, endpoints, and replies are shaped per backend")
+    func localLLMPayloads() {
+        let turns = [
+            LLMChatTurn(role: "user", content: "hello"),
+            LLMChatTurn(role: "assistant", content: "hi"),
+        ]
+
+        let ollamaPayload = LocalLLMClient.requestPayload(
+            backend: .ollama,
+            model: "llama3.1",
+            turns: turns
+        )
+        #expect(ollamaPayload["model"] as? String == "llama3.1")
+        #expect(ollamaPayload["stream"] as? Bool == false)
+        let ollamaMessages = ollamaPayload["messages"] as? [[String: String]]
+        #expect(ollamaMessages?.first?["role"] == "user")
+        #expect(ollamaMessages?.last?["content"] == "hi")
+
+        let openAIPayload = LocalLLMClient.requestPayload(
+            backend: .lmStudio,
+            model: "local-model",
+            turns: turns
+        )
+        #expect(openAIPayload["model"] as? String == "local-model")
+        #expect((openAIPayload["messages"] as? [[String: String]])?.count == 2)
+
+        let ollamaConfig = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "http://localhost:11434/",
+            modelName: ""
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: ollamaConfig, chatPath: true)?.absoluteString
+                == "http://localhost:11434/api/chat"
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: ollamaConfig, chatPath: false)?.absoluteString
+                == "http://localhost:11434/api/tags"
+        )
+
+        let lmStudioConfig = LLMConfiguration(
+            backend: .lmStudio,
+            baseURL: "http://localhost:1234/v1/chat/completions",
+            modelName: ""
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: lmStudioConfig, chatPath: true)?.absoluteString
+                == "http://localhost:1234/v1/chat/completions"
+        )
+
+        let ollamaReply = Data(#"{"message":{"content":"  hello from ollama  "}}"#.utf8)
+        #expect(LocalLLMClient.parseReply(backend: .ollama, data: ollamaReply) == "hello from ollama")
+
+        let openAIReply = Data(
+            #"{"choices":[{"message":{"content":" hello from lm studio "}}]}"#.utf8
+        )
+        #expect(
+            LocalLLMClient.parseReply(backend: .lmStudio, data: openAIReply)
+                == "hello from lm studio"
+        )
+
+        let ollamaTags = Data(#"{"models":[{"name":"llama3.1"},{"name":"phi3"}]}"#.utf8)
+        #expect(LocalLLMClient.parseModelList(backend: .ollama, data: ollamaTags) == "llama3.1")
+
+        let openAIModels = Data(#"{"data":[{"id":"first-model"},{"id":"second"}]}"#.utf8)
+        #expect(LocalLLMClient.parseModelList(backend: .openAICompatible, data: openAIModels) == "first-model")
+    }
+
+    @Test("Chat backend and per-backend LLM settings persist")
+    @MainActor
+    func chatBackendPersistence() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.chatBackend == .appleIntelligence)
+        #expect(model.llmConfiguration.backend == .appleIntelligence)
+
+        model.setChatBackend(.ollama)
+        #expect(model.llmBaseURL == "http://localhost:11434")
+        #expect(model.llmModelName == "")
+        model.setLLMBaseURL("http://127.0.0.1:11434")
+        model.setLLMModelName("llama3.1")
+
+        model.setChatBackend(.lmStudio)
+        #expect(model.llmBaseURL == "http://localhost:1234")
+        #expect(model.llmModelName == "")
+
+        model.setChatBackend(.ollama)
+        #expect(model.llmBaseURL == "http://127.0.0.1:11434")
+        #expect(model.llmModelName == "llama3.1")
+        #expect(
+            model.llmConfiguration
+                == LLMConfiguration(
+                    backend: .ollama,
+                    baseURL: "http://127.0.0.1:11434",
+                    modelName: "llama3.1"
+                )
+        )
+
+        let reloaded = ShelfModel(defaults: defaults)
+        #expect(reloaded.chatBackend == .ollama)
+        #expect(reloaded.llmBaseURL == "http://127.0.0.1:11434")
+        #expect(reloaded.llmModelName == "llama3.1")
+    }
 }

@@ -43,6 +43,16 @@ final class ShelfModel: ObservableObject {
     /// Whether the Apple Intelligence chat bar is open inside the island.
     @Published var isIntelligenceChatVisible = false
 
+    // MARK: Intelligence chat backend
+
+    /// Which model answers the intelligence chat: Apple's on-device model
+    /// or a local LLM server (Ollama, LM Studio, OpenAI-compatible).
+    @Published private(set) var chatBackend: ChatBackend
+    /// Server address for the selected local backend (preset fallback).
+    @Published private(set) var llmBaseURL: String
+    /// Model name for the selected local backend; empty = first advertised.
+    @Published private(set) var llmModelName: String
+
     // MARK: Closed-island personalization
 
     /// Auto (derived from the notch size) or custom (manual fields) layout.
@@ -85,6 +95,15 @@ final class ShelfModel: ObservableObject {
     private static let closedActivitiesCanOpenPeekKey = "raf.closedActivitiesCanOpenPeek.v1"
     private static let closedIslandLayoutModeKey = "raf.closedIslandLayoutMode.v1"
     private static let onboardingCompletedKey = "raf.onboardingCompleted.v1"
+    private static let chatBackendKey = "raf.chatBackend.v1"
+
+    private static func llmBaseURLKey(for backend: ChatBackend) -> String {
+        "raf.llm.baseURL.\(backend.rawValue)"
+    }
+
+    private static func llmModelKey(for backend: ChatBackend) -> String {
+        "raf.llm.model.\(backend.rawValue)"
+    }
 
     private static func closedWingKey(for widget: ClosedIslandWidget) -> String {
         "raf.closedWing.\(widget.rawValue).v1"
@@ -133,6 +152,16 @@ final class ShelfModel: ObservableObject {
         } else {
             self.quickPasteEnabled = defaults.bool(forKey: Self.quickPasteKey)
         }
+
+        let storedChatBackend = defaults.string(forKey: Self.chatBackendKey)
+        let initialChatBackend =
+            storedChatBackend.flatMap(ChatBackend.init(rawValue:)) ?? .appleIntelligence
+        self.chatBackend = initialChatBackend
+        self.llmBaseURL =
+            defaults.string(forKey: Self.llmBaseURLKey(for: initialChatBackend))
+            ?? initialChatBackend.defaultBaseURL
+        self.llmModelName =
+            defaults.string(forKey: Self.llmModelKey(for: initialChatBackend)) ?? ""
 
         let storedClosedWidgets = (defaults.stringArray(forKey: Self.closedWidgetsEnabledKey) ?? [])
             .compactMap(ClosedIslandWidget.init(rawValue:))
@@ -263,6 +292,41 @@ final class ShelfModel: ObservableObject {
         guard quickPasteEnabled != enabled else { return }
         quickPasteEnabled = enabled
         defaults.set(enabled, forKey: Self.quickPasteKey)
+    }
+
+    /// The full configuration for the currently selected chat backend.
+    var llmConfiguration: LLMConfiguration {
+        LLMConfiguration(backend: chatBackend, baseURL: llmBaseURL, modelName: llmModelName)
+    }
+
+    /// Switches the chat backend, loading that backend's stored server
+    /// address/model (or its preset) — each backend keeps its own values.
+    func setChatBackend(_ newBackend: ChatBackend) {
+        guard chatBackend != newBackend else { return }
+
+        // Persist what is currently on screen under the outgoing backend,
+        // so no typed value is lost by switching away mid-edit.
+        defaults.set(llmBaseURL, forKey: Self.llmBaseURLKey(for: chatBackend))
+        defaults.set(llmModelName, forKey: Self.llmModelKey(for: chatBackend))
+
+        chatBackend = newBackend
+        defaults.set(newBackend.rawValue, forKey: Self.chatBackendKey)
+        llmBaseURL =
+            defaults.string(forKey: Self.llmBaseURLKey(for: newBackend))
+            ?? newBackend.defaultBaseURL
+        llmModelName = defaults.string(forKey: Self.llmModelKey(for: newBackend)) ?? ""
+    }
+
+    func setLLMBaseURL(_ value: String) {
+        guard llmBaseURL != value else { return }
+        llmBaseURL = value
+        defaults.set(value, forKey: Self.llmBaseURLKey(for: chatBackend))
+    }
+
+    func setLLMModelName(_ value: String) {
+        guard llmModelName != value else { return }
+        llmModelName = value
+        defaults.set(value, forKey: Self.llmModelKey(for: chatBackend))
     }
 
     func setClosedWidgetEnabled(_ widget: ClosedIslandWidget, enabled: Bool) {

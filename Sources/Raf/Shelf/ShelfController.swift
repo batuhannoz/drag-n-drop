@@ -241,6 +241,38 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private func configureKeyMonitor() {
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
             guard let self else { return event }
+
+            // While a text field (e.g. the intelligence chat input) has
+            // focus, keystrokes belong to the text editor — never to the
+            // shelf. Without this guard, Space opened Quick Look instead
+            // of typing a space.
+            let responder = event.window?.firstResponder ?? self.panel.firstResponder
+            let isTextEditing = responder is NSTextView || responder is NSTextField
+
+            if isTextEditing {
+                // Cmd+A/C/X/V/Z often never reach the field editor in a
+                // non-activating panel without an Edit menu (no main menu
+                // to claim the key equivalent), so route the common
+                // editing shortcuts to the first responder explicitly.
+                if event.modifierFlags.contains(.command) {
+                    let selector: Selector? =
+                        switch event.keyCode {
+                        case 0: Selector("selectAll:")  // Cmd+A
+                        case 8: Selector("copy:")  // Cmd+C
+                        case 7: Selector("cut:")  // Cmd+X
+                        case 9: Selector("paste:")  // Cmd+V
+                        case 6: event.modifierFlags.contains(.shift) ? Selector("redo:") : Selector("undo:")  // Cmd+Z / Cmd+Shift+Z
+                        default: nil
+                        }
+                    if let selector,
+                        NSApp.sendAction(selector, to: responder, from: event.window ?? self.panel)
+                    {
+                        return nil
+                    }
+                }
+                return event
+            }
+
             // Spacebar triggers Quick Look when the shelf panel is open.
             if event.keyCode == 49, self.panel.isVisible, self.model.isExpanded {
                 let targets =

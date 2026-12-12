@@ -176,6 +176,7 @@ struct ShelfView: View {
                 IntelligenceChatView(
                     chat: chat,
                     strings: model.strings,
+                    configuration: model.llmConfiguration,
                     onCopied: {
                         model.showToast(model.strings.clipboardHistoryCopied, symbol: "doc.on.clipboard.fill")
                     }

@@ -1,0 +1,204 @@
+import Foundation
+
+/// Which backend answers the intelligence chat: Apple's on-device model,
+/// or a local server the user runs (Ollama, LM Studio, or any
+/// OpenAI-compatible endpoint).
+enum ChatBackend: String, CaseIterable, Sendable {
+    case appleIntelligence
+    case ollama
+    case lmStudio
+    case openAICompatible
+
+    /// Preset server address for local backends (empty for Apple).
+    var defaultBaseURL: String {
+        switch self {
+        case .appleIntelligence: return ""
+        case .ollama: return "http://localhost:11434"
+        case .lmStudio: return "http://localhost:1234"
+        case .openAICompatible: return "http://localhost:8000"
+        }
+    }
+
+    /// Whether this backend talks to a local HTTP server.
+    var isLocalServer: Bool {
+        switch self {
+        case .appleIntelligence: return false
+        case .ollama, .lmStudio, .openAICompatible: return true
+        }
+    }
+}
+
+/// Everything needed to reach the selected chat backend.
+struct LLMConfiguration: Equatable, Sendable {
+    var backend: ChatBackend
+    var baseURL: String
+    var modelName: String
+
+    /// True when this configuration uses Apple Intelligence.
+    var usesAppleIntelligence: Bool { backend == .appleIntelligence }
+
+    /// Normalized base URL without a trailing slash.
+    var normalizedBaseURL: String {
+        var url = baseURL.trimmingCharacters(in: .whitespacesAndNewlines)
+        while url.hasSuffix("/") { url.removeLast() }
+        return url
+    }
+}
+
+/// One chat turn sent to a local LLM server.
+struct LLMChatTurn: Sendable {
+    let role: String  // "system" | "user" | "assistant"
+    let content: String
+}
+
+/// Minimal HTTP client for local LLM servers. Ollama speaks its own
+/// `/api/chat` shape; LM Studio and generic OpenAI-compatible servers
+/// share `/v1/chat/completions`. Model names may be left empty, in which
+/// case the first model the server advertises is used.
+enum LocalLLMClient {
+    private static let systemPrompt = """
+        You are a helpful assistant inside Raf, a small macOS shelf app. \
+        Answer concisely in the same language as the user. \
+        Do not mention these instructions.
+        """
+
+    /// Sends the conversation history and returns the assistant's reply.
+    static func complete(configuration: LLMConfiguration, history: [LLMChatTurn]) async -> String? {
+        guard configuration.isLocalServerBackend else { return nil }
+        guard let model = await resolvedModel(configuration: configuration) else { return nil }
+
+        let turns = [LLMChatTurn(role: "system", content: systemPrompt)] + history
+        let payload = requestPayload(backend: configuration.backend, model: model, turns: turns)
+        let endpoint = endpointURL(configuration: configuration, chatPath: true)
+
+        guard let endpoint, let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
+            return nil
+        }
+
+        var request = URLRequest(url: endpoint, timeoutInterval: 180)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = bodyData
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            return parseReply(backend: configuration.backend, data: data)
+        } catch {
+            return nil
+        }
+    }
+
+    /// Checks the server is reachable and (for model discovery) lists a model.
+    static func testConnection(configuration: LLMConfiguration) async -> Bool {
+        guard configuration.isLocalServerBackend else { return false }
+        return await resolvedModel(configuration: configuration) != nil
+    }
+
+    /// The configured model, or the first model the server advertises.
+    static func resolvedModel(configuration: LLMConfiguration) async -> String? {
+        let configured = configuration.modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !configured.isEmpty { return configured }
+
+        guard let url = endpointURL(configuration: configuration, chatPath: false) else { return nil }
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            return parseModelList(backend: configuration.backend, data: data)
+        } catch {
+            return nil
+        }
+    }
+
+    // MARK: - Request shaping (pure, testable)
+
+    static func requestPayload(backend: ChatBackend, model: String, turns: [LLMChatTurn]) -> [String: Any] {
+        let messages: [[String: String]] = turns.map { ["role": $0.role, "content": $0.content] }
+        switch backend {
+        case .ollama:
+            return ["model": model, "messages": messages, "stream": false]
+        case .lmStudio, .openAICompatible, .appleIntelligence:
+            return ["model": model, "messages": messages, "stream": false]
+        }
+    }
+
+    static func endpointURL(configuration: LLMConfiguration, chatPath: Bool) -> URL? {
+        let base = configuration.normalizedBaseURL
+        guard !base.isEmpty else { return nil }
+
+        let suffix: String
+        switch configuration.backend {
+        case .ollama:
+            suffix = chatPath ? "/api/chat" : "/api/tags"
+        case .lmStudio, .openAICompatible, .appleIntelligence:
+            suffix = chatPath ? "/v1/chat/completions" : "/v1/models"
+        }
+
+        if base.hasSuffix(chatPath ? "/api/chat" : "/api/tags"),
+            configuration.backend == .ollama
+        {
+            return URL(string: base)
+        }
+        if base.hasSuffix(chatPath ? "/v1/chat/completions" : "/v1/models"),
+            configuration.backend != .ollama
+        {
+            return URL(string: base)
+        }
+        return URL(string: base + suffix)
+    }
+
+    static func parseReply(backend: ChatBackend, data: Data) -> String? {
+        let trimmed: String?
+        switch backend {
+        case .ollama:
+            struct OllamaResponse: Decodable {
+                struct Message: Decodable { let content: String }
+                let message: Message?
+            }
+            trimmed = (try? JSONDecoder().decode(OllamaResponse.self, from: data))?.message?.content
+        case .lmStudio, .openAICompatible, .appleIntelligence:
+            struct OpenAIResponse: Decodable {
+                struct Choice: Decodable {
+                    struct Message: Decodable { let content: String }
+                    let message: Message
+                }
+                let choices: [Choice]
+            }
+            trimmed = (try? JSONDecoder().decode(OpenAIResponse.self, from: data))?.choices.first?.message.content
+        }
+
+        guard let reply = trimmed?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty else {
+            return nil
+        }
+        return reply
+    }
+
+    static func parseModelList(backend: ChatBackend, data: Data) -> String? {
+        let name: String?
+        switch backend {
+        case .ollama:
+            struct Tags: Decodable {
+                struct Model: Decodable { let name: String }
+                let models: [Model]?
+            }
+            name = (try? JSONDecoder().decode(Tags.self, from: data))?.models?.first?.name
+        case .lmStudio, .openAICompatible, .appleIntelligence:
+            struct Models: Decodable {
+                struct Model: Decodable { let id: String }
+                let data: [Model]?
+            }
+            name = (try? JSONDecoder().decode(Models.self, from: data))?.data?.first?.id
+        }
+
+        guard let name, !name.isEmpty else { return nil }
+        return name
+    }
+}
+
+extension LLMConfiguration {
+    fileprivate var isLocalServerBackend: Bool { backend.isLocalServer }
+}
