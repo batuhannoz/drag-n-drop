@@ -647,7 +647,7 @@ struct ShelfView: View {
                 onToggleMediaBar()
             }
         } label: {
-            Image(systemName: "play.fill")
+            Image(systemName: "play.circle")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(
                     model.isMediaBarVisible
