@@ -1,5 +1,27 @@
 import Foundation
 
+/// Tools shown in the expanded shelf's header bar. Users can toggle each
+/// tool from Settings to keep the header minimal or full-featured.
+enum HeaderTool: String, CaseIterable, Sendable {
+    case screenshot
+    case eyedropper
+    case timer
+    case intelligenceChat
+    case clipboard
+    case paste
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .screenshot: return strings.screenshotHelp
+        case .eyedropper: return strings.pickColorHelp
+        case .timer: return strings.timerTitle
+        case .intelligenceChat: return strings.intelligenceChatTitle
+        case .clipboard: return strings.clipboardHistoryTitle
+        case .paste: return strings.pasteToShelf
+        }
+    }
+}
+
 /// Visual style of the floating island background.
 enum IslandAppearance: String, CaseIterable, Sendable {
     case pureBlack

@@ -37,6 +37,7 @@ final class ShelfModel: ObservableObject {
     @Published var launchAtLoginEnabled: Bool
     @Published private(set) var animateMusicVisualizer: Bool
     @Published private(set) var showMusicWhenClosed: Bool
+    @Published private(set) var enabledHeaderTools: Set<HeaderTool>
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
 
@@ -80,6 +81,7 @@ final class ShelfModel: ObservableObject {
     private static let hotkeyKey = "raf.globalHotkey.v1"
     private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
+    private static let enabledHeaderToolsKey = "raf.enabledHeaderTools.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
     private static let closedWidgetsEnabledKey = "raf.closedWidgets.enabled.v1"
@@ -136,7 +138,7 @@ final class ShelfModel: ObservableObject {
         }
 
         if defaults.object(forKey: Self.showMusicWhenClosedKey) == nil {
-            self.showMusicWhenClosed = true
+            self.showMusicWhenClosed = false
         } else {
             self.showMusicWhenClosed = defaults.bool(forKey: Self.showMusicWhenClosedKey)
         }
@@ -230,6 +232,12 @@ final class ShelfModel: ObservableObject {
         self.closedActivitiesCanOpenPeek =
             defaults.object(forKey: Self.closedActivitiesCanOpenPeekKey) == nil
             ? false : defaults.bool(forKey: Self.closedActivitiesCanOpenPeekKey)
+
+        if let storedTools = defaults.stringArray(forKey: Self.enabledHeaderToolsKey) {
+            self.enabledHeaderTools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
+        } else {
+            self.enabledHeaderTools = Set(HeaderTool.allCases)
+        }
 
         if defaults.object(forKey: Self.hotkeyKey) == nil {
             self.globalHotkeyEnabled = true
@@ -569,6 +577,18 @@ final class ShelfModel: ObservableObject {
         }
 
         return (left, right)
+    }
+
+    func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {
+        enabledHeaderTools.contains(tool)
+    }
+
+    func setHeaderToolEnabled(_ tool: HeaderTool, enabled: Bool) {
+        var next = enabledHeaderTools
+        if enabled { next.insert(tool) } else { next.remove(tool) }
+        guard next != enabledHeaderTools else { return }
+        enabledHeaderTools = next
+        defaults.set(next.map(\.rawValue), forKey: Self.enabledHeaderToolsKey)
     }
 
     func setGlobalHotkeyEnabled(_ enabled: Bool) {

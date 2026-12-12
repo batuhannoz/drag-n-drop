@@ -800,6 +800,10 @@ struct AppStrings: Sendable {
         isTurkish ? "Ekran görüntüsü alıp rafa ekle" : "Capture screenshot to shelf"
     }
 
+    var headerToolsSectionTitle: String {
+        isTurkish ? "Üst Çubuk Araçları" : "Header Bar Tools"
+    }
+
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }
 
     func updateAvailableBody(_ version: String) -> String {

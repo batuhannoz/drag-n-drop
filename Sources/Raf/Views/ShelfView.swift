@@ -370,17 +370,29 @@ struct ShelfView: View {
             // 28pt slot with the same 4pt gaps, so the spacing stays even
             // whether or not the music button is present.
             HStack(spacing: 4) {
-                screenshotButton
-                eyedropperButton
-                timerMenu
-                intelligenceChatButton
-                clipboardButton
+                if model.isHeaderToolEnabled(.screenshot) {
+                    screenshotButton
+                }
+                if model.isHeaderToolEnabled(.eyedropper) {
+                    eyedropperButton
+                }
+                if model.isHeaderToolEnabled(.timer) {
+                    timerMenu
+                }
+                if model.isHeaderToolEnabled(.intelligenceChat) {
+                    intelligenceChatButton
+                }
+                if model.isHeaderToolEnabled(.clipboard) {
+                    clipboardButton
+                }
 
                 if !nowPlaying.items.isEmpty {
                     mediaToggleButton
                 }
 
-                pasteButton
+                if model.isHeaderToolEnabled(.paste) {
+                    pasteButton
+                }
             }
         }
         .padding(.horizontal, 12)
@@ -544,9 +556,10 @@ struct ShelfView: View {
             }
         } label: {
             Image(systemName: "timer")
-                .font(.system(size: 12.5, weight: .medium))
-                .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.65))
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.75))
                 .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(timer.isActive ? 0.22 : 0.08)))
                 .contentShape(Circle())
         }
         .menuStyle(.borderlessButton)

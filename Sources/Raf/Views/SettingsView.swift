@@ -88,6 +88,18 @@ struct SettingsView: View {
                     Text(model.strings.primaryScreenOnly).tag(MultiMonitorBehavior.primaryOnly)
                 }
             }
+
+            Section(model.strings.headerToolsSectionTitle) {
+                ForEach(HeaderTool.allCases, id: \.self) { tool in
+                    Toggle(
+                        tool.title(strings: model.strings),
+                        isOn: Binding(
+                            get: { model.isHeaderToolEnabled(tool) },
+                            set: { model.setHeaderToolEnabled(tool, enabled: $0) }
+                        )
+                    )
+                }
+            }
         }
         .formStyle(.grouped)
     }
