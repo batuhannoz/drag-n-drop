@@ -119,9 +119,21 @@ final class IslandCatController: ObservableObject {
     }
 
     /// The user petted the cat: show hearts, a happy face, and a meow
-    /// notification. The underlying walk/nap continues uninterrupted.
+    /// notification. The underlying walk continues uninterrupted — except
+    /// when the cat is asleep: a sleeping cat that's tapped either
+    /// angrily runs off to the other wing or affectionately walks away
+    /// with hearts overhead. Either way it does not go back to sleep.
     func pet() {
-        guard isVisible else { return }
+        guard isVisible, action != .fleeing else { return }
+
+        if action == .sleeping {
+            if Bool.random() {
+                fleeToOtherWing()
+            } else {
+                leaveLoved()
+            }
+            return
+        }
         heartBurstID += 1
         isLoved = true
         lovedTask?.cancel()
@@ -136,6 +148,47 @@ final class IslandCatController: ObservableObject {
             lovedTask = nil
         }
         postMeowNotification()
+    }
+
+    /// The loved variant of the sleeping tap: hearts overhead and a happy
+    /// face while it walks off the nearest edge, gone for good (no
+    /// returning to the nap).
+    private func leaveLoved() {
+        walkTask?.cancel()
+        lastAppearance = Date()
+        heartBurstID += 1
+        isLoved = true
+        postMeowNotification()
+
+        lovedTask?.cancel()
+        lovedTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            guard !Task.isCancelled else { return }
+            isLoved = false
+            lovedTask = nil
+        }
+
+        let start = progress
+        let target: CGFloat = progress <= 0.5 ? 0.0 : 1.0
+        facingRight = target > start
+        action = .walking
+
+        walkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let steps = max(12, Int(abs(target - start) * 48))
+            for step in 0...steps {
+                if Task.isCancelled { return }
+                let t = CGFloat(step) / CGFloat(steps)
+                progress = start + (target - start) * t
+                stepPhase.toggle()
+                try? await Task.sleep(nanoseconds: 110_000_000)
+            }
+            guard !Task.isCancelled else { return }
+            isVisible = false
+            isLoved = false
+            walkTask = nil
+        }
     }
 
     private func postMeowNotification() {
@@ -175,6 +228,9 @@ final class IslandCatController: ObservableObject {
         // change and start the wake stretch — the angry run overrides it.
         guard isVisible, action == .sleeping || action == .stretching else { return }
         walkTask?.cancel()
+        lovedTask?.cancel()
+        lovedTask = nil
+        isLoved = false
         lastAppearance = Date()
 
         let start = progress
