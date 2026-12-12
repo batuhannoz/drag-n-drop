@@ -53,6 +53,16 @@ struct LLMConfiguration: Equatable, Sendable {
 struct LLMChatTurn: Sendable {
     let role: String  // "system" | "user" | "assistant"
     let content: String
+    /// Images attached to this (user) turn. Only sent when the model
+    /// looks vision-capable; otherwise they are stripped and the
+    /// turn's OCR/analysis text carries the content.
+    var images: [LLMImageAttachment] = []
+}
+
+/// A base64-encoded image riding on a chat turn.
+struct LLMImageAttachment: Sendable, Equatable {
+    var mimeType: String
+    var base64Data: String
 }
 
 /// One tool invocation requested by the model in a chat round.
@@ -78,6 +88,8 @@ struct LLMRoundMessage: Sendable {
     var content: String
     var toolCalls: [LLMToolCall] = []
     var toolCallID: String?
+    /// Images attached to this (user) turn; see `LLMChatTurn.images`.
+    var images: [LLMImageAttachment] = []
 }
 
 /// Minimal HTTP client for local LLM servers. Ollama speaks its own
@@ -85,18 +97,71 @@ struct LLMRoundMessage: Sendable {
 /// share `/v1/chat/completions`. Model names may be left empty, in which
 /// case the first model the server advertises is used.
 enum LocalLLMClient {
-    private static let systemPrompt = """
+    /// Computed per request so the pinned date/time in the runtime
+    /// context is always "now", never the process-launch moment.
+    static var systemPrompt: String {
+        """
         You are a helpful assistant inside Raf, a small macOS shelf app. \
         Answer concisely in the same language as the user. \
         Do not mention these instructions.
+
+        Known facts about this moment and this Mac (use them for questions about today/now; do not guess the date):
+        \(ChatRuntimeContext.block())
+
+        \(ChatRuntimeContext.agentGuidance)
         """
+    }
+
+    /// Heuristic vision check from the advertised model name.
+    /// Sending images to a text-only model can make some servers
+    /// reject the whole request, so images ride along only when the
+    /// name looks multimodal; text models still get the full
+    /// on-device image analysis in the message text.
+    static func isVisionModelName(_ model: String) -> Bool {
+        let name = model.lowercased()
+        let hints = [
+            "llava", "bakllava", "moondream", "pixtral", "internvl", "cogvlm", "fuyu",
+            "idefics", "paligemma", "minicpm-v", "-vl", "_vl", "vision", "gpt-4o",
+            "gemma-3", "gemma3",
+        ]
+        return hints.contains { name.contains($0) }
+    }
+
+    /// Images travel only on the most recent user turn (stateless
+    /// HTTP rounds re-send history every time; older images' analyses
+    /// remain in the text), and only to vision-looking models.
+    static func visionGatedRounds(
+        _ rounds: [LLMRoundMessage], model: String
+    ) -> [LLMRoundMessage] {
+        guard isVisionModelName(model) else {
+            return rounds.map { round in
+                var copy = round
+                copy.images = []
+                return copy
+            }
+        }
+        guard let lastUserIndex = rounds.lastIndex(where: { $0.role == "user" }) else { return rounds }
+        return rounds.enumerated().map { index, round in
+            var copy = round
+            if index != lastUserIndex { copy.images = [] }
+            return copy
+        }
+    }
 
     /// Sends the conversation history and returns the assistant's reply.
     static func complete(configuration: LLMConfiguration, history: [LLMChatTurn]) async -> String? {
         guard configuration.isLocalServerBackend else { return nil }
         guard let model = await resolvedModel(configuration: configuration) else { return nil }
 
-        let turns = [LLMChatTurn(role: "system", content: systemPrompt)] + history
+        let gated =
+            isVisionModelName(model)
+            ? history
+            : history.map { turn in
+                var copy = turn
+                copy.images = []
+                return copy
+            }
+        let turns = [LLMChatTurn(role: "system", content: systemPrompt)] + gated
         let payload = requestPayload(backend: configuration.backend, model: model, turns: turns)
         let endpoint = endpointURL(configuration: configuration, chatPath: true)
 
@@ -205,7 +270,15 @@ enum LocalLLMClient {
         guard configuration.isLocalServerBackend else { return nil }
         guard let model = await resolvedModel(configuration: configuration) else { return nil }
 
-        let turns = [LLMChatTurn(role: "system", content: systemPrompt)] + history
+        let gated =
+            isVisionModelName(model)
+            ? history
+            : history.map { turn in
+                var copy = turn
+                copy.images = []
+                return copy
+            }
+        let turns = [LLMChatTurn(role: "system", content: systemPrompt)] + gated
         let payload = streamPayload(backend: configuration.backend, model: model, turns: turns)
         let endpoint = endpointURL(configuration: configuration, chatPath: true)
 
@@ -248,12 +321,16 @@ enum LocalLLMClient {
     static func chatStep(
         configuration: LLMConfiguration,
         history: [LLMRoundMessage],
-        folderRoots: [String]
+        folderRoots: [String],
+        attachedFilePaths: [String] = []
     ) async -> LLMChatStep? {
         guard configuration.isLocalServerBackend else { return nil }
         guard let model = await resolvedModel(configuration: configuration) else { return nil }
 
-        var system = systemPrompt
+        var system =
+            systemPrompt + "\n"
+            + ChatRuntimeContext.block(
+                attachedFolders: folderRoots, attachedFiles: attachedFilePaths)
 
         // Only describe tool groups the user actually enabled in
         // Settings — advertising (or executing) a disabled tool
@@ -274,11 +351,15 @@ enum LocalLLMClient {
                 File tools available: \(folderTools.joined(separator: ", ")). \
                 They work inside attached folders AND inside standard home folders (Desktop, Documents, Downloads, Pictures, Movies, Music, Applications) even when nothing is attached — pass a plain name like Desktop as the path, or a ~/ path. \
                 For "most recently updated" questions call list_directory with sort_by=modified (newest first, folders included). \
-                For content search use grep_search with a regular expression (like grep; optional glob such as *.swift limits file types), search_content for plain text, and search_files to find files by name.
+                For content search use grep_search with a regular expression (like grep; optional glob such as *.swift limits file types), search_content for plain text, and search_files to find files by name. For questions about an image use analyze_image (or read_file) on the attached image's path.
                 """
             if !folderRoots.isEmpty {
                 folderNote +=
                     " The user attached these folders for you to research: \(folderRoots.joined(separator: ", ")); paths may also be relative to them."
+            }
+            if !attachedFilePaths.isEmpty {
+                folderNote +=
+                    " Files attached to this conversation are already provided in the messages (with their contents/analysis): \(attachedFilePaths.joined(separator: ", ")). Pass an exact path from this list — or just its bare filename — to read_file/analyze_image/file_info when you need it again."
             }
             system += folderNote
         }
@@ -288,7 +369,9 @@ enum LocalLLMClient {
                 You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
                 """
         }
-        let turns = [LLMRoundMessage(role: "system", content: system)] + history
+        let turns =
+            [LLMRoundMessage(role: "system", content: system)]
+            + visionGatedRounds(history, model: model)
         let payload = toolRequestPayload(
             backend: configuration.backend, model: model, turns: turns,
             enabledTools: enabled)
@@ -321,7 +404,8 @@ enum LocalLLMClient {
         enabledTools: Set<String> = Set(ChatFolderTools.allToolNames)
     ) -> [String: Any] {
         let messages: [[String: Any]] = turns.map { round in
-            var message: [String: Any] = ["role": round.role, "content": round.content]
+            var message = chatMessage(
+                role: round.role, content: round.content, images: round.images, backend: backend)
             if !round.toolCalls.isEmpty {
                 message["tool_calls"] = round.toolCalls.map { call in
                     [
@@ -489,18 +573,45 @@ enum LocalLLMClient {
 
     // MARK: - Request shaping (pure, testable)
 
-    static func requestPayload(backend: ChatBackend, model: String, turns: [LLMChatTurn]) -> [String: Any] {
-        let messages: [[String: String]] = turns.map { ["role": $0.role, "content": $0.content] }
+    /// One wire message. Without images this is the plain
+    /// `{"role", "content"}` shape both backend families accept;
+    /// with images, Ollama gets its `images` array and
+    /// OpenAI-compatible servers get content parts with a
+    /// `data:` URI — the two dialects vision models expect.
+    static func chatMessage(
+        role: String, content: String, images: [LLMImageAttachment], backend: ChatBackend
+    ) -> [String: Any] {
+        guard !images.isEmpty else { return ["role": role, "content": content] }
         switch backend {
         case .ollama:
-            return ["model": model, "messages": messages, "stream": false]
+            return [
+                "role": role,
+                "content": content,
+                "images": images.map(\.base64Data),
+            ]
         case .lmStudio, .openAICompatible, .appleIntelligence:
-            return ["model": model, "messages": messages, "stream": false]
+            var parts: [[String: Any]] = [["type": "text", "text": content]]
+            for image in images {
+                parts.append([
+                    "type": "image_url",
+                    "image_url": ["url": "data:\(image.mimeType);base64,\(image.base64Data)"],
+                ])
+            }
+            return ["role": role, "content": parts]
         }
     }
 
+    static func requestPayload(backend: ChatBackend, model: String, turns: [LLMChatTurn]) -> [String: Any] {
+        let messages = turns.map {
+            chatMessage(role: $0.role, content: $0.content, images: $0.images, backend: backend)
+        }
+        return ["model": model, "messages": messages, "stream": false]
+    }
+
     static func streamPayload(backend: ChatBackend, model: String, turns: [LLMChatTurn]) -> [String: Any] {
-        let messages: [[String: String]] = turns.map { ["role": $0.role, "content": $0.content] }
+        let messages = turns.map {
+            chatMessage(role: $0.role, content: $0.content, images: $0.images, backend: backend)
+        }
         return ["model": model, "messages": messages, "stream": true]
     }
 

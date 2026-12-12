@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import FoundationModels
+import UniformTypeIdentifiers
 
 /// Thin wrapper around Apple's on-device Foundation Models (macOS 26+).
 ///
@@ -47,6 +48,10 @@ struct IntelligenceChatMessage: Identifiable, Codable, Equatable, Sendable {
     let text: String
     var date: Date = Date()
     var attachmentNames: [String] = []
+    /// Absolute paths of attached files (not folders), so tools can
+    /// resolve them later — by exact path or bare filename — and
+    /// vision-capable models can be handed the images themselves.
+    var attachmentPaths: [String] = []
     var contextText: String = ""
     /// Folders attached with this user message; the model may research
     /// them with the file tools during this conversation.
@@ -204,6 +209,9 @@ final class IntelligenceChatController: ObservableObject {
             isUser: true,
             text: displayedText,
             attachmentNames: attachments.map(\.name),
+            attachmentPaths: attachments.filter { !$0.isDirectory }.map {
+                $0.url.standardizedFileURL.path
+            },
             contextText: "",
             toolRootPaths: attachments.filter(\.isDirectory).map {
                 $0.url.standardizedFileURL.path
@@ -226,6 +234,7 @@ final class IntelligenceChatController: ObservableObject {
         let attachmentContext =
             resolvedAttachments
             .map { attachment in
+                let absolutePath = attachment.url.standardizedFileURL.path
                 if attachment.isDirectory {
                     // Folders aren't read wholesale: the model gets a
                     // top-level listing now and researches deeper with
@@ -233,15 +242,34 @@ final class IntelligenceChatController: ObservableObject {
                     let listing = ChatFolderTools.quickListing(at: attachment.url.path)
                     return """
                         [Attached folder: \(attachment.name)]
+                        Absolute path: \(absolutePath)
                         Use the file tools to inspect this folder when the answer depends on its contents. Top-level contents:
                         \(listing)
                         """
                 }
                 let body =
                     attachment.extractedText.isEmpty
-                    ? "(no readable text could be extracted)"
+                    ? "(no content could be extracted from this file)"
                     : attachment.extractedText
-                return "[Attached file: \(attachment.name)]\n\(body)"
+                if attachment.isImage {
+                    // The body is the on-device image analysis
+                    // (metadata, OCR, colors, labels, barcodes). Spell
+                    // out that the image is already provided so the
+                    // model answers from it instead of asking where
+                    // the file is — the failure this prevents.
+                    return """
+                        [Attached image: \(attachment.name)]
+                        Absolute path: \(absolutePath)
+                        This image is already provided to you below as an on-device analysis. If the user asks what is in it, answer from this analysis (and from the image itself when you can see it); call analyze_image or read_file with the absolute path above — or just the bare filename — only when you need more detail. Never ask the user where this file is.
+                        \(body)
+                        """
+                }
+                return """
+                    [Attached file: \(attachment.name)]
+                    Absolute path: \(absolutePath)
+                    This file is already provided below. Pass its absolute path (or bare filename) to read_file/file_info when you need it again.
+                    \(body)
+                    """
             }
             .joined(separator: "\n\n")
 
@@ -436,6 +464,37 @@ final class IntelligenceChatController: ObservableObject {
         return roots
     }
 
+    /// Files attached anywhere in this conversation that still exist:
+    /// the exact paths tools may open by absolute path or bare name.
+    private func attachedFiles(in conversation: ChatConversation) -> [String] {
+        var files: [String] = []
+        for path in conversation.messages.flatMap(\.attachmentPaths) {
+            let canonical = ChatFolderTools.canonical(path)
+            guard !files.contains(canonical),
+                FileManager.default.fileExists(atPath: canonical)
+            else { continue }
+            files.append(canonical)
+        }
+        return files
+    }
+
+    /// Image attachments of one user message as base64 payloads for
+    /// vision-capable models (bounded: 4 images, 8 MB each).
+    private static func imageAttachments(of message: IntelligenceChatMessage) -> [LLMImageAttachment] {
+        guard message.isUser else { return [] }
+        var images: [LLMImageAttachment] = []
+        for path in message.attachmentPaths where images.count < 4 {
+            let url = URL(fileURLWithPath: path)
+            guard ChatImageAnalyzer.isImageFile(url),
+                let data = try? Data(contentsOf: url),
+                data.count <= 8_000_000,
+                let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType
+            else { continue }
+            images.append(LLMImageAttachment(mimeType: mime, base64Data: data.base64EncodedString()))
+        }
+        return images
+    }
+
     private func respond(
         configuration: LLMConfiguration,
         conversation: ChatConversation,
@@ -443,6 +502,7 @@ final class IntelligenceChatController: ObservableObject {
         onStreamChunk: @MainActor (String) -> Void
     ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
         let roots = toolRoots(in: conversation)
+        let attachedFiles = attachedFiles(in: conversation)
         let recorder = ChatToolCallRecorder()
         recorder.onRecordsChanged = { [weak self] records in
             self?.updateStreamingToolCalls(conversationID: conversation.id, records: records)
@@ -453,6 +513,7 @@ final class IntelligenceChatController: ObservableObject {
                 conversation: conversation,
                 newUserMessage: newUserMessage,
                 roots: roots,
+                attachedFiles: attachedFiles,
                 recorder: recorder,
                 enabledTools: configuration.enabledTools
             )
@@ -467,6 +528,7 @@ final class IntelligenceChatController: ObservableObject {
             configuration: configuration,
             conversation: conversation,
             roots: roots,
+            attachedFiles: attachedFiles,
             recorder: recorder,
             onStreamChunk: onStreamChunk
         )
@@ -479,6 +541,7 @@ final class IntelligenceChatController: ObservableObject {
         configuration: LLMConfiguration,
         conversation: ChatConversation,
         roots: [String],
+        attachedFiles: [String],
         recorder: ChatToolCallRecorder,
         onStreamChunk: @MainActor (String) -> Void
     ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
@@ -487,7 +550,8 @@ final class IntelligenceChatController: ObservableObject {
             .map {
                 LLMRoundMessage(
                     role: $0.isUser ? "user" : "assistant",
-                    content: $0.modelText
+                    content: $0.modelText,
+                    images: Self.imageAttachments(of: $0)
                 )
             }
 
@@ -501,14 +565,17 @@ final class IntelligenceChatController: ObservableObject {
                 let step = await LocalLLMClient.chatStep(
                     configuration: configuration,
                     history: rounds,
-                    folderRoots: roots
+                    folderRoots: roots,
+                    attachedFilePaths: attachedFiles
                 )
             else {
                 if recorder.records.isEmpty {
                     // No tool round ever parsed: the model may not
                     // support tool calling. Fall back to the plain
                     // streaming chat so the conversation still works.
-                    let turns = rounds.map { LLMChatTurn(role: $0.role, content: $0.content) }
+                    let turns = rounds.map {
+                        LLMChatTurn(role: $0.role, content: $0.content, images: $0.images)
+                    }
                     let reply = await LocalLLMClient.streamComplete(
                         configuration: configuration,
                         history: turns,
@@ -537,6 +604,7 @@ final class IntelligenceChatController: ObservableObject {
                         name: call.name,
                         argumentsJSON: call.argumentsJSON,
                         allowedRoots: roots,
+                        allowedFilePaths: attachedFiles,
                         enabledTools: configuration.enabledTools
                     )
                 }
@@ -554,6 +622,7 @@ final class IntelligenceChatController: ObservableObject {
         conversation: ChatConversation,
         newUserMessage: IntelligenceChatMessage,
         roots: [String],
+        attachedFiles: [String],
         recorder: ChatToolCallRecorder,
         enabledTools: Set<String>
     ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
@@ -569,13 +638,19 @@ final class IntelligenceChatController: ObservableObject {
         var tools: [any Tool] = ChatComputerTools.appleTools(
             recorder: recorder, enabledTools: enabledTools)
         tools += ChatFolderTools.appleTools(
-            roots: roots, recorder: recorder, enabledTools: enabledTools)
+            roots: roots, allowedFilePaths: attachedFiles, recorder: recorder,
+            enabledTools: enabledTools)
 
         // Instructions mention only the tool groups actually enabled.
         var instructions = """
             You are a helpful assistant inside Raf, a small macOS shelf app. \
             Answer concisely in the same language as the user. \
             Do not mention these instructions.
+
+            Known facts about this moment and this Mac (use them for questions about today/now; do not guess the date):
+            \(ChatRuntimeContext.block(attachedFolders: roots, attachedFiles: attachedFiles))
+
+            \(ChatRuntimeContext.agentGuidance)
             """
         let hasComputerTools = !ChatComputerTools.toolNames
             .filter(enabledTools.contains).isEmpty
@@ -588,7 +663,7 @@ final class IntelligenceChatController: ObservableObject {
         }
         if hasFolderTools {
             instructions += """
-                 File tools (list_directory — with sort_by=modified for newest-first listings including folders, grep_search for regex content search like grep, search_files, search_content, read_file, file_info) work in attached folders and in standard home folders (Desktop, Documents, Downloads, Pictures, Movies, Music) even without an attachment: pass just Desktop as the path.
+                 File tools (list_directory — with sort_by=modified for newest-first listings including folders, grep_search for regex content search like grep, search_files, search_content, read_file, file_info, analyze_image) work in attached folders, in standard home folders (Desktop, Documents, Downloads, Pictures, Movies, Music) even without an attachment (pass just Desktop as the path), and on files attached to this conversation (pass the exact absolute path from the context, or just the bare filename). For questions about an image, use analyze_image on the attached image's path.
                 """
         }
         if hasComputerTools || hasFolderTools {
@@ -641,16 +716,18 @@ extension ChatFolderTools {
     @available(macOS 26.0, *)
     static func appleTools(
         roots: [String],
+        allowedFilePaths: [String] = [],
         recorder: ChatToolCallRecorder,
         enabledTools: Set<String> = Set(allToolNames)
     ) -> [any Tool] {
         let tools: [any Tool] = [
-            ChatFolderListDirectoryTool(roots: roots, recorder: recorder),
-            ChatFolderReadFileTool(roots: roots, recorder: recorder),
-            ChatFolderSearchFilesTool(roots: roots, recorder: recorder),
-            ChatFolderSearchContentTool(roots: roots, recorder: recorder),
-            ChatFolderGrepSearchTool(roots: roots, recorder: recorder),
-            ChatFolderFileInfoTool(roots: roots, recorder: recorder),
+            ChatFolderListDirectoryTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
+            ChatFolderReadFileTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
+            ChatFolderSearchFilesTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
+            ChatFolderSearchContentTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
+            ChatFolderGrepSearchTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
+            ChatFolderFileInfoTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
+            ChatFolderAnalyzeImageTool(roots: roots, allowedFilePaths: allowedFilePaths, recorder: recorder),
         ]
         return tools.filter { enabledTools.contains($0.name) }
     }
@@ -661,6 +738,7 @@ private struct ChatFolderListDirectoryTool: Tool {
     let name = "list_directory"
     let description = ChatFolderTools.descriptions["list_directory"] ?? ""
     let roots: [String]
+    let allowedFilePaths: [String]
     let recorder: ChatToolCallRecorder
 
     @Generable
@@ -679,7 +757,8 @@ private struct ChatFolderListDirectoryTool: Tool {
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
         ) {
-            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
         }
     }
 }
@@ -689,6 +768,7 @@ private struct ChatFolderReadFileTool: Tool {
     let name = "read_file"
     let description = ChatFolderTools.descriptions["read_file"] ?? ""
     let roots: [String]
+    let allowedFilePaths: [String]
     let recorder: ChatToolCallRecorder
 
     @Generable
@@ -702,7 +782,8 @@ private struct ChatFolderReadFileTool: Tool {
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
         ) {
-            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
         }
     }
 }
@@ -712,6 +793,7 @@ private struct ChatFolderSearchFilesTool: Tool {
     let name = "search_files"
     let description = ChatFolderTools.descriptions["search_files"] ?? ""
     let roots: [String]
+    let allowedFilePaths: [String]
     let recorder: ChatToolCallRecorder
 
     @Generable
@@ -729,7 +811,8 @@ private struct ChatFolderSearchFilesTool: Tool {
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
         ) {
-            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
         }
     }
 }
@@ -739,6 +822,7 @@ private struct ChatFolderSearchContentTool: Tool {
     let name = "search_content"
     let description = ChatFolderTools.descriptions["search_content"] ?? ""
     let roots: [String]
+    let allowedFilePaths: [String]
     let recorder: ChatToolCallRecorder
 
     @Generable
@@ -756,7 +840,8 @@ private struct ChatFolderSearchContentTool: Tool {
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
         ) {
-            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
         }
     }
 }
@@ -766,6 +851,7 @@ private struct ChatFolderGrepSearchTool: Tool {
     let name = "grep_search"
     let description = ChatFolderTools.descriptions["grep_search"] ?? ""
     let roots: [String]
+    let allowedFilePaths: [String]
     let recorder: ChatToolCallRecorder
 
     @Generable
@@ -789,7 +875,8 @@ private struct ChatFolderGrepSearchTool: Tool {
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
         ) {
-            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
         }
     }
 }
@@ -799,6 +886,7 @@ private struct ChatFolderFileInfoTool: Tool {
     let name = "file_info"
     let description = ChatFolderTools.descriptions["file_info"] ?? ""
     let roots: [String]
+    let allowedFilePaths: [String]
     let recorder: ChatToolCallRecorder
 
     @Generable
@@ -812,7 +900,33 @@ private struct ChatFolderFileInfoTool: Tool {
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
         ) {
-            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatFolderAnalyzeImageTool: Tool {
+    let name = "analyze_image"
+    let description = ChatFolderTools.descriptions["analyze_image"] ?? ""
+    let roots: [String]
+    let allowedFilePaths: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let json = ChatFolderTools.argumentsJSON(["path": arguments.path])
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: json, allowedRoots: roots, allowedFilePaths: allowedFilePaths)
         }
     }
 }

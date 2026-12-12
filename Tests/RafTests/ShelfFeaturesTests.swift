@@ -1,7 +1,9 @@
 import AppKit
 import CoreGraphics
 import Foundation
+import ImageIO
 import Testing
+import UniformTypeIdentifiers
 
 @testable import Raf
 
@@ -1142,6 +1144,124 @@ struct ShelfFeaturesTests {
         #expect(rejected)
     }
 
+    @Test("Attached files resolve by exact path and bare filename, siblings stay refused")
+    func attachedFilesResolve() throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-resolve-files-\(UUID().uuidString)", isDirectory: true)
+        let outsideDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-outside-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: outsideDir, withIntermediateDirectories: true)
+        defer {
+            try? FileManager.default.removeItem(at: tempDir)
+            try? FileManager.default.removeItem(at: outsideDir)
+        }
+
+        // The reported failure: a dropped image lives outside every
+        // tool root, and the model passes back just its bare name.
+        let imageURL = outsideDir.appendingPathComponent("RafChatDrop-TEST.png")
+        try Data([0x89, 0x50]).write(to: imageURL)
+        let siblingURL = outsideDir.appendingPathComponent("other.png")
+        try Data([0x89]).write(to: siblingURL)
+
+        let roots = [tempDir.path]
+        let allowed = [imageURL.path]
+        let canonicalImage = ChatFolderTools.canonical(imageURL.path)
+        #expect(
+            try ChatFolderTools.resolve(
+                pathArg: "RafChatDrop-TEST.png", roots: roots, allowedFilePaths: allowed)
+                == canonicalImage)
+        #expect(
+            try ChatFolderTools.resolve(
+                pathArg: imageURL.path, roots: roots, allowedFilePaths: allowed)
+                == canonicalImage)
+
+        // A sibling of an attached file is not attached itself:
+        // refused by absolute path, and by bare name with no roots.
+        for refused in [siblingURL.path] {
+            var rejected = false
+            do {
+                _ = try ChatFolderTools.resolve(
+                    pathArg: refused, roots: roots, allowedFilePaths: allowed)
+            } catch {
+                rejected = true
+            }
+            #expect(rejected)
+        }
+        var bareRejected = false
+        do {
+            _ = try ChatFolderTools.resolve(
+                pathArg: "other.png", roots: [], allowedFilePaths: allowed)
+        } catch {
+            bareRejected = true
+        }
+        #expect(bareRejected)
+    }
+
+    /// A small synthetic PNG (pure red, exactly 120×80 pixels) for
+    /// image-tool tests. Drawn through a raw CGContext so the
+    /// backing scale cannot double the pixel dimensions.
+    private func syntheticPNG(at url: URL) throws {
+        let context = try #require(
+            CGContext(
+                data: nil, width: 120, height: 80, bitsPerComponent: 8,
+                bytesPerRow: 480, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue))
+        context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
+        context.fill(CGRect(x: 0, y: 0, width: 120, height: 80))
+        let image = try #require(context.makeImage())
+        let data = NSMutableData()
+        let destination = try #require(
+            CGImageDestinationCreateWithData(data, UTType.png.identifier as CFString, 1, nil))
+        CGImageDestinationAddImage(destination, image, nil)
+        #expect(CGImageDestinationFinalize(destination))
+        try (data as Data).write(to: url)
+    }
+
+    @Test("analyze_image and read_file describe images, including by bare attached filename")
+    @MainActor
+    func imageTools() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-image-tools-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let imageURL = tempDir.appendingPathComponent("RafChatDrop-TEST.png")
+        try syntheticPNG(at: imageURL)
+        try "plain text\n".write(
+            to: tempDir.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8)
+
+        // No folder root at all: the attached file alone is enough,
+        // addressed by the bare filename the model naturally sends.
+        func run(_ name: String, _ args: String) async -> (result: String, isError: Bool) {
+            await ChatFolderTools.execute(
+                name: name, argumentsJSON: args, allowedRoots: [],
+                allowedFilePaths: [imageURL.path])
+        }
+
+        let analyzed = await run("analyze_image", #"{"path": "RafChatDrop-TEST.png"}"#)
+        #expect(!analyzed.isError)
+        #expect(analyzed.result.contains("120×80"))
+        #expect(analyzed.result.contains("Dominant colors:"))
+        #expect(analyzed.result.contains("OCR text"))
+
+        // read_file on an image returns the analysis, not an error,
+        // even though the picture contains no words.
+        let read = await run("read_file", #"{"path": "RafChatDrop-TEST.png"}"#)
+        #expect(!read.isError)
+        #expect(read.result.contains("Image analysis"))
+
+        let info = await run("file_info", #"{"path": "RafChatDrop-TEST.png"}"#)
+        #expect(!info.isError)
+        #expect(info.result.contains("Pixels: 120×80"))
+
+        // analyze_image refuses non-images.
+        let wrongType = await ChatFolderTools.execute(
+            name: "analyze_image", argumentsJSON: #"{"path": "note.txt"}"#,
+            allowedRoots: [tempDir.path])
+        #expect(wrongType.isError)
+    }
+
     @Test("grep_search matches regexes with glob filtering; listings sort by modification")
     @MainActor
     func grepAndSortedListing() async throws {
@@ -1293,6 +1413,71 @@ struct ShelfFeaturesTests {
         #expect(messages?[2]["tool_call_id"] as? String == "call_1")
     }
 
+    @Test("Vision images ride only to vision-looking models, in each backend's shape")
+    func visionPayloadAndGating() {
+        let image = LLMImageAttachment(mimeType: "image/png", base64Data: "QUJD")
+        let turn = LLMRoundMessage(role: "user", content: "bu resimde ne var", images: [image])
+
+        // Ollama dialect: images array beside the text content.
+        let ollama = LocalLLMClient.toolRequestPayload(
+            backend: .ollama, model: "llava:13b", turns: [turn])
+        let ollamaMessage = (ollama["messages"] as? [[String: Any]])?.first
+        #expect(ollamaMessage?["images"] as? [String] == ["QUJD"])
+        #expect(ollamaMessage?["content"] as? String == "bu resimde ne var")
+
+        // OpenAI-compatible dialect: content parts with a data URI.
+        let openAI = LocalLLMClient.requestPayload(
+            backend: .lmStudio, model: "qwen2.5-vl:7b",
+            turns: [LLMChatTurn(role: "user", content: "bu resimde ne var", images: [image])])
+        let openAIMessage = (openAI["messages"] as? [[String: Any]])?.first
+        let parts = openAIMessage?["content"] as? [[String: Any]]
+        #expect(parts?.first?["type"] as? String == "text")
+        #expect(
+            (parts?.last?["image_url"] as? [String: Any])?["url"] as? String
+                == "data:image/png;base64,QUJD")
+
+        // No images: the plain string shape both dialects accept.
+        let plain = LocalLLMClient.requestPayload(
+            backend: .ollama, model: "llama3.1:8b",
+            turns: [LLMChatTurn(role: "user", content: "hi")])
+        let plainMessage = (plain["messages"] as? [[String: Any]])?.first
+        #expect(plainMessage?["content"] as? String == "hi")
+        #expect(plainMessage?["images"] == nil)
+
+        // Gating: vision names keep images (last user turn only);
+        // text models get none, so their requests cannot be rejected.
+        #expect(LocalLLMClient.isVisionModelName("llava:13b"))
+        #expect(LocalLLMClient.isVisionModelName("qwen2.5-vl:7b"))
+        #expect(!LocalLLMClient.isVisionModelName("llama3.1:8b"))
+        #expect(!LocalLLMClient.isVisionModelName("deepseek-r1:14b"))
+
+        let rounds = [
+            LLMRoundMessage(role: "user", content: "first", images: [image]),
+            LLMRoundMessage(role: "assistant", content: "ok"),
+            LLMRoundMessage(role: "user", content: "second", images: [image]),
+        ]
+        let textModel = LocalLLMClient.visionGatedRounds(rounds, model: "llama3.1:8b")
+        #expect(textModel.allSatisfy { $0.images.isEmpty })
+        let visionModel = LocalLLMClient.visionGatedRounds(rounds, model: "llava:13b")
+        #expect(visionModel[0].images.isEmpty)
+        #expect(visionModel[2].images == [image])
+    }
+
+    @Test("Runtime context pins the date, host, and attached territory")
+    func chatRuntimeContext() {
+        let block = ChatRuntimeContext.block(
+            now: Date(timeIntervalSince1970: 1_700_000_000),
+            attachedFolders: ["/Users/test/Desktop"],
+            attachedFiles: ["/tmp/RafChatDrop-X.png"])
+        #expect(block.contains("Current date/time:"))
+        #expect(block.contains("ISO 8601:"))
+        #expect(block.contains("macOS"))
+        #expect(block.contains("/Users/test/Desktop"))
+        #expect(block.contains("/tmp/RafChatDrop-X.png"))
+        #expect(ChatRuntimeContext.agentGuidance.contains("Never ask the user where"))
+        #expect(LocalLLMClient.systemPrompt.contains("Current date/time:"))
+    }
+
     @Test("Sending with a folder attachment records the tool root and listing")
     @MainActor
     func chatSendWithFolderAttachment() async throws {
@@ -1323,6 +1508,47 @@ struct ShelfFeaturesTests {
         #expect(controller.messages.first?.toolRootPaths == [tempDir.standardizedFileURL.path])
         #expect(controller.messages.first?.contextText.contains("[Attached folder:") == true)
         #expect(controller.messages.first?.contextText.contains("note.txt") == true)
+        #expect(controller.messages.last?.text == "__chat_error__")
+    }
+
+    @Test("Sending with an image attachment records its path and analysis context")
+    @MainActor
+    func chatSendWithImageAttachment() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-image-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let imageURL = tempDir.appendingPathComponent("RafChatDrop-TEST.png")
+        try syntheticPNG(at: imageURL)
+
+        let store = ChatHistoryStore(
+            fileURL: tempDir.appendingPathComponent("chat-history.json"))
+        let controller = IntelligenceChatController(store: store)
+
+        var attachment = ChatAttachment(url: imageURL)
+        attachment.isExtracting = false
+        // What the chip's extraction task would have produced.
+        attachment.extractedText = await ChatAttachmentExtractor.extractText(from: imageURL)
+
+        // Empty base URL: the reply fails, but the user message must
+        // carry the path + analysis context the model needs.
+        let configuration = LLMConfiguration(
+            backend: .ollama, baseURL: "", modelName: "test-model")
+        await controller.send(
+            "bu resimde ne var", attachments: [attachment], configuration: configuration)
+
+        #expect(controller.messages.count == 2)
+        #expect(
+            controller.messages.first?.attachmentPaths
+                == [imageURL.standardizedFileURL.path])
+        #expect(controller.messages.first?.toolRootPaths.isEmpty == true)
+        #expect(controller.messages.first?.contextText.contains("[Attached image:") == true)
+        #expect(
+            controller.messages.first?.contextText.contains(imageURL.standardizedFileURL.path)
+                == true)
+        #expect(controller.messages.first?.contextText.contains("Image analysis") == true)
+        #expect(controller.messages.first?.contextText.contains("analyze_image") == true)
         #expect(controller.messages.last?.text == "__chat_error__")
     }
 

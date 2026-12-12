@@ -3,10 +3,31 @@ import Foundation
 import PDFKit
 import UniformTypeIdentifiers
 
+/// Where images dropped onto the chat are kept: an app-owned folder
+/// under Application Support instead of the shared temp directory, so
+/// an attached image's path stays valid across app launches and
+/// regenerations (the OS may purge temp files at any time).
+enum ChatAttachmentStore {
+    static var directory: URL {
+        let base =
+            FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask).first
+            ?? FileManager.default.temporaryDirectory
+        return base.appendingPathComponent("Raf/ChatAttachments", isDirectory: true)
+    }
+
+    /// A fresh file URL for image data dropped onto the chat.
+    static func droppedImageURL() -> URL {
+        try? FileManager.default.createDirectory(
+            at: directory, withIntermediateDirectories: true)
+        return directory.appendingPathComponent("RafChatDrop-\(UUID().uuidString).png")
+    }
+}
+
 /// A file attached to the next chat message. The extracted text (PDF
-/// contents, OCR of an image, or the file's own text) is what the model
-/// actually reads — this works identically for Apple Intelligence and
-/// local LLMs, including ones without vision support.
+/// contents, the rich on-device analysis of an image, or the file's
+/// own text) is what the model actually reads — this works identically
+/// for Apple Intelligence and local LLMs, including ones without
+/// vision support.
 struct ChatAttachment: Identifiable {
     let id = UUID()
     let url: URL
@@ -64,9 +85,10 @@ enum ChatAttachmentExtractor {
         }
 
         if pathExtension.isImageFileExtension {
-            guard let image = NSImage(contentsOf: url) else { return "" }
-            let recognized = await OCRService.recognizeText(in: image) ?? ""
-            return truncated(recognized)
+            // Not OCR alone: the model gets file facts, size, dominant
+            // colors, faces, and barcodes too, so it can
+            // answer "what is in this picture?" for non-text images.
+            return truncated(await ChatImageAnalyzer.analyze(at: url))
         }
 
         let isTextExtension =

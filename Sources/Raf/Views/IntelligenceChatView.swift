@@ -1371,8 +1371,7 @@ struct IntelligenceChatView: View {
             ) { data, _ in
                 guard let data else { return }
                 DispatchQueue.main.async {
-                    let url = FileManager.default.temporaryDirectory
-                        .appendingPathComponent("RafChatDrop-\(UUID().uuidString).png")
+                    let url = ChatAttachmentStore.droppedImageURL()
                     guard (try? data.write(to: url)) != nil else { return }
                     completeChatDrop(with: url)
                 }

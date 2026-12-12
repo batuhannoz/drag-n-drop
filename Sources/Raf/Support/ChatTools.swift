@@ -81,6 +81,7 @@ enum ChatFolderTools {
         "search_content",
         "grep_search",
         "file_info",
+        "analyze_image",
     ]
 
     /// Every chat tool across both sets (folder research + computer).
@@ -118,7 +119,7 @@ enum ChatFolderTools {
         "list_directory":
             "List the contents of a directory: names, sizes, modification dates, and whether entries are files or folders. sort_by=modified lists newest first — use it for 'most recently updated' questions. Works without an attachment for home folders (just pass Desktop) and attached folders.",
         "read_file":
-            "Read the text content of a file inside an attached folder or a standard home folder (Desktop, Documents, Downloads…; pass a plain name like Desktop). Text files, PDFs, and images via OCR. Output is truncated if very long.",
+            "Read the content of a file: text files and PDFs as text; images as a full on-device analysis (metadata, dominant colors, faces, barcodes, OCR text). Works inside attached folders, standard home folders (pass a plain name like Desktop), and for files the user attached to this conversation (pass the exact absolute path from the context, or just the attached file's bare name). Output is truncated if very long.",
         "search_files":
             "Recursively find files and folders by name inside an attached folder or a standard home folder (pass Desktop to search the desktop without attaching it). The query matches file names case-insensitively.",
         "search_content":
@@ -126,7 +127,9 @@ enum ChatFolderTools {
         "grep_search":
             "grep-style content search: find lines matching a REGULAR EXPRESSION inside text files (like Unix grep -E), returning file:line:content. Use an optional glob (e.g. *.swift) to limit file types. Prefer this over search_content when the pattern is a regex or has alternatives like foo|bar.",
         "file_info":
-            "Show metadata for a path inside an attached folder or a standard home folder: type, size, and modification date.",
+            "Show metadata for a path inside an attached folder, a standard home folder, or an attached file: type, size, modification/creation dates, and pixel dimensions for images.",
+        "analyze_image":
+            "Analyze an image file on this Mac: format, pixel dimensions, file size, dominant colors, detected faces, barcode/QR payloads, and OCR text read from the image. Use this whenever the user asks what is in a picture, photo, or screenshot — pass the attached image's exact absolute path from the context (a bare attached filename also works).",
     ]
 
     private static func schemas() -> [String: [String: Any]] {
@@ -183,7 +186,12 @@ enum ChatFolderTools {
             "file_info": objectSchema(
                 properties: [
                     "path":
-                        "Path, absolute, relative to an attached folder, or a home folder name such as just Desktop or Documents/Downloads (resolved from the home folder)"
+                        "Path, absolute, relative to an attached folder, a home folder name such as just Desktop, or the bare name of a file attached to this conversation"
+                ], required: ["path"]),
+            "analyze_image": objectSchema(
+                properties: [
+                    "path":
+                        "Image file path: the exact absolute path of an attached image (from the conversation context), its bare attached filename, an absolute path, or a path inside an attached/home folder"
                 ], required: ["path"]),
         ]
     }
@@ -202,6 +210,7 @@ enum ChatFolderTools {
         name: String,
         argumentsJSON: String,
         allowedRoots: [String],
+        allowedFilePaths: [String] = [],
         enabledTools: Set<String>? = nil
     ) async -> (result: String, isError: Bool) {
         // Defense in depth for the Settings toggles: a disabled tool
@@ -229,19 +238,26 @@ enum ChatFolderTools {
                 try listDirectory(
                     pathArg: stringArg("path", in: arguments),
                     sortBy: stringArg("sort_by", in: arguments),
-                    roots: allowedRoots)
+                    roots: allowedRoots,
+                    allowedFilePaths: allowedFilePaths)
             }
         case "read_file":
             let pathArg = stringArg("path", in: arguments)
             return await runAsync {
-                try await readFile(pathArg: pathArg, roots: allowedRoots)
+                try await readFile(pathArg: pathArg, roots: allowedRoots, allowedFilePaths: allowedFilePaths)
+            }
+        case "analyze_image":
+            let pathArg = stringArg("path", in: arguments)
+            return await runAsync {
+                try await analyzeImage(pathArg: pathArg, roots: allowedRoots, allowedFilePaths: allowedFilePaths)
             }
         case "search_files":
             return run {
                 try searchFiles(
                     pathArg: stringArg("path", in: arguments),
                     query: stringArg("query", in: arguments),
-                    roots: allowedRoots
+                    roots: allowedRoots,
+                    allowedFilePaths: allowedFilePaths
                 )
             }
         case "search_content":
@@ -249,7 +265,8 @@ enum ChatFolderTools {
                 try searchContent(
                     pathArg: stringArg("path", in: arguments),
                     pattern: stringArg("pattern", in: arguments),
-                    roots: allowedRoots
+                    roots: allowedRoots,
+                    allowedFilePaths: allowedFilePaths
                 )
             }
         case "grep_search":
@@ -259,11 +276,16 @@ enum ChatFolderTools {
                     pattern: stringArg("pattern", in: arguments),
                     glob: stringArg("glob", in: arguments),
                     caseSensitive: boolArg("case_sensitive", in: arguments),
-                    roots: allowedRoots
+                    roots: allowedRoots,
+                    allowedFilePaths: allowedFilePaths
                 )
             }
         case "file_info":
-            return run { try fileInfo(pathArg: stringArg("path", in: arguments), roots: allowedRoots) }
+            return run {
+                try fileInfo(
+                    pathArg: stringArg("path", in: arguments), roots: allowedRoots,
+                    allowedFilePaths: allowedFilePaths)
+            }
         default:
             return ("Unknown tool '\(name)'. Available tools: \(toolNames.joined(separator: ", ")).", true)
         }
@@ -343,10 +365,12 @@ enum ChatFolderTools {
     ]
 
     /// Resolves a model-supplied path (absolute, `~`-based, relative to
-    /// an attached folder, or a plain home-folder name like "Desktop")
-    /// and guarantees the result stays inside an attached folder or
-    /// one of the well-known home folders above.
-    static func resolve(pathArg: String, roots: [String]) throws -> String {
+    /// an attached folder, a plain home-folder name like "Desktop", or
+    /// a file the user attached to this conversation — by absolute path
+    /// or bare filename) and guarantees the result stays inside an
+    /// attached folder, one of the well-known home folders above, or
+    /// exactly one of those attached files.
+    static func resolve(pathArg: String, roots: [String], allowedFilePaths: [String] = []) throws -> String {
         // An omitted path means "here": the attached folder when one
         // exists, otherwise the home folder. Models routinely omit
         // `path` for searches, and "no folder attached" should not
@@ -364,6 +388,17 @@ enum ChatFolderTools {
             candidate = expanded
         } else {
             var candidates: [String] = []
+            // A bare filename needs no folder context when it names a
+            // file attached to this conversation ("RafChatDrop-….png"
+            // is what models naturally pass back). Attached files
+            // outrank every other interpretation of the name.
+            if !expanded.contains("/"), !escapesViaDotDot {
+                let wanted = (expanded as NSString).lastPathComponent
+                candidates.append(
+                    contentsOf: allowedFilePaths.filter {
+                        ($0 as NSString).lastPathComponent == wanted
+                    })
+            }
             // A bare well-known name means the home folder (matching
             // is case-insensitive, and the canonical spelling is used
             // in the path), so it outranks a same-named subfolder of
@@ -384,7 +419,7 @@ enum ChatFolderTools {
                     ?? candidates.first
             else {
                 throw fail(
-                    "No folder is attached to this conversation, so relative path '\(pathArg)' can't be resolved. Use a plain home folder name (Desktop, Documents, Downloads…) or attach a folder."
+                    "Relative path '\(pathArg)' can't be resolved: it is not a file attached to this conversation and no folder is attached. Use the attached file's exact path from the context, a bare attached filename, or a plain home folder name (Desktop, Documents, Downloads…)."
                 )
             }
             candidate = resolved
@@ -396,9 +431,13 @@ enum ChatFolderTools {
         }
         let insideHomeFolder =
             !escapesViaDotDot && isInsideHomeFolder(canonicalCandidate, homeBase: homeBase)
-        guard insideRoot || insideHomeFolder else {
+        // An exact attached file (e.g. a dropped image kept in the
+        // app's own attachments folder, outside every root) is allowed
+        // on its own — its siblings are not.
+        let isAttachedFile = allowedFilePaths.map(canonical).contains(canonicalCandidate)
+        guard insideRoot || insideHomeFolder || isAttachedFile else {
             throw fail(
-                "Path '\(pathArg)' is outside the folders attached to this conversation and outside the standard home folders (\(homeFolderNames.joined(separator: ", "))). Attach the folder or use a path inside it."
+                "Path '\(pathArg)' is outside the folders attached to this conversation, is not a file attached to this conversation, and is outside the standard home folders (\(homeFolderNames.joined(separator: ", "))). Use a path from the conversation context, attach the folder, or use a path inside it."
             )
         }
         return canonicalCandidate
@@ -430,8 +469,10 @@ enum ChatFolderTools {
         return formatter.string(from: date)
     }
 
-    private static func listDirectory(pathArg: String, sortBy: String = "", roots: [String]) throws -> String {
-        let path = try resolve(pathArg: pathArg, roots: roots)
+    private static func listDirectory(
+        pathArg: String, sortBy: String = "", roots: [String], allowedFilePaths: [String] = []
+    ) throws -> String {
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             throw fail(
@@ -523,8 +564,10 @@ enum ChatFolderTools {
         return "\(label) — \(ByteCountFormatter.string(fromByteCount: size, countStyle: .file))\(modifiedPart)"
     }
 
-    private static func readFile(pathArg: String, roots: [String]) async throws -> String {
-        let path = try resolve(pathArg: pathArg, roots: roots)
+    private static func readFile(pathArg: String, roots: [String], allowedFilePaths: [String] = []) async throws
+        -> String
+    {
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             throw fail("No such file: \(pathArg)")
@@ -533,11 +576,37 @@ enum ChatFolderTools {
             throw fail("'\(pathArg)' is a folder. Use list_directory to see its contents.")
         }
 
-        let text = await ChatAttachmentExtractor.extractText(from: URL(fileURLWithPath: path))
+        let url = URL(fileURLWithPath: path)
+        // Images read as their full analysis (metadata, colors,
+        // labels, barcodes, OCR) — never "no readable text" just
+        // because a picture contains no words.
+        if ChatImageAnalyzer.isImageFile(url) {
+            return await ChatImageAnalyzer.analyze(at: url)
+        }
+
+        let text = await ChatAttachmentExtractor.extractText(from: url)
         guard !text.isEmpty else {
             throw fail("No readable text could be extracted from '\(pathArg)' (unsupported or binary file).")
         }
         return text
+    }
+
+    private static func analyzeImage(pathArg: String, roots: [String], allowedFilePaths: [String] = []) async throws
+        -> String
+    {
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
+        var isDirectory: ObjCBool = false
+        guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
+            throw fail("No such file: \(pathArg)")
+        }
+        guard !isDirectory.boolValue else {
+            throw fail("'\(pathArg)' is a folder, not an image. Use list_directory to see its contents.")
+        }
+        let url = URL(fileURLWithPath: path)
+        guard ChatImageAnalyzer.isImageFile(url) else {
+            throw fail("'\(pathArg)' is not an image file. Use read_file for documents and text.")
+        }
+        return await ChatImageAnalyzer.analyze(at: url)
     }
 
     /// Directory names recursive search never descends into: huge or
@@ -583,8 +652,10 @@ enum ChatFolderTools {
         return path.hasPrefix(prefix) ? String(path.dropFirst(prefix.count)) : path
     }
 
-    private static func searchFiles(pathArg: String, query: String, roots: [String]) throws -> String {
-        let path = try resolve(pathArg: pathArg, roots: roots)
+    private static func searchFiles(pathArg: String, query: String, roots: [String], allowedFilePaths: [String] = [])
+        throws -> String
+    {
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
         guard !query.isEmpty else { throw fail("Missing required 'query' argument.") }
 
         var isDirectory: ObjCBool = false
@@ -625,8 +696,10 @@ enum ChatFolderTools {
         return "Matches for '\(query)' under \(path) (\(matches.count)):\n" + lines.joined(separator: "\n")
     }
 
-    private static func searchContent(pathArg: String, pattern: String, roots: [String]) throws -> String {
-        let path = try resolve(pathArg: pathArg, roots: roots)
+    private static func searchContent(
+        pathArg: String, pattern: String, roots: [String], allowedFilePaths: [String] = []
+    ) throws -> String {
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
         guard !pattern.isEmpty else { throw fail("Missing required 'pattern' argument.") }
 
         var isDirectory: ObjCBool = false
@@ -673,9 +746,10 @@ enum ChatFolderTools {
         pattern: String,
         glob: String,
         caseSensitive: Bool,
-        roots: [String]
+        roots: [String],
+        allowedFilePaths: [String] = []
     ) throws -> String {
-        let path = try resolve(pathArg: pathArg, roots: roots)
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
         guard !pattern.isEmpty else { throw fail("Missing required 'pattern' argument.") }
 
         var isDirectory: ObjCBool = false
@@ -741,8 +815,8 @@ enum ChatFolderTools {
         return filename.localizedCaseInsensitiveContains(pattern)
     }
 
-    private static func fileInfo(pathArg: String, roots: [String]) throws -> String {
-        let path = try resolve(pathArg: pathArg, roots: roots)
+    private static func fileInfo(pathArg: String, roots: [String], allowedFilePaths: [String] = []) throws -> String {
+        let path = try resolve(pathArg: pathArg, roots: roots, allowedFilePaths: allowedFilePaths)
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: path, isDirectory: &isDirectory) else {
             throw fail("No such path: \(pathArg)")
@@ -762,6 +836,12 @@ enum ChatFolderTools {
         }
         let ext = (path as NSString).pathExtension
         if !ext.isEmpty { lines.append("Extension: .\(ext)") }
+        let url = URL(fileURLWithPath: path)
+        if ChatImageAnalyzer.isImageFile(url),
+            let pixelSize = ChatImageAnalyzer.pixelSize(at: url)
+        {
+            lines.append("Pixels: \(pixelSize.width)×\(pixelSize.height)")
+        }
         return lines.joined(separator: "\n")
     }
 
