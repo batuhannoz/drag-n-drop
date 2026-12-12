@@ -5,39 +5,85 @@ import UniformTypeIdentifiers
 /// The complete contents of the shelf island.
 struct ShelfView: View {
     @ObservedObject var model: ShelfModel
+    @ObservedObject var nowPlaying: NowPlayingController
+    @ObservedObject var timer: ShelfTimerController
     let onAddFiles: () -> Void
+    let onQuickLook: (ShelfItem) -> Void
+    let onShare: ([ShelfItem]) -> Void
+    let onToggleTimerBar: () -> Void
+    let onToggleMediaBar: () -> Void
+    let onResetTimer: () -> Void
 
     var body: some View {
         let listHeight = ShelfLayout.listHeight(forItemCount: model.items.count)
+        let mediaCount = model.isMediaBarVisible ? nowPlaying.items.count : 0
+        let hasMedia = mediaCount > 0
+        let hasTimer = model.isTimerBarVisible || timer.isActive
+        let hasSelection = model.hasMultipleSelection
         let bubbleHeight = ShelfLayout.bubbleHeight(
             forItemCount: model.items.count,
-            topInset: model.topInset
+            topInset: model.topInset,
+            mediaCount: mediaCount,
+            hasTimer: hasTimer,
+            hasSelection: hasSelection
         )
 
-        bubbleBody(listHeight: listHeight)
+        let leftPeekActive = !model.items.isEmpty
+        let rightPeekActive = timer.isActive || nowPlaying.items.contains(where: \.state.isPlaying)
+        let collapsedWidth =
+            model.compactSize.width
+            + (leftPeekActive ? ShelfLayout.peekWingWidth : 0)
+            + (rightPeekActive ? ShelfLayout.peekWingWidth : 0)
+        let collapsedOffsetX: CGFloat =
+            ((rightPeekActive ? ShelfLayout.peekWingWidth : 0)
+                - (leftPeekActive ? ShelfLayout.peekWingWidth : 0)) / 2
+
+        ZStack(alignment: .top) {
+            bubbleBody(
+                listHeight: listHeight,
+                hasMedia: hasMedia,
+                hasTimer: hasTimer,
+                hasSelection: hasSelection
+            )
             .frame(width: ShelfLayout.width, height: bubbleHeight)
-            .frame(
-                width: model.isExpanded ? ShelfLayout.expandedWidth : model.compactSize.width,
-                height: model.isExpanded ? bubbleHeight : model.compactSize.height,
-                alignment: .top
-            )
-            .background { bubbleBackground }
-            .overlay { border }
-            .overlay { dropHighlight }
-            .overlay(alignment: .bottom) { toast }
-            .clipShape(IslandShape())
-            .onDrop(
-                of: [UTType.fileURL],
-                isTargeted: $model.isDropTargeted,
-                perform: handleDrop(providers:)
-            )
-            .environment(\.colorScheme, .dark)
-            .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
-            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
-            .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
+            .opacity(model.isExpanded ? 1 : 0)
+
+            if !model.isExpanded && (leftPeekActive || rightPeekActive) {
+                collapsedPeekView(
+                    leftActive: leftPeekActive,
+                    rightActive: rightPeekActive
+                )
+                .frame(width: collapsedWidth, height: model.compactSize.height)
+            }
+        }
+        .frame(
+            width: model.isExpanded ? ShelfLayout.expandedWidth : collapsedWidth,
+            height: model.isExpanded ? bubbleHeight : model.compactSize.height,
+            alignment: .top
+        )
+        .background { bubbleBackground }
+        .overlay { border }
+        .overlay { dropHighlight }
+        .overlay(alignment: .bottom) { toast }
+        .clipShape(IslandShape())
+        .offset(x: model.isExpanded ? 0 : collapsedOffsetX)
+        .onDrop(
+            of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
+            isTargeted: $model.isDropTargeted,
+            perform: handleDrop(providers:)
+        )
+        .environment(\.colorScheme, .dark)
+        .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
+        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
+        .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
     }
 
-    private func bubbleBody(listHeight: CGFloat) -> some View {
+    private func bubbleBody(
+        listHeight: CGFloat,
+        hasMedia: Bool,
+        hasTimer: Bool,
+        hasSelection: Bool
+    ) -> some View {
         VStack(spacing: 0) {
             Color.clear
                 .frame(height: model.topInset)
@@ -45,11 +91,67 @@ struct ShelfView: View {
             header
             hairline
 
+            if hasMedia {
+                NowPlayingBar(
+                    nowPlaying: nowPlaying,
+                    strings: model.strings,
+                    animateVisualizer: model.animateMusicVisualizer
+                )
+                hairline
+            }
+
+            if hasTimer {
+                TimerBar(timer: timer, strings: model.strings, onResetTimer: onResetTimer)
+                hairline
+            }
+
             content
                 .frame(height: listHeight)
 
+            if hasSelection {
+                hairline
+                selectionBar
+            }
+
             hairline
             footer
+        }
+    }
+
+    // MARK: - Collapsed peek
+
+    private func collapsedPeekView(leftActive: Bool, rightActive: Bool) -> some View {
+        HStack(spacing: 0) {
+            if leftActive {
+                HStack(spacing: 4) {
+                    Image(systemName: "tray.full.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+
+                    Text("\(model.items.count)")
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                }
+                .frame(width: ShelfLayout.peekWingWidth, height: model.compactSize.height)
+                .padding(.leading, 4)
+            }
+
+            Color.clear
+                .frame(width: model.compactSize.width, height: model.compactSize.height)
+
+            if rightActive {
+                Group {
+                    if timer.isActive {
+                        Text(timer.formattedRemaining)
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.orange)
+                    } else if nowPlaying.items.contains(where: \.state.isPlaying) {
+                        AudioVisualizerView(isAnimating: model.animateMusicVisualizer)
+                    }
+                }
+                .frame(width: ShelfLayout.peekWingWidth, height: model.compactSize.height)
+                .padding(.trailing, 4)
+            }
         }
     }
 
@@ -67,6 +169,33 @@ struct ShelfView: View {
 
             Spacer(minLength: 8)
 
+            Button {
+                // No animation: the panel is resized synchronously by the
+                // controller in this same turn, so the presets must appear
+                // in place instead of sliding down into a resized window.
+                var transaction = Transaction()
+                transaction.disablesAnimations = true
+                withTransaction(transaction) {
+                    onToggleTimerBar()
+                }
+            } label: {
+                Image(systemName: "timer")
+                    .font(.system(size: 12.5, weight: .medium))
+                    .foregroundStyle(
+                        (model.isTimerBarVisible || timer.isActive)
+                            ? Color.orange
+                            : Color.white.opacity(0.65)
+                    )
+                    .frame(width: 24, height: 24)
+                    .contentShape(Circle())
+            }
+            .buttonStyle(.plain)
+            .help(model.strings.timerTitle)
+
+            if !nowPlaying.items.isEmpty {
+                mediaToggleButton
+            }
+
             ShelfTextButton(
                 title: model.strings.pasteShelfItems,
                 systemImage: "doc.on.clipboard"
@@ -77,6 +206,28 @@ struct ShelfView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: ShelfLayout.headerHeight)
+    }
+
+    private var mediaToggleButton: some View {
+        Button {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                onToggleMediaBar()
+            }
+        } label: {
+            Image(systemName: "music.note")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(
+                    model.isMediaBarVisible
+                        ? Color.accentColor
+                        : Color.white.opacity(0.65)
+                )
+                .frame(width: 24, height: 24)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.language == .turkish ? "Şimdi Çalıyor" : "Now Playing")
     }
 
     // MARK: - Content
@@ -97,8 +248,21 @@ struct ShelfView: View {
                     ShelfItemRow(
                         item: item,
                         strings: model.strings,
+                        isSelected: model.selectedIDs.contains(item.id),
+                        onSelect: { extending, range in
+                            model.select(item, extending: extending, range: range)
+                        },
                         onOpen: {
                             NSWorkspace.shared.open(item.url)
+                        },
+                        onQuickLook: {
+                            onQuickLook(item)
+                        },
+                        onShare: {
+                            onShare([item])
+                        },
+                        onTogglePin: {
+                            model.togglePin(item)
                         },
                         onCopy: {
                             model.copy([item])
@@ -160,6 +324,48 @@ struct ShelfView: View {
         }
     }
 
+    // MARK: - Selection bar
+
+    private var selectionBar: some View {
+        HStack(spacing: 6) {
+            Text(model.strings.selectedCountText(model.selectedIDs.count))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.7))
+
+            Spacer(minLength: 4)
+
+            MultiFileDragView(
+                urls: model.selectedItems.map(\.url),
+                title: model.strings.dragSelected
+            )
+            .frame(height: 22)
+
+            ShelfTextButton(
+                title: model.strings.zipSelected,
+                systemImage: "doc.zipper"
+            ) {
+                model.zipSelected()
+            }
+
+            ShelfTextButton(
+                title: model.strings.share,
+                systemImage: "square.and.arrow.up"
+            ) {
+                onShare(model.selectedItems)
+            }
+
+            ShelfTextButton(
+                title: model.strings.removeSelected,
+                systemImage: "trash",
+                tint: Color(nsColor: .systemRed)
+            ) {
+                model.removeSelected()
+            }
+        }
+        .padding(.horizontal, 12)
+        .frame(height: ShelfLayout.selectionBarHeight)
+    }
+
     // MARK: - Footer
 
     private var footer: some View {
@@ -167,6 +373,9 @@ struct ShelfView: View {
             Text(model.countText)
                 .font(.system(size: 11))
                 .foregroundStyle(Color.white.opacity(0.45))
+                .onTapGesture {
+                    model.clearSelection()
+                }
 
             Spacer(minLength: 0)
 
@@ -181,7 +390,7 @@ struct ShelfView: View {
                 ShelfTextButton(
                     title: model.strings.clear,
                     systemImage: "trash",
-                    tint: Color.white.opacity(0.55)
+                    tint: Color(nsColor: .systemRed)
                 ) {
                     model.clear()
                 }
@@ -199,8 +408,20 @@ struct ShelfView: View {
             .frame(height: 1)
     }
 
+    @ViewBuilder
     private var bubbleBackground: some View {
-        Color.black
+        if !model.isExpanded {
+            PureBlackBackground()
+        } else {
+            switch model.appearance {
+            case .pureBlack:
+                PureBlackBackground()
+            case .frostedGlass:
+                VisualEffectBackground()
+            case .liquidGlass:
+                LiquidGlassBackground()
+            }
+        }
     }
 
     private var border: some View {
@@ -253,30 +474,65 @@ struct ShelfView: View {
             provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
         }
 
-        guard !fileProviders.isEmpty else { return false }
+        if !fileProviders.isEmpty {
+            let collector = DroppedURLColector()
+            let group = DispatchGroup()
 
-        let collector = DroppedURLColector()
-        let group = DispatchGroup()
-
-        for (index, provider) in fileProviders {
-            group.enter()
-            provider.loadObject(ofClass: NSURL.self) { object, _ in
-                defer { group.leave() }
-                guard let url = object as? URL else { return }
-                collector.set(url, at: index)
+            for (index, provider) in fileProviders {
+                group.enter()
+                provider.loadObject(ofClass: NSURL.self) { object, _ in
+                    defer { group.leave() }
+                    guard let url = object as? URL else { return }
+                    collector.set(url, at: index)
+                }
             }
+
+            group.notify(queue: .main) {
+                let urls = collector.urls()
+                guard !urls.isEmpty else { return }
+
+                Task { @MainActor in
+                    model.add(urls: urls)
+                }
+            }
+
+            return true
         }
 
-        group.notify(queue: .main) {
-            let urls = collector.urls()
-            guard !urls.isEmpty else { return }
-
-            Task { @MainActor in
-                model.add(urls: urls)
+        if let imageProvider = providers.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
+        }) {
+            imageProvider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
+                guard let data, let image = NSImage(data: data) else { return }
+                Task { @MainActor in
+                    model.addDroppedImage(image)
+                }
             }
+            return true
         }
 
-        return true
+        if let textProvider = providers.first(where: {
+            $0.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier)
+        }) {
+            textProvider.loadItem(forTypeIdentifier: UTType.utf8PlainText.identifier) { item, _ in
+                let text: String?
+                if let str = item as? String {
+                    text = str
+                } else if let data = item as? Data {
+                    text = String(data: data, encoding: .utf8)
+                } else {
+                    text = nil
+                }
+
+                guard let text else { return }
+                Task { @MainActor in
+                    model.addDroppedText(text)
+                }
+            }
+            return true
+        }
+
+        return false
     }
 }
 

@@ -1,11 +1,16 @@
 import AppKit
 import SwiftUI
 
-/// A single file row with hover-only quick actions.
+/// A single file row with selection, pin indicator, and hover-only quick actions.
 struct ShelfItemRow: View {
     let item: ShelfItem
     let strings: AppStrings
+    let isSelected: Bool
+    let onSelect: (_ extending: Bool, _ range: Bool) -> Void
     let onOpen: () -> Void
+    let onQuickLook: () -> Void
+    let onShare: () -> Void
+    let onTogglePin: () -> Void
     let onCopy: () -> Void
     let onCut: () -> Void
     let onReveal: () -> Void
@@ -24,10 +29,18 @@ struct ShelfItemRow: View {
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 1) {
-                Text(item.name)
-                    .font(.system(size: 12.5, weight: .medium))
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+                HStack(spacing: 4) {
+                    if item.isPinned {
+                        Image(systemName: "pin.fill")
+                            .font(.system(size: 9.5, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                    }
+
+                    Text(item.name)
+                        .font(.system(size: 12.5, weight: .medium))
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                }
 
                 Text(item.detail)
                     .font(.system(size: 10.5))
@@ -46,7 +59,13 @@ struct ShelfItemRow: View {
         .frame(height: ShelfLayout.rowHeight)
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(isHovered ? 0.08 : 0))
+                .fill(rowBackgroundColor)
+        }
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 8, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1)
+            }
         }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { hovering in
@@ -54,17 +73,28 @@ struct ShelfItemRow: View {
                 isHovered = hovering
             }
         }
-        .onTapGesture(count: 2, perform: onOpen)
+        .onTapGesture(count: 2) {
+            onOpen()
+        }
+        .simultaneousGesture(
+            TapGesture(count: 1).onEnded {
+                let flags = NSEvent.modifierFlags
+                onSelect(flags.contains(.command), flags.contains(.shift))
+            }
+        )
         .onDrag {
             NSItemProvider(contentsOf: item.url)
                 ?? NSItemProvider(object: item.url as NSURL)
         }
         .contextMenu {
             Button(strings.open) { onOpen() }
+            Button(strings.quickLook) { onQuickLook() }
             Button(strings.revealInFinder) { onReveal() }
+            Button(strings.share) { onShare() }
 
             Divider()
 
+            Button(item.isPinned ? strings.unpin : strings.pin) { onTogglePin() }
             Button(strings.copy) { onCopy() }
             Button(strings.cut) { onCut() }
 
@@ -78,8 +108,37 @@ struct ShelfItemRow: View {
         }
     }
 
+    private var rowBackgroundColor: Color {
+        if isSelected {
+            return Color.accentColor.opacity(0.18)
+        }
+        return Color.white.opacity(isHovered ? 0.08 : 0)
+    }
+
     private var actions: some View {
         HStack(spacing: 1) {
+            RowActionButton(
+                systemImage: "eye",
+                title: strings.quickLook
+            ) {
+                onQuickLook()
+            }
+
+            RowActionButton(
+                systemImage: item.isPinned ? "pin.fill" : "pin",
+                title: item.isPinned ? strings.unpin : strings.pin,
+                tint: item.isPinned ? Color.accentColor : nil
+            ) {
+                onTogglePin()
+            }
+
+            RowActionButton(
+                systemImage: "square.and.arrow.up",
+                title: strings.share
+            ) {
+                onShare()
+            }
+
             RowActionButton(
                 systemImage: didCopy ? "checkmark" : "doc.on.doc",
                 title: didCopy ? strings.copied : strings.copy,
@@ -98,7 +157,8 @@ struct ShelfItemRow: View {
 
             RowActionButton(
                 systemImage: "xmark",
-                title: strings.removeFromShelf
+                title: strings.removeFromShelf,
+                tint: Color(nsColor: .systemRed)
             ) {
                 onRemove()
             }
@@ -135,9 +195,9 @@ private struct RowActionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .semibold))
+                .font(.system(size: 10.5, weight: .semibold))
                 .foregroundStyle(tint ?? Color.white.opacity(0.7))
-                .frame(width: 24, height: 24)
+                .frame(width: 21, height: 21)
                 .background {
                     Circle()
                         .fill(Color.white.opacity(isHovered ? 0.12 : 0))

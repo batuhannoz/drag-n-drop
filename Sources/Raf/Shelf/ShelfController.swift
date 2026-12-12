@@ -1,11 +1,12 @@
 import AppKit
 import Combine
+import Quartz
 import QuartzCore
 import SwiftUI
 
 /// Owns the floating island panel, the status bar item, and the hover monitor.
 @MainActor
-final class ShelfController: NSObject {
+final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
     private static let openAnimation = Animation.spring(response: 0.26, dampingFraction: 0.72)
     // Critically damped so the island settles at the notch size instead of
     // disappearing while still slightly too wide.
@@ -14,14 +15,19 @@ final class ShelfController: NSObject {
     private static let addedItemKeepAlive: TimeInterval = 1.0
 
     private let model = ShelfModel()
+    private let nowPlaying = NowPlayingController()
+    private let timer = ShelfTimerController()
     private let panel = ShelfPanel()
 
+    private var hotkeyManager: GlobalHotkeyManager?
+    private var keyMonitor: Any?
     private var statusItem: NSStatusItem?
     private var pollTimer: Timer?
-    private var itemsCancellable: AnyCancellable?
+    private var cancellables: Set<AnyCancellable> = []
     private var screenObserver: NSObjectProtocol?
     private var menuObservers: [NSObjectProtocol] = []
 
+    private var quickLookURLs: [URL] = []
     private var activeScreen: NSScreen?
     private var lastInsideDate = Date.distantPast
     private var keepAliveUntil: Date?
@@ -38,11 +44,25 @@ final class ShelfController: NSObject {
         guard !isStarted else { return }
         isStarted = true
 
+        timer.onFinish = { [weak self] in
+            guard let self else { return }
+            // Finishing can drop `hasTimer` just like deleting does.
+            // Resize synchronously even while hiding (`showPanel` bails
+            // out then), or the window stays one bar taller than the
+            // content and leaves a gap at the top on the next shrink.
+            self.updatePanelSize(animated: false)
+            self.model.showToast(self.model.strings.timerFinished, symbol: "timer")
+            self.showPanel(on: self.preferredScreen(), keepAlive: 4)
+        }
+
         configurePanel()
         configureStatusItem()
+        configureHotkey()
+        configureKeyMonitor()
         observeModel()
         observeScreens()
         observeMenus()
+        nowPlaying.start()
         startPolling()
     }
 
@@ -50,8 +70,16 @@ final class ShelfController: NSObject {
         pollTimer?.invalidate()
         pollTimer = nil
 
-        itemsCancellable?.cancel()
-        itemsCancellable = nil
+        cancellables.removeAll()
+        nowPlaying.stop()
+        timer.reset()
+        hotkeyManager?.unregister()
+        hotkeyManager = nil
+
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
 
         if let screenObserver {
             NotificationCenter.default.removeObserver(screenObserver)
@@ -79,8 +107,7 @@ final class ShelfController: NSObject {
 
     /// Presents the island once at launch, then lets the hover behavior take over.
     func showInitially() {
-        let screen = screenUnderMouse() ?? NSScreen.main ?? NSScreen.screens.first
-        showPanel(on: screen, keepAlive: 5)
+        showPanel(on: preferredScreen(), keepAlive: 5)
     }
 
     // MARK: - Setup
@@ -89,28 +116,39 @@ final class ShelfController: NSObject {
         let hostingView = FirstMouseHostingView(
             rootView: ShelfView(
                 model: model,
+                nowPlaying: nowPlaying,
+                timer: timer,
                 onAddFiles: { [weak self] in
                     self?.presentOpenPanel()
-                })
+                },
+                onQuickLook: { [weak self] item in
+                    self?.presentQuickLook(for: [item])
+                },
+                onShare: { [weak self] items in
+                    self?.presentSharePicker(for: items.map(\.url))
+                },
+                onToggleTimerBar: { [weak self] in
+                    self?.toggleTimerBar()
+                },
+                onToggleMediaBar: { [weak self] in
+                    self?.toggleMediaBar()
+                },
+                onResetTimer: { [weak self] in
+                    self?.resetTimer()
+                }
+            )
         )
         hostingView.sizingOptions = []
 
         panel.contentView = hostingView
 
-        if let screen = NSScreen.main {
+        if let screen = preferredScreen() {
             activeScreen = screen
             updateScreenMetrics(on: screen)
-            let size = ShelfLayout.windowSize(
-                forItemCount: model.items.count,
-                topInset: model.topInset
-            )
+            let size = currentWindowSize()
             panel.setContentSize(size)
 
-            let frame = panelFrame(
-                forItemCount: model.items.count,
-                topInset: model.topInset,
-                on: screen
-            )
+            let frame = panelFrame(size: size, on: screen)
             panel.setFrame(frame, display: false)
         }
     }
@@ -131,16 +169,79 @@ final class ShelfController: NSObject {
         statusItem = item
     }
 
+    private func configureHotkey() {
+        let manager = GlobalHotkeyManager { [weak self] in
+            self?.togglePanel()
+        }
+        manager.setEnabled(model.globalHotkeyEnabled)
+        hotkeyManager = manager
+    }
+
+    private func configureKeyMonitor() {
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard let self else { return event }
+            // Spacebar triggers Quick Look when the shelf panel is open.
+            if event.keyCode == 49, self.panel.isVisible, self.model.isExpanded {
+                let targets = self.model.selectedItems.isEmpty
+                    ? self.model.items.prefix(1).map { $0 }
+                    : self.model.selectedItems
+                if !targets.isEmpty {
+                    self.presentQuickLook(for: targets)
+                    return nil
+                }
+            }
+            return event
+        }
+    }
+
     private func observeModel() {
         previousItemIDs = Set(model.items.map(\.id))
 
-        itemsCancellable = model.$items
+        model.$items
             .dropFirst()
             .sink { [weak self] items in
                 Task { @MainActor in
                     self?.handleItemsChange(items)
                 }
             }
+            .store(in: &cancellables)
+
+        model.$selectedIDs
+            .dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.updatePanelSize(animated: true)
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$isTimerBarVisible
+            .dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.updatePanelSize(animated: true)
+                }
+            }
+            .store(in: &cancellables)
+
+        nowPlaying.$items
+            .dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.updatePanelSize(animated: true)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        timer.$remainingSeconds
+            .dropFirst()
+            .sink { [weak self] _ in
+                Task { @MainActor in
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func handleItemsChange(_ items: [ShelfItem]) {
@@ -153,6 +254,30 @@ final class ShelfController: NSObject {
         }
 
         updatePanelSize(animated: true)
+        syncCollapsedPeekVisibility()
+    }
+
+    private var shouldPeekWhenCollapsed: Bool {
+        !model.items.isEmpty || timer.isActive || nowPlaying.items.contains(where: \.state.isPlaying)
+    }
+
+    private func syncCollapsedPeekVisibility() {
+        guard isStarted, !model.isExpanded, !isHiding else { return }
+
+        if shouldPeekWhenCollapsed {
+            if !panel.isVisible {
+                if let screen = activeScreen ?? preferredScreen() {
+                    activeScreen = screen
+                    updateScreenMetrics(on: screen)
+                    panel.ignoresMouseEvents = true
+                    panel.alphaValue = 1
+                    panel.setFrame(panelFrame(size: currentWindowSize(), on: screen), display: false)
+                    panel.orderFrontRegardless()
+                }
+            }
+        } else if panel.isVisible {
+            panel.orderOut(nil)
+        }
     }
 
     /// Keeps the island visible for a moment after a new item is added, even
@@ -223,27 +348,27 @@ final class ShelfController: NSObject {
         guard isStarted, !isHiding else { return }
 
         let mouseLocation = NSEvent.mouseLocation
-        guard let screen = screen(containing: mouseLocation) else { return }
+        guard let screen = hoverScreen(containing: mouseLocation) else { return }
 
-        let isInHotZone = hotZone(on: screen).contains(mouseLocation)
+        let isMouseButtonDown = (NSEvent.pressedMouseButtons & 1) != 0
+        let isInHotZone = hotZone(on: screen, expandedForDrag: isMouseButtonDown).contains(mouseLocation)
 
         if !isInHotZone {
             suppressReopen = false
         }
 
-        guard panel.isVisible else {
+        guard panel.isVisible && model.isExpanded else {
             guard !suppressReopen, isInHotZone else { return }
             showPanel(on: screen)
             return
         }
 
-        if isTrackingMenu {
+        if isTrackingMenu || QLPreviewPanel.shared().isVisible {
             lastInsideDate = Date()
             return
         }
 
         let isInsideBubble = currentBubbleRect().insetBy(dx: -6, dy: -6).contains(mouseLocation)
-        let isMouseButtonDown = NSEvent.pressedMouseButtons != 0
 
         // Only the island itself should catch clicks; the transparent padding
         // around it must stay click-through.
@@ -262,9 +387,25 @@ final class ShelfController: NSObject {
         }
     }
 
-    /// The notch, or the compact island on displays without one.
-    private func hotZone(on screen: NSScreen) -> NSRect {
+    /// The notch, or an expanded top-center target while dragging a file.
+    private func hotZone(on screen: NSScreen, expandedForDrag: Bool) -> NSRect {
         let size = compactSize(on: screen)
+        let width = expandedForDrag ? ShelfLayout.expandedWidth : size.width
+        let height = expandedForDrag ? max(size.height + 24, 56) : size.height
+
+        return NSRect(
+            x: screen.frame.midX - (width / 2),
+            y: screen.frame.maxY - height,
+            width: width,
+            height: height
+        )
+    }
+
+    /// The fully expanded island rectangle.
+    private func currentBubbleRect() -> NSRect {
+        guard let screen = activeScreen else { return .zero }
+
+        let size = currentWindowSize()
 
         return NSRect(
             x: screen.frame.midX - (size.width / 2),
@@ -274,20 +415,13 @@ final class ShelfController: NSObject {
         )
     }
 
-    /// The fully expanded island rectangle.
-    private func currentBubbleRect() -> NSRect {
-        guard let screen = activeScreen else { return .zero }
-
-        let size = ShelfLayout.windowSize(
+    private func currentWindowSize() -> CGSize {
+        ShelfLayout.windowSize(
             forItemCount: model.items.count,
-            topInset: model.topInset
-        )
-
-        return NSRect(
-            x: screen.frame.midX - (size.width / 2),
-            y: screen.frame.maxY - size.height,
-            width: size.width,
-            height: size.height
+            topInset: model.topInset,
+            mediaCount: model.isMediaBarVisible ? nowPlaying.items.count : 0,
+            hasTimer: model.isTimerBarVisible || timer.isActive,
+            hasSelection: model.hasMultipleSelection
         )
     }
 
@@ -327,12 +461,31 @@ final class ShelfController: NSObject {
         }
     }
 
-    private func screen(containing point: NSPoint) -> NSScreen? {
-        NSScreen.screens.first { $0.frame.contains(point) }
+    private func primaryScreen() -> NSScreen? {
+        NSScreen.screens.first { $0.auxiliaryTopLeftArea != nil } ?? NSScreen.main ?? NSScreen.screens.first
     }
 
-    private func screenUnderMouse() -> NSScreen? {
-        screen(containing: NSEvent.mouseLocation)
+    private func preferredScreen() -> NSScreen? {
+        switch model.multiMonitorBehavior {
+        case .followCursor:
+            return screen(containing: NSEvent.mouseLocation) ?? primaryScreen()
+        case .primaryOnly:
+            return primaryScreen()
+        }
+    }
+
+    private func hoverScreen(containing point: NSPoint) -> NSScreen? {
+        switch model.multiMonitorBehavior {
+        case .followCursor:
+            return screen(containing: point)
+        case .primaryOnly:
+            guard let primary = primaryScreen(), primary.frame.contains(point) else { return nil }
+            return primary
+        }
+    }
+
+    private func screen(containing point: NSPoint) -> NSScreen? {
+        NSScreen.screens.first { $0.frame.contains(point) }
     }
 
     // MARK: - Panel presentation
@@ -340,22 +493,17 @@ final class ShelfController: NSObject {
     private func showPanel(on screen: NSScreen? = nil, keepAlive: TimeInterval? = nil) {
         guard !isHiding else { return }
 
-        guard let targetScreen = screen ?? activeScreen ?? screenUnderMouse() ?? NSScreen.main else {
+        guard let targetScreen = screen ?? activeScreen ?? preferredScreen() else {
             return
         }
 
         activeScreen = targetScreen
         updateScreenMetrics(on: targetScreen)
-        let inset = model.topInset
         suppressReopen = false
         lastInsideDate = Date()
         keepAliveUntil = keepAlive.map { Date().addingTimeInterval($0) }
 
-        let targetFrame = panelFrame(
-            forItemCount: model.items.count,
-            topInset: inset,
-            on: targetScreen
-        )
+        let targetFrame = panelFrame(size: currentWindowSize(), on: targetScreen)
 
         if panel.isVisible {
             panel.ignoresMouseEvents = false
@@ -405,7 +553,9 @@ final class ShelfController: NSObject {
 
         guard animated else {
             model.isExpanded = false
-            panel.orderOut(nil)
+            if !shouldPeekWhenCollapsed {
+                panel.orderOut(nil)
+            }
             isHiding = false
             return
         }
@@ -417,35 +567,57 @@ final class ShelfController: NSObject {
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.closeDuration)
             guard let self, self.isHiding else { return }
-            self.panel.orderOut(nil)
+            if !self.shouldPeekWhenCollapsed {
+                self.panel.orderOut(nil)
+            }
             self.isHiding = false
         }
     }
 
+    /// Toggles the timer bar and resizes the panel in the same turn.
+    ///
+    /// Resizing only via the deferred Combine sink (`$isTimerBarVisible`)
+    /// applied the new height one tick after SwiftUI had already inserted
+    /// the bar into the old, shorter panel, so the presets visibly slid
+    /// down while the window caught up. Resizing synchronously right after
+    /// the toggle (the stored value is already updated at this point)
+    /// makes the resize and the SwiftUI layout land in a single frame.
+    private func toggleTimerBar() {
+        model.isTimerBarVisible.toggle()
+        updatePanelSize(animated: false)
+    }
+
+    private func toggleMediaBar() {
+        model.isMediaBarVisible.toggle()
+        updatePanelSize(animated: false)
+    }
+
+    /// Deletes the timer and resizes the panel in the same turn.
+    ///
+    /// Deleting can drop `hasTimer` (bar flag off + timer was the only
+    /// reason it was shown), and no publisher watches that transition:
+    /// `$remainingSeconds` only syncs peek visibility. Without this
+    /// synchronous resize the window stayed one bar taller than the
+    /// SwiftUI content, leaving a gap at the top when the popup shrank
+    /// back to the notch. The stored `remainingSeconds` is already
+    /// updated here, so `currentWindowSize()` sees the new height.
+    private func resetTimer() {
+        timer.reset()
+        updatePanelSize(animated: false)
+    }
+
     private func updatePanelSize(animated: Bool) {
-        let screen = activeScreen ?? panel.screen ?? NSScreen.main
+        let screen = activeScreen ?? panel.screen ?? preferredScreen()
         guard let screen else { return }
 
         activeScreen = screen
         updateScreenMetrics(on: screen)
 
-        let targetFrame = panelFrame(
-            forItemCount: model.items.count,
-            topInset: model.topInset,
-            on: screen
-        )
+        let targetFrame = panelFrame(size: currentWindowSize(), on: screen)
 
         guard panel.frame != targetFrame else { return }
 
-        if panel.isVisible, animated {
-            NSAnimationContext.runAnimationGroup { context in
-                context.duration = 0.2
-                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
-                panel.animator().setFrame(targetFrame, display: true)
-            }
-        } else {
-            panel.setFrame(targetFrame, display: panel.isVisible)
-        }
+        panel.setFrame(targetFrame, display: panel.isVisible)
     }
 
     private func handleScreenChange() {
@@ -456,16 +628,47 @@ final class ShelfController: NSObject {
     }
 
     /// Positions the island flush with the top edge of the screen.
-    private func panelFrame(
-        forItemCount count: Int,
-        topInset: CGFloat,
-        on screen: NSScreen
-    ) -> NSRect {
-        let size = ShelfLayout.windowSize(forItemCount: count, topInset: topInset)
+    private func panelFrame(size: CGSize, on screen: NSScreen) -> NSRect {
         let x = (screen.frame.midX - (size.width / 2)).rounded(.down)
         let y = (screen.frame.maxY - size.height).rounded(.down)
 
         return NSRect(x: x, y: y, width: size.width, height: size.height)
+    }
+
+    // MARK: - Quick Look & Share
+
+    func presentQuickLook(for items: [ShelfItem]) {
+        let urls = items.map(\.url)
+        guard !urls.isEmpty else { return }
+
+        quickLookURLs = urls
+        extendKeepAlive(for: 2.0)
+
+        guard let qlPanel = QLPreviewPanel.shared() else { return }
+        if qlPanel.isVisible {
+            qlPanel.reloadData()
+        } else {
+            qlPanel.dataSource = self
+            qlPanel.delegate = self
+            NSApp.activate(ignoringOtherApps: true)
+            qlPanel.makeKeyAndOrderFront(nil)
+        }
+    }
+
+    func numberOfPreviewItems(in panel: QLPreviewPanel!) -> Int {
+        quickLookURLs.count
+    }
+
+    func previewPanel(_ panel: QLPreviewPanel!, previewItemAt index: Int) -> (any QLPreviewItem)! {
+        quickLookURLs[index] as NSURL
+    }
+
+    private func presentSharePicker(for urls: [URL]) {
+        guard !urls.isEmpty, let view = panel.contentView else { return }
+        extendKeepAlive(for: 3.0)
+        let picker = NSSharingServicePicker(items: urls)
+        let anchor = NSRect(x: view.bounds.midX - 1, y: view.bounds.midY, width: 2, height: 2)
+        picker.show(relativeTo: anchor, of: view, preferredEdge: .minY)
     }
 
     // MARK: - Status item
@@ -485,20 +688,16 @@ final class ShelfController: NSObject {
     }
 
     private func togglePanel() {
-        if panel.isVisible {
+        if panel.isVisible && model.isExpanded {
             hidePanel(suppressReopen: true)
         } else {
-            showPanel(on: screenUnderMouse() ?? NSScreen.main, keepAlive: 4)
+            showPanel(on: preferredScreen(), keepAlive: 4)
         }
     }
 
     private func presentStatusMenu() {
         guard let item = statusItem, let button = item.button else { return }
 
-        // Presenting through the status item itself lets AppKit position and
-        // track the menu correctly at the top edge of the screen. The menu is
-        // only assigned for this presentation so plain left-clicks keep
-        // toggling the shelf instead of opening the menu.
         item.menu = buildStatusMenu()
         button.performClick(nil)
         item.menu = nil
@@ -510,7 +709,7 @@ final class ShelfController: NSObject {
         menu.autoenablesItems = false
 
         let toggleItem = NSMenuItem(
-            title: panel.isVisible ? strings.closeShelf : strings.openShelf,
+            title: (panel.isVisible && model.isExpanded) ? strings.closeShelf : strings.openShelf,
             action: #selector(toggleFromStatusMenu),
             keyEquivalent: ""
         )
@@ -542,6 +741,61 @@ final class ShelfController: NSObject {
 
         menu.addItem(.separator())
 
+        // Appearance submenu
+        let appearanceItem = NSMenuItem(title: strings.appearanceMenuTitle, action: nil, keyEquivalent: "")
+        let appearanceMenu = NSMenu()
+        appearanceMenu.autoenablesItems = false
+
+        let pureBlackItem = menuItem(title: strings.pureBlack, action: #selector(selectPureBlack))
+        pureBlackItem.state = model.appearance == .pureBlack ? .on : .off
+        appearanceMenu.addItem(pureBlackItem)
+
+        let glassItem = menuItem(title: strings.frostedGlass, action: #selector(selectFrostedGlass))
+        glassItem.state = model.appearance == .frostedGlass ? .on : .off
+        appearanceMenu.addItem(glassItem)
+
+        if #available(macOS 26.0, *) {
+            let liquidGlassItem = menuItem(title: strings.liquidGlass, action: #selector(selectLiquidGlass))
+            liquidGlassItem.state = model.appearance == .liquidGlass ? .on : .off
+            appearanceMenu.addItem(liquidGlassItem)
+        }
+
+        appearanceItem.submenu = appearanceMenu
+        menu.addItem(appearanceItem)
+
+        // Multi-monitor submenu
+        let monitorItem = NSMenuItem(title: strings.multiMonitorMenuTitle, action: nil, keyEquivalent: "")
+        let monitorMenu = NSMenu()
+        monitorMenu.autoenablesItems = false
+
+        let followItem = menuItem(title: strings.followCursorScreen, action: #selector(selectFollowCursor))
+        followItem.state = model.multiMonitorBehavior == .followCursor ? .on : .off
+        monitorMenu.addItem(followItem)
+
+        let primaryItem = menuItem(title: strings.primaryScreenOnly, action: #selector(selectPrimaryOnly))
+        primaryItem.state = model.multiMonitorBehavior == .primaryOnly ? .on : .off
+        monitorMenu.addItem(primaryItem)
+
+        monitorItem.submenu = monitorMenu
+        menu.addItem(monitorItem)
+
+        // Global hotkey & Launch at login
+        let hotkeyItem = menuItem(title: strings.globalHotkeyMenuTitle, action: #selector(toggleGlobalHotkey))
+        hotkeyItem.state = model.globalHotkeyEnabled ? .on : .off
+        menu.addItem(hotkeyItem)
+
+        let loginItem = menuItem(title: strings.launchAtLoginMenuTitle, action: #selector(toggleLaunchAtLogin))
+        loginItem.state = model.launchAtLoginEnabled ? .on : .off
+        menu.addItem(loginItem)
+
+        let animateMusicItem = menuItem(
+            title: strings.animateMusicMenuTitle,
+            action: #selector(toggleAnimateMusicVisualizer)
+        )
+        animateMusicItem.state = model.animateMusicVisualizer ? .on : .off
+        menu.addItem(animateMusicItem)
+
+        // Language submenu
         let languageItem = NSMenuItem(
             title: strings.languageMenuTitle,
             action: nil,
@@ -607,6 +861,42 @@ final class ShelfController: NSObject {
         model.clear()
     }
 
+    @objc private func selectPureBlack() {
+        model.setAppearance(.pureBlack)
+    }
+
+    @objc private func selectFrostedGlass() {
+        model.setAppearance(.frostedGlass)
+    }
+
+    @objc private func selectLiquidGlass() {
+        model.setAppearance(.liquidGlass)
+    }
+
+    @objc private func selectFollowCursor() {
+        model.setMultiMonitorBehavior(.followCursor)
+        updatePanelSize(animated: false)
+    }
+
+    @objc private func selectPrimaryOnly() {
+        model.setMultiMonitorBehavior(.primaryOnly)
+        updatePanelSize(animated: false)
+    }
+
+    @objc private func toggleGlobalHotkey() {
+        let next = !model.globalHotkeyEnabled
+        model.setGlobalHotkeyEnabled(next)
+        hotkeyManager?.setEnabled(next)
+    }
+
+    @objc private func toggleLaunchAtLogin() {
+        model.setLaunchAtLoginEnabled(!model.launchAtLoginEnabled)
+    }
+
+    @objc private func toggleAnimateMusicVisualizer() {
+        model.setAnimateMusicVisualizer(!model.animateMusicVisualizer)
+    }
+
     @objc private func quitFromStatusMenu() {
         NSApp.terminate(nil)
     }
@@ -626,7 +916,7 @@ final class ShelfController: NSObject {
     }
 
     private func presentOpenPanel() {
-        let wasVisible = panel.isVisible
+        let wasVisible = panel.isVisible && model.isExpanded
         hidePanel(animated: false)
 
         NSApp.activate()
@@ -645,13 +935,13 @@ final class ShelfController: NSObject {
 
         guard response == .OK, !openPanel.urls.isEmpty else {
             if wasVisible {
-                showPanel(on: screenUnderMouse() ?? NSScreen.main, keepAlive: 2)
+                showPanel(on: preferredScreen(), keepAlive: 2)
             }
             return
         }
 
         model.add(urls: openPanel.urls)
-        showPanel(on: screenUnderMouse() ?? NSScreen.main, keepAlive: 4)
+        showPanel(on: preferredScreen(), keepAlive: 4)
     }
 
     // MARK: - Help

@@ -61,6 +61,14 @@ struct AppStrings: Sendable {
 
     var open: String { isTurkish ? "Aç" : "Open" }
 
+    var quickLook: String { isTurkish ? "Göz At (Quick Look)" : "Quick Look" }
+
+    var share: String { isTurkish ? "Paylaş…" : "Share…" }
+
+    var pin: String { isTurkish ? "Sabitle" : "Pin" }
+
+    var unpin: String { isTurkish ? "Sabitlemeyi Kaldır" : "Unpin" }
+
     var revealInFinder: String { isTurkish ? "Finder'da Göster" : "Reveal in Finder" }
 
     var copy: String { isTurkish ? "Kopyala" : "Copy" }
@@ -72,6 +80,34 @@ struct AppStrings: Sendable {
     var removeFromShelf: String { isTurkish ? "Raftan Kaldır" : "Remove from Shelf" }
 
     var folder: String { isTurkish ? "Klasör" : "Folder" }
+
+    // MARK: - Multi-selection & ZIP
+
+    func selectedCountText(_ count: Int) -> String {
+        isTurkish ? "\(count) seçili" : "\(count) selected"
+    }
+
+    var zipSelected: String { isTurkish ? "ZIP'le" : "ZIP" }
+
+    var dragSelected: String { isTurkish ? "Sürükle" : "Drag" }
+
+    var removeSelected: String { isTurkish ? "Kaldır" : "Remove" }
+
+    var archiveCreated: String { isTurkish ? "ZIP arşivi oluşturuldu" : "ZIP archive created" }
+
+    var archiveFailed: String { isTurkish ? "ZIP arşivi oluşturulamadı" : "Couldn't create ZIP archive" }
+
+    // MARK: - Timer & Media
+
+    var timerTitle: String { isTurkish ? "Zamanlayıcı" : "Timer" }
+
+    var timerFinished: String { isTurkish ? "Süre doldu!" : "Timer finished!" }
+
+    var previousTrack: String { isTurkish ? "Önceki Parça" : "Previous Track" }
+
+    var playPause: String { isTurkish ? "Oynat / Duraklat" : "Play / Pause" }
+
+    var nextTrack: String { isTurkish ? "Sonraki Parça" : "Next Track" }
 
     // MARK: - Toasts
 
@@ -97,6 +133,14 @@ struct AppStrings: Sendable {
 
     var shelfCleared: String { isTurkish ? "Raf temizlendi" : "Shelf cleared" }
 
+    var pinnedItemsKept: String {
+        isTurkish ? "Sabitlenen öğeler korundu" : "Pinned items kept"
+    }
+
+    var itemPinned: String { isTurkish ? "Öğe sabitlendi" : "Item pinned" }
+
+    var itemUnpinned: String { isTurkish ? "Sabitleme kaldırıldı" : "Item unpinned" }
+
     var cutDone: String { isTurkish ? "Kesildi" : "Cut" }
 
     var clipboardWriteFailed: String {
@@ -104,7 +148,7 @@ struct AppStrings: Sendable {
     }
 
     var noFilesOnClipboard: String {
-        isTurkish ? "Panoda dosya yok" : "No files on the clipboard"
+        isTurkish ? "Panoda dosya, görsel veya metin yok" : "No files, images, or text on the clipboard"
     }
 
     // MARK: - Status item menu
@@ -116,6 +160,32 @@ struct AppStrings: Sendable {
     var addFiles: String { isTurkish ? "Dosya Ekle…" : "Add Files…" }
 
     var clearShelf: String { isTurkish ? "Rafı Temizle" : "Clear Shelf" }
+
+    var appearanceMenuTitle: String { isTurkish ? "Görünüm" : "Appearance" }
+
+    var pureBlack: String { isTurkish ? "Tam Siyah" : "Pure Black" }
+
+    var frostedGlass: String { isTurkish ? "Buzlu Cam" : "Frosted Glass" }
+
+    var liquidGlass: String { "Liquid Glass" }
+
+    var multiMonitorMenuTitle: String { isTurkish ? "Çoklu Ekran" : "Multi-Monitor" }
+
+    var followCursorScreen: String { isTurkish ? "İmlecin Olduğu Ekran" : "Follow Cursor" }
+
+    var primaryScreenOnly: String { isTurkish ? "Yalnızca Ana Ekran" : "Primary Screen Only" }
+
+    var globalHotkeyMenuTitle: String {
+        isTurkish ? "Kısayol (⌥Space)" : "Global Shortcut (⌥Space)"
+    }
+
+    var launchAtLoginMenuTitle: String {
+        isTurkish ? "Başlangıçta Çalıştır" : "Launch at Login"
+    }
+
+    var animateMusicMenuTitle: String {
+        isTurkish ? "Müzik İkonunu Canlandır" : "Animate Music Icon"
+    }
 
     var languageMenuTitle: String { isTurkish ? "Dil" : "Language" }
 

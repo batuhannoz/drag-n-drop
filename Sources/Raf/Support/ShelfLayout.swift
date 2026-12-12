@@ -19,12 +19,16 @@ enum ShelfLayout {
     static let minimumCompactHeight: CGFloat = 12
 
     static let headerHeight: CGFloat = 44
+    static let mediaBarHeight: CGFloat = 48
+    static let timerBarHeight: CGFloat = 38
+    static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
     static let rowHeight: CGFloat = 44
     static let rowSpacing: CGFloat = 2
     static let listPadding: CGFloat = 8
     static let maximumListHeight: CGFloat = 320
     static let emptyListHeight: CGFloat = 152
+    static let peekWingWidth: CGFloat = 54
 
     /// The height of the scrollable list area for a given number of items.
     static func listHeight(forItemCount count: Int) -> CGFloat {
@@ -36,21 +40,59 @@ enum ShelfLayout {
         return min(padded, maximumListHeight)
     }
 
-    /// The full panel height, including the header, footer, and dividers.
-    static func panelHeight(forItemCount count: Int) -> CGFloat {
-        headerHeight + 1 + listHeight(forItemCount: count) + 1 + footerHeight
+    /// The full panel height, including the header, optional bars, footer, and dividers.
+    static func panelHeight(
+        forItemCount count: Int,
+        mediaCount: Int = 0,
+        hasTimer: Bool = false,
+        hasSelection: Bool = false
+    ) -> CGFloat {
+        var height = headerHeight + 1 + listHeight(forItemCount: count) + 1 + footerHeight
+        if mediaCount > 0 {
+            height += CGFloat(mediaCount) * mediaBarHeight + 1
+        }
+        if hasTimer {
+            height += timerBarHeight + 1
+        }
+        if hasSelection {
+            height += selectionBarHeight + 1
+        }
+        return height
     }
 
     /// The height of the black island, including the menu bar/notch inset.
-    static func bubbleHeight(forItemCount count: Int, topInset: CGFloat) -> CGFloat {
-        topInset + panelHeight(forItemCount: count)
+    static func bubbleHeight(
+        forItemCount count: Int,
+        topInset: CGFloat,
+        mediaCount: Int = 0,
+        hasTimer: Bool = false,
+        hasSelection: Bool = false
+    ) -> CGFloat {
+        topInset + panelHeight(
+            forItemCount: count,
+            mediaCount: mediaCount,
+            hasTimer: hasTimer,
+            hasSelection: hasSelection
+        )
     }
 
     /// The window exactly matches the island; there is no shadow padding.
-    static func windowSize(forItemCount count: Int, topInset: CGFloat) -> CGSize {
+    static func windowSize(
+        forItemCount count: Int,
+        topInset: CGFloat,
+        mediaCount: Int = 0,
+        hasTimer: Bool = false,
+        hasSelection: Bool = false
+    ) -> CGSize {
         CGSize(
             width: expandedWidth,
-            height: bubbleHeight(forItemCount: count, topInset: topInset)
+            height: bubbleHeight(
+                forItemCount: count,
+                topInset: topInset,
+                mediaCount: mediaCount,
+                hasTimer: hasTimer,
+                hasSelection: hasSelection
+            )
         )
     }
 

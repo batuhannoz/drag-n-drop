@@ -17,8 +17,11 @@ struct ShelfToast: Identifiable, Equatable {
 @MainActor
 final class ShelfModel: ObservableObject {
     @Published private(set) var items: [ShelfItem] = []
+    @Published private(set) var selectedIDs: Set<String> = []
     @Published var isDropTargeted = false
     @Published var isExpanded = false
+    @Published var isTimerBarVisible = false
+    @Published var isMediaBarVisible = true
     @Published var topInset: CGFloat = ShelfLayout.minimumTopInset
     @Published var compactSize = CGSize(
         width: ShelfLayout.fallbackCompactWidth,
@@ -28,17 +31,53 @@ final class ShelfModel: ObservableObject {
 
     /// The UI language. English by default; changeable from the status menu.
     @Published private(set) var language: AppLanguage
+    @Published private(set) var appearance: IslandAppearance
+    @Published private(set) var multiMonitorBehavior: MultiMonitorBehavior
+    @Published private(set) var globalHotkeyEnabled: Bool
+    @Published var launchAtLoginEnabled: Bool
+    @Published private(set) var animateMusicVisualizer: Bool
 
     private static let storageKey = "raf.shelf.paths.v1"
+    private static let pinnedKey = "raf.shelf.pinned.v1"
     private static let languageKey = "raf.language.v1"
+    private static let appearanceKey = "raf.appearance.v1"
+    private static let multiMonitorKey = "raf.multiMonitor.v1"
+    private static let hotkeyKey = "raf.globalHotkey.v1"
+    private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
 
     private let defaults: UserDefaults
+    private var lastSelectedID: String?
     private var toastTask: Task<Void, Never>?
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
         let storedLanguage = defaults.string(forKey: Self.languageKey)
         self.language = storedLanguage.flatMap(AppLanguage.init(rawValue:)) ?? .english
+
+        let storedAppearance = defaults.string(forKey: Self.appearanceKey)
+        let parsedAppearance = storedAppearance.flatMap(IslandAppearance.init(rawValue:)) ?? .pureBlack
+        if #unavailable(macOS 26.0), parsedAppearance == .liquidGlass {
+            self.appearance = .pureBlack
+        } else {
+            self.appearance = parsedAppearance
+        }
+
+        let storedMultiMonitor = defaults.string(forKey: Self.multiMonitorKey)
+        self.multiMonitorBehavior =
+            storedMultiMonitor.flatMap(MultiMonitorBehavior.init(rawValue:)) ?? .followCursor
+        if defaults.object(forKey: Self.animateMusicVisualizerKey) == nil {
+            self.animateMusicVisualizer = true
+        } else {
+            self.animateMusicVisualizer = defaults.bool(forKey: Self.animateMusicVisualizerKey)
+        }
+
+        if defaults.object(forKey: Self.hotkeyKey) == nil {
+            self.globalHotkeyEnabled = true
+        } else {
+            self.globalHotkeyEnabled = defaults.bool(forKey: Self.hotkeyKey)
+        }
+
+        self.launchAtLoginEnabled = LaunchAtLoginManager.isEnabled
         restore()
     }
 
@@ -54,7 +93,41 @@ final class ShelfModel: ObservableObject {
 
         language = newLanguage
         defaults.set(newLanguage.rawValue, forKey: Self.languageKey)
-        items = items.compactMap { ShelfItem.make(url: $0.url, language: newLanguage) }
+        items = items.compactMap {
+            ShelfItem.make(url: $0.url, language: newLanguage, isPinned: $0.isPinned)
+        }
+    }
+
+    func setAppearance(_ newAppearance: IslandAppearance) {
+        guard appearance != newAppearance else { return }
+        appearance = newAppearance
+        defaults.set(newAppearance.rawValue, forKey: Self.appearanceKey)
+    }
+
+    func setMultiMonitorBehavior(_ newBehavior: MultiMonitorBehavior) {
+        guard multiMonitorBehavior != newBehavior else { return }
+        multiMonitorBehavior = newBehavior
+        defaults.set(newBehavior.rawValue, forKey: Self.multiMonitorKey)
+    }
+
+    func setAnimateMusicVisualizer(_ enabled: Bool) {
+        guard animateMusicVisualizer != enabled else { return }
+        animateMusicVisualizer = enabled
+        defaults.set(enabled, forKey: Self.animateMusicVisualizerKey)
+    }
+
+    func setGlobalHotkeyEnabled(_ enabled: Bool) {
+        guard globalHotkeyEnabled != enabled else { return }
+        globalHotkeyEnabled = enabled
+        defaults.set(enabled, forKey: Self.hotkeyKey)
+    }
+
+    func setLaunchAtLoginEnabled(_ enabled: Bool) {
+        if LaunchAtLoginManager.setEnabled(enabled) {
+            launchAtLoginEnabled = enabled
+        } else {
+            launchAtLoginEnabled = LaunchAtLoginManager.isEnabled
+        }
     }
 
     var isEmpty: Bool {
@@ -65,7 +138,48 @@ final class ShelfModel: ObservableObject {
         strings.countText(items.count)
     }
 
-    // MARK: - Adding and removing
+    var selectedItems: [ShelfItem] {
+        items.filter { selectedIDs.contains($0.id) }
+    }
+
+    var hasMultipleSelection: Bool {
+        selectedIDs.count > 1
+    }
+
+    // MARK: - Selection
+
+    func select(_ item: ShelfItem, extending: Bool = false, range: Bool = false) {
+        if range, let anchorID = lastSelectedID,
+           let anchorIndex = items.firstIndex(where: { $0.id == anchorID }),
+           let targetIndex = items.firstIndex(where: { $0.id == item.id })
+        {
+            let lower = min(anchorIndex, targetIndex)
+            let upper = max(anchorIndex, targetIndex)
+            let rangeIDs = items[lower...upper].map(\.id)
+            if extending {
+                selectedIDs.formUnion(rangeIDs)
+            } else {
+                selectedIDs = Set(rangeIDs)
+            }
+        } else if extending {
+            if selectedIDs.contains(item.id) {
+                selectedIDs.remove(item.id)
+            } else {
+                selectedIDs.insert(item.id)
+            }
+            lastSelectedID = item.id
+        } else {
+            selectedIDs = [item.id]
+            lastSelectedID = item.id
+        }
+    }
+
+    func clearSelection() {
+        selectedIDs.removeAll()
+        lastSelectedID = nil
+    }
+
+    // MARK: - Adding, pinning, and removing
 
     func add(urls: [URL]) {
         guard !urls.isEmpty else { return }
@@ -98,8 +212,42 @@ final class ShelfModel: ObservableObject {
         )
     }
 
+    func addDroppedImage(_ image: NSImage) {
+        guard let url = SnippetStore.saveImage(image) else { return }
+        add(urls: [url])
+    }
+
+    func addDroppedText(_ text: String) {
+        guard let url = SnippetStore.saveText(text) else { return }
+        add(urls: [url])
+    }
+
+    func togglePin(_ item: ShelfItem) {
+        guard let index = items.firstIndex(where: { $0.id == item.id }) else { return }
+        items[index].isPinned.toggle()
+        let isPinned = items[index].isPinned
+        persist()
+        showToast(
+            isPinned ? strings.itemPinned : strings.itemUnpinned,
+            symbol: isPinned ? "pin.fill" : "pin.slash"
+        )
+    }
+
     func remove(_ item: ShelfItem) {
         items.removeAll { $0.id == item.id }
+        selectedIDs.remove(item.id)
+        if lastSelectedID == item.id {
+            lastSelectedID = nil
+        }
+        persist()
+        showToast(strings.removedFromShelf, symbol: "minus.circle.fill")
+    }
+
+    func removeSelected() {
+        let targets = selectedIDs
+        guard !targets.isEmpty else { return }
+        items.removeAll { targets.contains($0.id) }
+        clearSelection()
         persist()
         showToast(strings.removedFromShelf, symbol: "minus.circle.fill")
     }
@@ -107,9 +255,35 @@ final class ShelfModel: ObservableObject {
     func clear() {
         guard !items.isEmpty else { return }
 
-        items.removeAll()
+        let hasPinned = items.contains(where: \.isPinned)
+        items.removeAll { !$0.isPinned }
+        selectedIDs = selectedIDs.intersection(Set(items.map(\.id)))
         persist()
-        showToast(strings.shelfCleared, symbol: "trash.fill")
+
+        if hasPinned && !items.isEmpty {
+            showToast(strings.pinnedItemsKept, symbol: "pin.fill")
+        } else {
+            showToast(strings.shelfCleared, symbol: "trash.fill")
+        }
+    }
+
+    func zipSelected() {
+        let targets = selectedItems
+        guard !targets.isEmpty else { return }
+
+        let urls = targets.map(\.url)
+        Task.detached(priority: .userInitiated) {
+            let archiveURL = SnippetStore.createZipArchive(from: urls)
+            await MainActor.run { [weak self] in
+                guard let self else { return }
+                if let archiveURL {
+                    self.add(urls: [archiveURL])
+                    self.showToast(self.strings.archiveCreated, symbol: "doc.zipper")
+                } else {
+                    self.showToast(self.strings.archiveFailed, symbol: "exclamationmark.triangle.fill")
+                }
+            }
+        }
     }
 
     // MARK: - Clipboard
@@ -144,22 +318,40 @@ final class ShelfModel: ObservableObject {
 
     func pasteFromPasteboard() {
         let urls = Self.fileURLs(on: .general)
-
-        guard !urls.isEmpty else {
-            showToast(strings.noFilesOnClipboard, symbol: "doc.on.clipboard")
+        if !urls.isEmpty {
+            add(urls: urls)
             return
         }
 
-        add(urls: urls)
+        if let image = NSImage(pasteboard: .general),
+           let savedURL = SnippetStore.saveImage(image)
+        {
+            add(urls: [savedURL])
+            return
+        }
+
+        if let text = NSPasteboard.general.string(forType: .string),
+           let savedURL = SnippetStore.saveText(text)
+        {
+            add(urls: [savedURL])
+            return
+        }
+
+        showToast(strings.noFilesOnClipboard, symbol: "doc.on.clipboard")
     }
 
     // MARK: - Persistence
 
     private func restore() {
         guard let paths = defaults.stringArray(forKey: Self.storageKey) else { return }
+        let pinnedPaths = Set(defaults.stringArray(forKey: Self.pinnedKey) ?? [])
 
         let restored = paths.compactMap { path in
-            ShelfItem.make(url: URL(fileURLWithPath: path), language: language)
+            ShelfItem.make(
+                url: URL(fileURLWithPath: path),
+                language: language,
+                isPinned: pinnedPaths.contains(path)
+            )
         }
 
         items = restored
@@ -171,6 +363,7 @@ final class ShelfModel: ObservableObject {
 
     private func persist() {
         defaults.set(items.map(\.url.path), forKey: Self.storageKey)
+        defaults.set(items.filter(\.isPinned).map(\.url.path), forKey: Self.pinnedKey)
     }
 
     // MARK: - Helpers
@@ -203,7 +396,7 @@ final class ShelfModel: ObservableObject {
         }
     }
 
-    private func showToast(_ text: String, symbol: String) {
+    func showToast(_ text: String, symbol: String) {
         let toast = ShelfToast(text: text, symbol: symbol)
         self.toast = toast
         toastTask?.cancel()

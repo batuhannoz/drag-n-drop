@@ -9,15 +9,17 @@ struct ShelfItem: Identifiable, Hashable {
     let name: String
     let detail: String
     let icon: NSImage
+    var isPinned: Bool = false
 
     var id: String { url.path }
 
     static func == (lhs: ShelfItem, rhs: ShelfItem) -> Bool {
-        lhs.url == rhs.url
+        lhs.url == rhs.url && lhs.isPinned == rhs.isPinned
     }
 
     func hash(into hasher: inout Hasher) {
         hasher.combine(url)
+        hasher.combine(isPinned)
     }
 
     /// Creates a display model for an existing file URL.
@@ -26,7 +28,11 @@ struct ShelfItem: Identifiable, Hashable {
     /// the fallback folder detail shown when the system provides no type
     /// description.
     @MainActor
-    static func make(url: URL, language: AppLanguage = .english) -> ShelfItem? {
+    static func make(
+        url: URL,
+        language: AppLanguage = .english,
+        isPinned: Bool = false
+    ) -> ShelfItem? {
         let standardizedURL = url.standardizedFileURL
         var isDirectory: ObjCBool = false
 
@@ -66,6 +72,12 @@ struct ShelfItem: Identifiable, Hashable {
             }
         }
 
-        return ShelfItem(url: standardizedURL, name: name, detail: detail, icon: icon)
+        return ShelfItem(
+            url: standardizedURL,
+            name: name,
+            detail: detail,
+            icon: icon,
+            isPinned: isPinned
+        )
     }
 }

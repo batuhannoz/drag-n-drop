@@ -23,7 +23,7 @@ final class ShelfPanel: NSPanel {
         acceptsMouseMovedEvents = true
         ignoresMouseEvents = true
         level = .statusBar
-        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle]
+        collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
     }
 
     override var canBecomeKey: Bool { true }
