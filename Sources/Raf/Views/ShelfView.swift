@@ -96,7 +96,11 @@ struct ShelfView: View {
                 hasClipboard: hasClipboard,
                 hasChat: hasChat
             )
-            .frame(width: ShelfLayout.width, height: bubbleHeight)
+            .frame(
+                width: hasChat ? ShelfLayout.chatWidth : ShelfLayout.width,
+                height: bubbleHeight
+            )
+            .animation(.spring(response: 0.3, dampingFraction: 0.85), value: hasChat)
             .opacity(model.isExpanded ? 1 : 0)
 
             if !model.isExpanded && peekActive {
@@ -532,6 +536,10 @@ struct ShelfView: View {
                 .fill(Color.white.opacity(timer.isActive ? 0.22 : 0.08))
                 .frame(width: 28, height: 28)
 
+            Image(systemName: "timer")
+                .font(.system(size: 11.5, weight: .semibold))
+                .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.75))
+
             Menu {
                 if timer.isActive {
                     Button(timer.isRunning ? model.strings.pauseTimer : model.strings.resumeTimer) {
@@ -559,9 +567,7 @@ struct ShelfView: View {
                     onStartPomodoro()
                 }
             } label: {
-                Image(systemName: "timer")
-                    .font(.system(size: 11.5, weight: .semibold))
-                    .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.75))
+                Color.clear
                     .frame(width: 28, height: 28)
                     .contentShape(Circle())
             }
