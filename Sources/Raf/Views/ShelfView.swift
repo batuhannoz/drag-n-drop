@@ -96,11 +96,7 @@ struct ShelfView: View {
                 hasClipboard: hasClipboard,
                 hasChat: hasChat
             )
-            .frame(
-                width: hasChat ? ShelfLayout.chatWidth : ShelfLayout.width,
-                height: bubbleHeight
-            )
-            .animation(.easeInOut(duration: 0.22), value: hasChat)
+            .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
 
             if !model.isExpanded && peekActive {
@@ -117,8 +113,7 @@ struct ShelfView: View {
             }
         }
         .frame(
-            width: model.isExpanded
-                ? ShelfLayout.expandedWidth(hasIntelligenceChat: hasChat) : collapsedWidth,
+            width: model.isExpanded ? ShelfLayout.expandedWidth : collapsedWidth,
             height: model.isExpanded ? bubbleHeight : collapsedHeight,
             alignment: .top
         )
@@ -136,11 +131,7 @@ struct ShelfView: View {
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
-        .frame(
-            width: ShelfLayout.expandedWidth(hasIntelligenceChat: hasChat),
-            height: bubbleHeight,
-            alignment: .top
-        )
+        .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
     }
 
     private func bubbleBody(
@@ -402,7 +393,11 @@ struct ShelfView: View {
 
     private var intelligenceChatButton: some View {
         Button {
-            onToggleIntelligenceChat()
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                onToggleIntelligenceChat()
+            }
         } label: {
             Image(systemName: "sparkles")
                 .font(.system(size: 11.5, weight: .semibold))

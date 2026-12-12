@@ -6,17 +6,12 @@ import CoreGraphics
 /// so every measurement lives in one place.
 enum ShelfLayout {
     static let width: CGFloat = 408
-    static let chatWidth: CGFloat = 488
     static let topCornerRadius: CGFloat = 6
     static let bottomCornerRadius: CGFloat = 14
     static let minimumTopInset: CGFloat = 8
 
     static var expandedWidth: CGFloat {
         width + (topCornerRadius * 2)
-    }
-
-    static func expandedWidth(hasIntelligenceChat: Bool) -> CGFloat {
-        (hasIntelligenceChat ? chatWidth : width) + (topCornerRadius * 2)
     }
 
     /// Fallback size for displays without a physical notch.
@@ -109,7 +104,7 @@ enum ShelfLayout {
         CGSize(
             // A closed island with many widgets can be wider than the
             // expanded shelf; the window grows to fit it (centered).
-            width: max(expandedWidth(hasIntelligenceChat: hasIntelligenceChat), closedWidth),
+            width: max(expandedWidth, closedWidth),
             height: bubbleHeight(
                 forItemCount: count,
                 topInset: topInset,
