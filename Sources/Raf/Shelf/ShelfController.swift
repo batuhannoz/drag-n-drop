@@ -1130,7 +1130,19 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         guard panel.frame != targetFrame else { return }
 
-        panel.setFrame(targetFrame, display: panel.isVisible)
+        if animated, panel.isVisible {
+            // Animate the window in-step with the SwiftUI height animation
+            // (`.easeInOut(0.22)` on `bubbleHeight` in ShelfView). Resizing
+            // instantly while the content eased/springed to its new height
+            // is what made the island jump when an item was deleted.
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.22
+                context.timingFunction = CAMediaTimingFunction(name: .easeInEaseOut)
+                panel.animator().setFrame(targetFrame, display: true)
+            }
+        } else {
+            panel.setFrame(targetFrame, display: panel.isVisible)
+        }
     }
 
     private func handleScreenChange() {

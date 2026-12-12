@@ -159,6 +159,12 @@ struct ShelfView: View {
         .clipShape(IslandShape())
         .offset(x: model.isExpanded ? 0 : containerOffsetX)
         .animation(.easeInOut(duration: 0.25), value: islandWidth)
+        // Height changes (add/remove item, selection bar, ...) ease on this
+        // curve — matching the animated window resize in ShelfController.
+        // Being innermost, it also wins over the toast spring below, which
+        // previously sprang the height whenever a toast fired in the same
+        // transaction as a deletion, overshooting the island's bottom edge.
+        .animation(.easeInOut(duration: 0.22), value: bubbleHeight)
         .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
         .onDrop(
             of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
@@ -806,8 +812,10 @@ struct ShelfView: View {
     private var content: some View {
         if model.items.isEmpty {
             emptyState
+                .transition(.opacity)
         } else {
             itemList
+                .transition(.opacity)
         }
     }
 
@@ -847,10 +855,14 @@ struct ShelfView: View {
                             model.remove(item)
                         }
                     )
+                    .transition(.opacity)
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, ShelfLayout.listPadding)
+            // Remaining rows slide up to fill the gap when one is deleted
+            // (also when the height is capped and bubbleHeight is unchanged).
+            .animation(.easeInOut(duration: 0.22), value: model.items.map(\.id))
         }
     }
 
