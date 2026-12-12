@@ -905,7 +905,7 @@ struct IntelligenceChatView: View {
                         if !isError {
                             messageActionButton(
                                 systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
-                                title: copiedMessageID == message.id ? strings.copied : strings.copy
+                                help: copiedMessageID == message.id ? strings.copied : strings.copy
                             ) {
                                 copyMessage(message)
                             }
@@ -914,7 +914,7 @@ struct IntelligenceChatView: View {
                         if isLastAssistant {
                             messageActionButton(
                                 systemImage: "arrow.clockwise",
-                                title: strings.chatRegenerate
+                                help: strings.chatRegenerate
                             ) {
                                 regenerateLastReply()
                             }
@@ -1007,31 +1007,24 @@ struct IntelligenceChatView: View {
         return segments.isEmpty ? [.text(raw)] : segments
     }
 
-    /// Small labeled pill button in the action row under a response.
+    /// Small icon-only button in the action row under a response
+    /// (the label lives in the tooltip only).
     private func messageActionButton(
         systemImage: String,
-        title: String,
+        help: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            HStack(spacing: 4) {
-                Image(systemName: systemImage)
-                    .font(.system(size: 8.5, weight: .semibold))
-
-                Text(title)
-                    .font(.system(size: 9.5, weight: .medium))
-            }
-            .foregroundStyle(Color.white.opacity(0.65))
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Capsule().fill(Color.white.opacity(0.07)))
-            .overlay {
-                Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
-            }
-            .contentShape(Capsule())
+            Image(systemName: systemImage)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.6))
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Color.white.opacity(0.07)))
+                .contentShape(Circle())
         }
         .buttonStyle(.plain)
-        .help(title)
+        .help(help)
+        .accessibilityLabel(help)
     }
 
     private func copyMessage(_ message: IntelligenceChatMessage) {
