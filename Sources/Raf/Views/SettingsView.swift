@@ -288,13 +288,13 @@ struct SettingsView: View {
                             .foregroundStyle(.secondary)
                         Spacer()
                         Button(model.language == .turkish ? "Dans" : "Dance") {
-                            NotificationCenter.default.post(name: .rafTriggerIslandCatDance)
+                            NotificationCenter.default.post(name: .rafTriggerIslandCatDance, object: nil)
                         }
                         Button(model.language == .turkish ? "Sev" : "Pet") {
-                            NotificationCenter.default.post(name: .rafTriggerIslandCatPet)
+                            NotificationCenter.default.post(name: .rafTriggerIslandCatPet, object: nil)
                         }
                         Button(model.language == .turkish ? "Hediye" : "Gift") {
-                            NotificationCenter.default.post(name: .rafTriggerIslandCatGift)
+                            NotificationCenter.default.post(name: .rafTriggerIslandCatGift, object: nil)
                         }
                     }
                 }
