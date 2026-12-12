@@ -326,6 +326,23 @@ final class ShelfModel: ObservableObject {
 
     func setClosedIslandLayoutMode(_ mode: ClosedIslandLayoutMode) {
         guard closedIslandLayoutMode != mode else { return }
+
+        if mode == .custom {
+            // Seed the manual fields from the current automatic values
+            // (derived from the notch size), not from whatever custom
+            // values were saved before — switching to Custom starts from
+            // the balanced auto layout.
+            let seeded = ShelfLayout.autoClosedIslandGeometry(compactSize: compactSize)
+            closedWingWidth = min(160, max(0, Int(seeded.wingWidth.rounded())))
+            closedWingPadding = min(28, max(0, Int(seeded.outerInset.rounded())))
+            closedWidgetSpacing = min(24, max(0, Int(seeded.widgetSpacing.rounded())))
+            closedIslandHeight = min(96, max(0, Int(seeded.islandHeight.rounded())))
+            defaults.set(closedWingWidth, forKey: Self.closedWingWidthKey)
+            defaults.set(closedWingPadding, forKey: Self.closedWingPaddingKey)
+            defaults.set(closedWidgetSpacing, forKey: Self.closedWidgetSpacingKey)
+            defaults.set(closedIslandHeight, forKey: Self.closedIslandHeightKey)
+        }
+
         closedIslandLayoutMode = mode
         defaults.set(mode.rawValue, forKey: Self.closedIslandLayoutModeKey)
     }

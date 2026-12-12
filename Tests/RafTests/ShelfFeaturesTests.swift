@@ -376,7 +376,18 @@ struct ShelfFeaturesTests {
         #expect(model.closedIslandHeight == 96)
         // In auto mode the stored height is ignored: the notch height wins.
         #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
+
+        // Switching to custom seeds the fields from the automatic values,
+        // discarding the previously stored manual ones.
         model.setClosedIslandLayoutMode(.custom)
+        #expect(model.closedIslandHeight == 0)
+        #expect(
+            model.closedIslandGeometry.wingWidth
+                == ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize).wingWidth
+        )
+
+        model.setClosedIslandHeight(200)
+        #expect(model.closedIslandHeight == 96)
         #expect(model.closedDisplayHeight(compactHeight: 37) == 96)
         model.setClosedIslandHeight(20)
         #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
@@ -397,6 +408,12 @@ struct ShelfFeaturesTests {
 
         model.setClosedWingWidth(20)
         model.setClosedIslandLayoutMode(.custom)
+        // Seeded from auto values, not the previously stored 20.
+        #expect(
+            model.closedIslandGeometry.wingWidth
+                == ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize).wingWidth
+        )
+        model.setClosedWingWidth(20)
         model.completeOnboarding()
         #expect(model.closedIslandGeometry.wingWidth == 20)
 
