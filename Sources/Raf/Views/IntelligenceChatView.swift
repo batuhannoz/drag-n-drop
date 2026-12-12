@@ -697,14 +697,14 @@ struct IntelligenceChatView: View {
                     )
                     .fill(Color.accentColor)
                 }
-                .frame(maxWidth: 290, alignment: .trailing)
+                .frame(maxWidth: 320, alignment: .trailing)
             }
             .contextMenu {
                 forkHereButton(message)
             }
         } else {
             HStack(alignment: .top, spacing: 6) {
-                Text(text)
+                markdownText(text)
                     .font(.system(size: 11.5))
                     .foregroundStyle(
                         isError
@@ -724,7 +724,7 @@ struct IntelligenceChatView: View {
                         )
                         .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
                     }
-                    .frame(maxWidth: 290, alignment: .leading)
+                    .frame(maxWidth: 320, alignment: .leading)
 
                 if !isError {
                     Button {
@@ -749,6 +749,16 @@ struct IntelligenceChatView: View {
                 forkHereButton(message)
             }
         }
+    }
+
+    private func markdownText(_ raw: String) -> Text {
+        if let attributed = try? AttributedString(
+            markdown: raw,
+            options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace)
+        ) {
+            return Text(attributed)
+        }
+        return Text(raw)
     }
 
     private func forkHereButton(_ message: IntelligenceChatMessage) -> some View {

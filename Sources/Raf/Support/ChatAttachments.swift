@@ -61,7 +61,18 @@ enum ChatAttachmentExtractor {
             return truncated(recognized)
         }
 
-        if let type = UTType(filenameExtension: pathExtension), type.conforms(to: .text) {
+        let isTextExtension =
+            UTType(filenameExtension: pathExtension)?.conforms(to: .text) == true
+            || ["md", "markdown", "rst", "txt", "log", "yml", "yaml", "toml", "ini", "env"].contains(
+                pathExtension
+            )
+        let baseName = url.lastPathComponent.lowercased()
+        let isKnownExtensionlessText =
+            pathExtension.isEmpty
+            && ["readme", "license", "changelog", "contributing", "authors", "makefile", "dockerfile"]
+                .contains(where: { baseName.hasPrefix($0) })
+
+        if isTextExtension || isKnownExtensionlessText {
             let contents =
                 (try? String(contentsOf: url, encoding: .utf8))
                 ?? (try? String(contentsOf: url, encoding: .isoLatin1))

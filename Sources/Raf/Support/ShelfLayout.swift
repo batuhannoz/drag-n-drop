@@ -5,7 +5,7 @@ import CoreGraphics
 /// The SwiftUI hierarchy and the `NSWindow` must agree on the panel height,
 /// so every measurement lives in one place.
 enum ShelfLayout {
-    static let width: CGFloat = 380
+    static let width: CGFloat = 408
     static let topCornerRadius: CGFloat = 6
     static let bottomCornerRadius: CGFloat = 14
     static let minimumTopInset: CGFloat = 8
@@ -22,7 +22,7 @@ enum ShelfLayout {
     static let mediaBarHeight: CGFloat = 48
     static let timerBarHeight: CGFloat = 38
     static let clipboardBarHeight: CGFloat = 92
-    static let intelligenceChatHeight: CGFloat = 228
+    static let intelligenceChatHeight: CGFloat = 296
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
     static let rowHeight: CGFloat = 44
