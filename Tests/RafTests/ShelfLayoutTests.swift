@@ -210,19 +210,20 @@ struct ShelfLayoutTests {
     @Test("The intelligence wing sizes to the cat form actually drawn")
     func intelligenceWingSizesPerActivity() {
         // Working: cat + yarn (29); celebrating: cat + hearts (44);
-        // failed: cat + Zzz (30). Plus the 6pt notch inset, no padding.
+        // failed: cat + Zzz (30) — each plus 8pt centering padding
+        // per side, plus the 6pt notch inset, no outer padding.
         #expect(
             ShelfLayout.closedWingWidth(
                 widgets: [.intelligence], minimumWidth: 0, padding: 0,
-                intelligenceActivity: .working) == 35)
+                intelligenceActivity: .working) == 51)
         #expect(
             ShelfLayout.closedWingWidth(
                 widgets: [.intelligence], minimumWidth: 0, padding: 0,
-                intelligenceActivity: .finished(succeeded: true)) == 50)
+                intelligenceActivity: .finished(succeeded: true)) == 66)
         #expect(
             ShelfLayout.closedWingWidth(
                 widgets: [.intelligence], minimumWidth: 0, padding: 0,
-                intelligenceActivity: .finished(succeeded: false)) == 36)
+                intelligenceActivity: .finished(succeeded: false)) == 52)
     }
 
     @Test("The battery wing does not reserve space for a hidden percent label")

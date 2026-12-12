@@ -518,13 +518,24 @@ struct ShelfView: View {
                 // ball while a request works, celebrating with hearts
                 // when one finishes, asleep when one fails. It faces
                 // the notch (`facingRight` on the left wing), so the
-                // yarn ball plays in front of its paw.
-                if model.intelligenceWingActivity != .none {
+                // yarn ball plays in front of its paw. The cat is
+                // centered in a slot as wide as its reserved wing
+                // width, with equal padding on both sides, so it
+                // sits midway between the notch and the wing's
+                // outer corner instead of hugging either edge.
+                let activity = model.intelligenceWingActivity
+                if activity != .none {
                     IntelligenceCatIndicatorView(
-                        activity: model.intelligenceWingActivity,
+                        activity: activity,
                         facingRight: facingRight,
                         fur: model.catFurColor,
                         outfit: model.catOutfitPreference.resolvedOutfit()
+                    )
+                    .frame(
+                        width: ClosedIslandWidget.intelligence.contentWidth(
+                            itemCount: model.items.count,
+                            intelligenceActivity: activity),
+                        alignment: .center
                     )
                 }
 

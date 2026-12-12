@@ -532,15 +532,16 @@ struct ShelfFeaturesTests {
         #expect(model.isClosedWidgetEnabled(.intelligence))
         #expect(model.intelligenceWingActivity == .none)
         #expect(!model.intelligenceCompletionSoundEnabled)
-        // Sized to the cat form actually drawn: yarn-only while
-        // working, hearts when celebrating, asleep when failed.
-        #expect(ClosedIslandWidget.intelligence.contentWidth(itemCount: 0, intelligenceActivity: .working) == 29)
+        // Sized to the centered slot of the cat form actually drawn
+        // (form width + 8pt centering padding per side): yarn-only
+        // while working, hearts when celebrating, asleep when failed.
+        #expect(ClosedIslandWidget.intelligence.contentWidth(itemCount: 0, intelligenceActivity: .working) == 45)
         #expect(
             ClosedIslandWidget.intelligence.contentWidth(itemCount: 0, intelligenceActivity: .finished(succeeded: true))
-                == 44)
+                == 60)
         #expect(
             ClosedIslandWidget.intelligence.contentWidth(
-                itemCount: 0, intelligenceActivity: .finished(succeeded: false)) == 30)
+                itemCount: 0, intelligenceActivity: .finished(succeeded: false)) == 46)
     }
 
     @Test("Battery only shows while charging or at/below the threshold by default")

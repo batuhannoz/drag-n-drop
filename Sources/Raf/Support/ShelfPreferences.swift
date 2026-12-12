@@ -208,10 +208,10 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .items: return 27
         case .timer: return 31
         case .music: return 20
-        // The widest form of the mini indicator cat: its floating
-        // hearts while celebrating a finished request. The narrower
-        // working/sleeping forms are sized per activity below.
-        case .intelligence: return 44
+        // The widest slot of the mini indicator cat: its floating
+        // hearts while celebrating, plus the centering padding the
+        // view keeps on both sides (see the per-activity widths).
+        case .intelligence: return 60
         case .calendar: return 46
         case .battery: return 44
         }
@@ -238,13 +238,17 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
             let digits = max(1, String(max(0, itemCount)).count)
             return 20 + CGFloat(digits) * 7
         case .intelligence:
+            // The cat is centered in a slot with 8pt of padding on
+            // each side, so it never hugs the notch or the wing's
+            // outer corner; the slot (and thus the wing) is sized to
+            // the form drawn plus that padding.
             switch intelligenceActivity {
             case .working:
-                // Cat (20) + spacing (3) + yarn ball (6).
-                return 29
+                // Yarn (6) + spacing (3) + cat (20), padded.
+                return 45
             case .finished(false):
-                // Cat (20) + spacing (3) + Zzz (~7).
-                return 30
+                // Cat (20) + spacing (3) + Zzz (~7), padded.
+                return 46
             case .finished(true), .none:
                 return contentWidth
             }
