@@ -2,7 +2,8 @@ import SwiftUI
 
 /// Crisp 12x10 pixel-art cat rendered on a SwiftUI Canvas.
 /// Supports walking (alternating leg frames), eating (head lowered + pixel fish),
-/// sleeping (curled body), and stretching.
+/// sleeping (curled body), stretching, playing (batting a yarn ball), and
+/// grooming (licking a raised paw).
 struct PixelCatView: View {
     let action: IslandCatController.Action
     let stepPhase: Bool
@@ -12,6 +13,10 @@ struct PixelCatView: View {
         HStack(spacing: 3) {
             if action == .eating, !facingRight {
                 fishView
+            }
+
+            if action == .playing, !facingRight {
+                yarnView
             }
 
             Canvas { context, _ in
@@ -35,6 +40,10 @@ struct PixelCatView: View {
                 fishView
             }
 
+            if action == .playing, facingRight {
+                yarnView
+            }
+
             if action == .sleeping {
                 VStack(spacing: -2) {
                     Text(stepPhase ? "Z" : "z")
@@ -50,6 +59,30 @@ struct PixelCatView: View {
                 .offset(y: -4)
             }
         }
+    }
+
+    /// Pink yarn ball the cat bats at while playing; bounces with stepPhase.
+    private var yarnView: some View {
+        Canvas { context, _ in
+            let p: CGFloat = 1.5
+            let ball: [[Int]] = [
+                [0, 3, 3, 0],
+                [3, 1, 3, 3],
+                [3, 3, 1, 3],
+                [0, 3, 3, 0],
+            ]
+            for (y, row) in ball.enumerated() {
+                for (x, cell) in row.enumerated() where cell != 0 {
+                    context.fill(
+                        Path(CGRect(x: CGFloat(x) * p, y: CGFloat(y) * p, width: p, height: p)),
+                        with: .color(cell == 3 ? Color(red: 1.0, green: 0.45, blue: 0.65) : .white)
+                    )
+                }
+            }
+        }
+        .frame(width: 6, height: 6)
+        .offset(y: stepPhase ? 1 : 5)
+        .animation(.easeInOut(duration: 0.18), value: stepPhase)
     }
 
     private var fishView: some View {
@@ -113,6 +146,51 @@ struct PixelCatView: View {
                 [0, 0, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0],
                 [1, 1, 1, 0, 0, 0, 0, 1, 0, 1, 0, 0],
                 [0, 0, 0, 0, 0, 0, 0, 1, 0, 1, 0, 0],
+                [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+            ]
+
+        case .playing:
+            // Sitting up, front paw reaching toward the yarn ball in front.
+            // The raised paw swaps sides with stepPhase (batting motion).
+            if stepPhase {
+                return [
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                    [1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+                    [1, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0],
+                    [0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0],
+                    [0, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0],
+                    [0, 1, 1, 3, 1, 1, 1, 1, 1, 0, 0, 0],
+                    [0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+                    [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                ]
+            } else {
+                return [
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+                    [0, 1, 0, 1, 0, 0, 0, 0, 0, 1, 0, 0],
+                    [0, 1, 1, 1, 0, 0, 0, 0, 0, 1, 0, 0],
+                    [1, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0],
+                    [1, 1, 1, 3, 1, 1, 1, 1, 1, 0, 0, 0],
+                    [0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+                    [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0],
+                    [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
+                ]
+            }
+
+        case .grooming:
+            // Head lowered to a raised front paw; pink tongue flicks out
+            // (cell 3 at the paw) on alternating phases.
+            let tongue: Int = stepPhase ? 3 : 0
+            return [
+                [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1],
+                [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0],
+                [0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0],
+                [0, 1, 1, 1, 1, 1, 1, 1, 1, 0, 0, 0],
+                [tongue, 1, 2, 1, 1, 1, 1, 1, 1, 0, 0, 0],
+                [0, 1, 1, 3, 1, 1, 1, 1, 1, 0, 0, 0],
+                [0, 0, 1, 1, 1, 1, 1, 1, 0, 0, 0, 0],
+                [0, 0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0],
                 [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
             ]
 

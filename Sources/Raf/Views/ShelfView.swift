@@ -84,6 +84,9 @@ struct ShelfView: View {
             mirrorExtra: mirrorExtras.right
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty || islandCat.isVisible
+        // Identity of the wing icons; a change means a new icon appeared,
+        // which wakes a sleeping cat.
+        let wingSignature = "\(leftWidgets)|\(rightWidgets)"
         let effectiveLeftWingWidth =
             leftWingWidth > 0 ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
         let effectiveRightWingWidth =
@@ -187,6 +190,9 @@ struct ShelfView: View {
                 leftHasWidgets: !leftWidgets.isEmpty,
                 rightHasWidgets: !rightWidgets.isEmpty
             )
+        }
+        .onChange(of: wingSignature) { _, _ in
+            islandCat.wakeUp()
         }
     }
 

@@ -16,6 +16,8 @@ final class IslandCatController: ObservableObject {
         case eating
         case sleeping
         case stretching
+        case playing
+        case grooming
     }
 
     @Published private(set) var isVisible = false {
@@ -79,6 +81,32 @@ final class IslandCatController: ObservableObject {
         isVisible = false
     }
 
+    /// Wakes a sleeping cat (a new closed-island icon appeared). The cat
+    /// stretches briefly, then wanders off.
+    func wakeUp() {
+        guard isVisible, action == .sleeping else { return }
+        walkTask?.cancel()
+        action = .stretching
+        lastAppearance = Date()
+
+        walkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 900_000_000)
+            guard !Task.isCancelled else { return }
+            isVisible = false
+            walkTask = nil
+        }
+    }
+
+    /// Once asleep, the cat stays asleep (animated zZ) until `wakeUp()`
+    /// cancels this loop — e.g. when a new icon appears in a wing.
+    private func sleepLoop() async {
+        while !Task.isCancelled {
+            stepPhase.toggle()
+            try? await Task.sleep(nanoseconds: 320_000_000)
+        }
+    }
+
     private func checkSchedule() {
         guard isEnabled, !isVisible else { return }
         // 5 minutes when wings have no icons, 15 minutes (rarer) when icons are present.
@@ -115,13 +143,7 @@ final class IslandCatController: ObservableObject {
                 }
 
                 action = .sleeping
-                for _ in 0..<18 {
-                    if Task.isCancelled { return }
-                    stepPhase.toggle()
-                    try? await Task.sleep(nanoseconds: 320_000_000)
-                }
-                isVisible = false
-                walkTask = nil
+                await sleepLoop()
             }
             return
         }
@@ -134,13 +156,7 @@ final class IslandCatController: ObservableObject {
 
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            for _ in 0..<18 {
-                if Task.isCancelled { return }
-                stepPhase.toggle()
-                try? await Task.sleep(nanoseconds: 320_000_000)
-            }
-            isVisible = false
-            walkTask = nil
+            await sleepLoop()
         }
     }
 
@@ -155,7 +171,8 @@ final class IslandCatController: ObservableObject {
         let pauseAction: Action? =
             forcedAction == .walking
             ? nil
-            : (forcedAction ?? ([.eating, .sleeping, .stretching].randomElement() ?? .eating))
+            : (forcedAction
+                ?? ([.eating, .sleeping, .stretching, .playing, .grooming].randomElement() ?? .eating))
         // Pause in the middle of one of the two wings (0.25 or 0.75), never
         // behind the notch. When exactly one wing holds icons, pause in the
         // empty wing so the cat never sits on top of an existing icon.
@@ -182,6 +199,12 @@ final class IslandCatController: ObservableObject {
                 if let pauseAction, !didPause, t >= pauseAt {
                     didPause = true
                     action = pauseAction
+                    if pauseAction == .sleeping {
+                        // Fall asleep here and stay asleep until a new icon
+                        // appears (wakeUp); the walk does not resume.
+                        await sleepLoop()
+                        return
+                    }
                     for _ in 0..<14 {
                         if Task.isCancelled { return }
                         stepPhase.toggle()

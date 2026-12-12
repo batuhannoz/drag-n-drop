@@ -254,6 +254,18 @@ struct SettingsView: View {
                             object: IslandCatController.Action.stretching
                         )
                     }
+                    Button(model.language == .turkish ? "Oyna" : "Play") {
+                        NotificationCenter.default.post(
+                            name: .rafTriggerIslandCat,
+                            object: IslandCatController.Action.playing
+                        )
+                    }
+                    Button(model.language == .turkish ? "Temizlen" : "Groom") {
+                        NotificationCenter.default.post(
+                            name: .rafTriggerIslandCat,
+                            object: IslandCatController.Action.grooming
+                        )
+                    }
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
