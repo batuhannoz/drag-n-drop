@@ -1,0 +1,67 @@
+import CoreGraphics
+
+/// Shared sizing rules for the shelf panel.
+///
+/// The SwiftUI hierarchy and the `NSWindow` must agree on the panel height,
+/// so every measurement lives in one place.
+enum ShelfLayout {
+    static let width: CGFloat = 380
+    static let bottomCornerRadius: CGFloat = 14
+    static let minimumTopInset: CGFloat = 8
+
+    /// Fallback size for displays without a physical notch.
+    static let fallbackCompactWidth: CGFloat = 200
+    static let minimumCompactHeight: CGFloat = 12
+
+    static let headerHeight: CGFloat = 44
+    static let footerHeight: CGFloat = 40
+    static let rowHeight: CGFloat = 44
+    static let rowSpacing: CGFloat = 2
+    static let listPadding: CGFloat = 8
+    static let maximumListHeight: CGFloat = 320
+    static let emptyListHeight: CGFloat = 152
+
+    /// The height of the scrollable list area for a given number of items.
+    static func listHeight(forItemCount count: Int) -> CGFloat {
+        guard count > 0 else { return emptyListHeight }
+
+        let rows = CGFloat(count) * rowHeight
+        let spacing = CGFloat(max(count - 1, 0)) * rowSpacing
+        let padded = rows + spacing + (listPadding * 2)
+        return min(padded, maximumListHeight)
+    }
+
+    /// The full panel height, including the header, footer, and dividers.
+    static func panelHeight(forItemCount count: Int) -> CGFloat {
+        headerHeight + 1 + listHeight(forItemCount: count) + 1 + footerHeight
+    }
+
+    /// The height of the black island, including the menu bar/notch inset.
+    static func bubbleHeight(forItemCount count: Int, topInset: CGFloat) -> CGFloat {
+        topInset + panelHeight(forItemCount: count)
+    }
+
+    /// The window exactly matches the island; there is no shadow padding.
+    static func windowSize(forItemCount count: Int, topInset: CGFloat) -> CGSize {
+        CGSize(
+            width: width,
+            height: bubbleHeight(forItemCount: count, topInset: topInset)
+        )
+    }
+
+    /// The collapsed bar matches the physical notch when the display has one.
+    static func compactSize(
+        notchWidth: CGFloat?,
+        notchHeight: CGFloat?,
+        fallbackHeight: CGFloat
+    ) -> CGSize {
+        if let notchWidth, let notchHeight, notchWidth > 0, notchHeight > 0 {
+            return CGSize(width: notchWidth, height: notchHeight)
+        }
+
+        return CGSize(
+            width: fallbackCompactWidth,
+            height: max(minimumCompactHeight, fallbackHeight)
+        )
+    }
+}
