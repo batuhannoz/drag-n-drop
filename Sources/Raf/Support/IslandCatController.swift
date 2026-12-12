@@ -1,6 +1,7 @@
 import Combine
 import Foundation
 import SwiftUI
+import UserNotifications
 
 extension Notification.Name {
     static let rafTriggerIslandCat = Notification.Name("RafTriggerIslandCat")
@@ -37,6 +38,15 @@ final class IslandCatController: ObservableObject {
     @Published private(set) var facingRight = true
     @Published private(set) var action: Action = .walking
     @Published private(set) var stepPhase = false
+    /// Incremented on every pet so the view can restart the hearts burst.
+    @Published private(set) var heartBurstID = 0
+    /// True briefly after the cat is petted (happy face + floating hearts).
+    @Published private(set) var isLoved = false
+
+    /// Called when the cat decides to drop a gift onto the shelf.
+    var onGiftDrop: (() -> Void)?
+
+    private var lovedTask: Task<Void, Never>?
 
     private var scheduleTimer: Timer?
     private var walkTask: Task<Void, Never>?
@@ -79,9 +89,51 @@ final class IslandCatController: ObservableObject {
     func stop() {
         walkTask?.cancel()
         walkTask = nil
+        lovedTask?.cancel()
+        lovedTask = nil
         scheduleTimer?.invalidate()
         scheduleTimer = nil
         isVisible = false
+        isLoved = false
+    }
+
+    /// The user petted the cat: show hearts, a happy face, and a meow
+    /// notification. The underlying walk/nap continues uninterrupted.
+    func pet() {
+        guard isVisible else { return }
+        heartBurstID += 1
+        isLoved = true
+        lovedTask?.cancel()
+        lovedTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for _ in 0..<7 {
+                if Task.isCancelled { return }
+                stepPhase.toggle()
+                try? await Task.sleep(nanoseconds: 200_000_000)
+            }
+            isLoved = false
+            lovedTask = nil
+        }
+        postMeowNotification()
+    }
+
+    private func postMeowNotification() {
+        let content = UNMutableNotificationContent()
+        content.title = "Miyav! 🐾"
+        content.body = "Meow! Thanks for the pets. / Sevdiğin için mır mır."
+        content.sound = .default
+        let request = UNNotificationRequest(
+            identifier: "raf-cat-meow-\(UUID().uuidString)",
+            content: content,
+            trigger: nil
+        )
+        UNUserNotificationCenter.current().add(request)
+    }
+
+    /// Occasionally the cat leaves a small gift on the shelf before leaving.
+    private func maybeDropGift(probability: Double) {
+        guard Double.random(in: 0..<1) < probability else { return }
+        onGiftDrop?()
     }
 
     /// Wakes a sleeping cat (a new closed-island icon appeared). The cat
@@ -96,6 +148,7 @@ final class IslandCatController: ObservableObject {
             guard let self else { return }
             try? await Task.sleep(nanoseconds: 900_000_000)
             guard !Task.isCancelled else { return }
+            maybeDropGift(probability: 0.25)
             isVisible = false
             walkTask = nil
         }
@@ -249,6 +302,7 @@ final class IslandCatController: ObservableObject {
                 try? await Task.sleep(nanoseconds: stepDuration)
             }
 
+            maybeDropGift(probability: 0.35)
             isVisible = false
             walkTask = nil
         }

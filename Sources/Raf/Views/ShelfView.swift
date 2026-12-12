@@ -145,7 +145,6 @@ struct ShelfView: View {
                     notchWidth: model.compactSize.width
                 )
                 .offset(x: model.isExpanded ? containerOffsetX : 0)
-                .allowsHitTesting(false)
             }
         }
         .frame(
@@ -178,6 +177,9 @@ struct ShelfView: View {
                 leftHasWidgets: !leftWidgets.isEmpty,
                 rightHasWidgets: !rightWidgets.isEmpty
             )
+            islandCat.onGiftDrop = { [model] in
+                model.dropCatGift()
+            }
         }
         .onChange(of: model.closedIslandCatEnabled) { _, enabled in
             islandCat.configure(
@@ -308,8 +310,14 @@ struct ShelfView: View {
         PixelCatView(
             action: islandCat.action,
             stepPhase: islandCat.stepPhase,
-            facingRight: islandCat.facingRight
+            facingRight: islandCat.facingRight,
+            fur: model.catFurColor,
+            dance: nowPlaying.items.contains(where: { $0.state.isPlaying }),
+            loved: islandCat.isLoved
         )
+        .onTapGesture {
+            islandCat.pet()
+        }
         .offset(x: xOffset)
         .frame(width: width, height: height, alignment: .center)
         .mask {
@@ -321,7 +329,6 @@ struct ShelfView: View {
             }
         }
         .animation(.linear(duration: 0.16), value: islandCat.progress)
-        .allowsHitTesting(false)
     }
 
     private func collapsedPeekView(

@@ -68,6 +68,19 @@ enum SnippetStore {
         }
     }
 
+    /// A small text file the island cat "brings" to the shelf as a gift.
+    static func saveCatGift(message: String) -> URL? {
+        let filename = "CatGift-\(formatter.string(from: Date())).txt"
+        let url = snippetsDirectory.appendingPathComponent(filename)
+
+        do {
+            try message.write(to: url, atomically: true, encoding: .utf8)
+            return url
+        } catch {
+            return nil
+        }
+    }
+
     static func createZipArchive(from urls: [URL]) -> URL? {
         guard !urls.isEmpty else { return nil }
 

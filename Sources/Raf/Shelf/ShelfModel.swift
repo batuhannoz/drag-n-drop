@@ -38,6 +38,7 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var animateMusicVisualizer: Bool
     @Published private(set) var showMusicWhenClosed: Bool
     @Published private(set) var closedIslandCatEnabled: Bool
+    @Published private(set) var catFurColor: CatFurColor
     @Published private(set) var enabledHeaderTools: Set<HeaderTool>
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
@@ -83,6 +84,7 @@ final class ShelfModel: ObservableObject {
     private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
     private static let closedIslandCatKey = "raf.closedIslandCat.v1"
+    private static let catFurColorKey = "raf.catFurColor.v1"
     private static let enabledHeaderToolsKey = "raf.enabledHeaderTools.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
@@ -238,6 +240,10 @@ final class ShelfModel: ObservableObject {
         self.closedIslandCatEnabled =
             defaults.object(forKey: Self.closedIslandCatKey) == nil
             ? true : defaults.bool(forKey: Self.closedIslandCatKey)
+
+        self.catFurColor =
+            defaults.string(forKey: Self.catFurColorKey)
+            .flatMap(CatFurColor.init(rawValue:)) ?? .white
 
         if let storedTools = defaults.stringArray(forKey: Self.enabledHeaderToolsKey) {
             self.enabledHeaderTools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
@@ -589,6 +595,19 @@ final class ShelfModel: ObservableObject {
         guard closedIslandCatEnabled != enabled else { return }
         closedIslandCatEnabled = enabled
         defaults.set(enabled, forKey: Self.closedIslandCatKey)
+    }
+
+    func setCatFurColor(_ color: CatFurColor) {
+        guard catFurColor != color else { return }
+        catFurColor = color
+        defaults.set(color.rawValue, forKey: Self.catFurColorKey)
+    }
+
+    /// The island cat occasionally drops a small gift note onto the shelf.
+    func dropCatGift() {
+        guard let url = SnippetStore.saveCatGift(message: strings.catGiftNote) else { return }
+        add(urls: [url])
+        showToast(strings.catGiftToast, symbol: "gift.fill")
     }
 
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {

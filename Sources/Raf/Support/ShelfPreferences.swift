@@ -43,6 +43,23 @@ enum ClosedIslandLayoutMode: String, CaseIterable, Sendable {
     case custom
 }
 
+/// Fur color of the island cat mascot.
+enum CatFurColor: String, CaseIterable, Sendable {
+    case white
+    case orange
+    case grey
+    case black
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .white: return strings.catFurWhite
+        case .orange: return strings.catFurOrange
+        case .grey: return strings.catFurGrey
+        case .black: return strings.catFurBlack
+        }
+    }
+}
+
 /// The concrete closed-island geometry in effect, whichever mode produced it.
 struct ClosedIslandGeometry: Equatable, Sendable {
     var wingWidth: CGFloat

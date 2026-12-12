@@ -225,6 +225,19 @@ struct SettingsView: View {
                     )
                 )
 
+                Picker(
+                    model.strings.catColorTitle,
+                    selection: Binding(
+                        get: { model.catFurColor },
+                        set: { model.setCatFurColor($0) }
+                    )
+                ) {
+                    ForEach(CatFurColor.allCases, id: \.self) { color in
+                        Text(color.title(strings: model.strings)).tag(color)
+                    }
+                }
+                .disabled(!model.closedIslandCatEnabled)
+
                 HStack(spacing: 6) {
                     Text(model.strings.islandCatTestButton)
                         .font(.system(size: 12))
