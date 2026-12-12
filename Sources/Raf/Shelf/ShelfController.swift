@@ -768,19 +768,35 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private func currentClosedIslandWidth() -> CGFloat {
         let geometry = model.closedIslandGeometry
         let wings = balancedClosedWidgets()
-        let baseWidth = ShelfLayout.closedIslandWidth(
-            compactWidth: model.compactSize.width,
+        let mirror = ShelfLayout.closedWingMirrorExtras(
             leftWidgets: wings.left,
             rightWidgets: wings.right,
-            minimumWingWidth: geometry.wingWidth,
             itemCount: model.items.count,
-            padding: geometry.outerInset,
             widgetSpacing: geometry.widgetSpacing
         )
-        guard isIslandCatVisible else { return baseWidth }
-        let extraLeft = wings.left.isEmpty ? geometry.wingWidth : 0
-        let extraRight = wings.right.isEmpty ? geometry.wingWidth : 0
-        return baseWidth + extraLeft + extraRight
+        let leftWidth = ShelfLayout.closedWingWidth(
+            widgets: wings.left,
+            minimumWidth: geometry.wingWidth,
+            itemCount: model.items.count,
+            padding: geometry.outerInset,
+            widgetSpacing: geometry.widgetSpacing,
+            mirrorExtra: mirror.left
+        )
+        let rightWidth = ShelfLayout.closedWingWidth(
+            widgets: wings.right,
+            minimumWidth: geometry.wingWidth,
+            itemCount: model.items.count,
+            padding: geometry.outerInset,
+            widgetSpacing: geometry.widgetSpacing,
+            mirrorExtra: mirror.right
+        )
+        let effectiveLeft = leftWidth > 0 ? leftWidth : (isIslandCatVisible ? geometry.wingWidth : 0)
+        let effectiveRight =
+            rightWidth > 0 ? rightWidth : (isIslandCatVisible ? geometry.wingWidth : 0)
+        // Symmetrical window around the notch center so asymmetric wings
+        // offset by (right - left)/2 never clip at the window edge.
+        let maxWing = max(effectiveLeft, effectiveRight)
+        return model.compactSize.width + (maxWing * 2)
     }
 
     private func topInset(on screen: NSScreen) -> CGFloat {
