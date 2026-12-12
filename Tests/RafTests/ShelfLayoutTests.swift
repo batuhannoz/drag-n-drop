@@ -102,14 +102,48 @@ struct ShelfLayoutTests {
 
     @Test("The closed island width sums compact width and both wings")
     func closedIslandWidthSumsWings() {
-        // Left: target 54 wins over items (27 + 14 + 6 = 47). Right: 103.
+        // Left group (items, 27) vs right group (timer + battery, 83): the
+        // 56pt difference splits as a 28pt mirror extra on the narrower
+        // left wing, so left = 27 + 14 + 6 + 28 = 75 (past the 54 target).
+        // Right: 31 + 44 + 8 spacing + 14 inset + 6 notch inset = 103.
         let width = ShelfLayout.closedIslandWidth(
             compactWidth: 220,
             leftWidgets: [.items],
             rightWidgets: [.timer, .battery],
             minimumWingWidth: 54
         )
-        #expect(width == CGFloat(220 + 54 + 103))
+        #expect(width == CGFloat(220 + 75 + 103))
+    }
+
+    @Test("Mirror extras center narrower wing groups symmetrically")
+    func wingMirrorExtras() {
+        // items group is 27 wide (1 digit), battery 44: narrower side gets
+        // half the difference as extra notch-side gap.
+        let extras = ShelfLayout.closedWingMirrorExtras(
+            leftWidgets: [.items],
+            rightWidgets: [.battery],
+            itemCount: 1
+        )
+        #expect(extras.left == 8.5)
+        #expect(extras.right == 0)
+
+        // Reversed: the wide side gets nothing, the narrow side the half.
+        let reversed = ShelfLayout.closedWingMirrorExtras(
+            leftWidgets: [.battery],
+            rightWidgets: [.items],
+            itemCount: 1
+        )
+        #expect(reversed.left == 0)
+        #expect(reversed.right == 8.5)
+
+        // An empty wing has nothing to center against.
+        let oneSided = ShelfLayout.closedWingMirrorExtras(
+            leftWidgets: [.items],
+            rightWidgets: [],
+            itemCount: 1
+        )
+        #expect(oneSided.left == 0)
+        #expect(oneSided.right == 0)
     }
 
     @Test("Wing width follows content, inset, spacing, and the target setting")

@@ -66,19 +66,27 @@ struct ShelfView: View {
             isCharging: activities.isCharging,
             includeActivities: includeActivities
         )
+        let mirrorExtras = ShelfLayout.closedWingMirrorExtras(
+            leftWidgets: leftWidgets,
+            rightWidgets: rightWidgets,
+            itemCount: model.items.count,
+            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+        )
         let leftWingWidth = ShelfLayout.closedWingWidth(
             widgets: leftWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
             padding: CGFloat(model.closedWingPadding),
-            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+            widgetSpacing: CGFloat(model.closedWidgetSpacing),
+            mirrorExtra: mirrorExtras.left
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
             padding: CGFloat(model.closedWingPadding),
-            widgetSpacing: CGFloat(model.closedWidgetSpacing)
+            widgetSpacing: CGFloat(model.closedWidgetSpacing),
+            mirrorExtra: mirrorExtras.right
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
         let collapsedWidth = model.compactSize.width + leftWingWidth + rightWingWidth
@@ -102,7 +110,9 @@ struct ShelfView: View {
                     leftWidgets: leftWidgets,
                     rightWidgets: rightWidgets,
                     leftWingWidth: leftWingWidth,
-                    rightWingWidth: rightWingWidth
+                    rightWingWidth: rightWingWidth,
+                    leftNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.left,
+                    rightNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.right
                 )
                 .frame(width: collapsedWidth, height: collapsedHeight)
             }
@@ -202,10 +212,17 @@ struct ShelfView: View {
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
         leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat
+        rightWingWidth: CGFloat,
+        leftNotchInset: CGFloat,
+        rightNotchInset: CGFloat
     ) -> some View {
         HStack(spacing: 0) {
-            closedWing(widgets: leftWidgets, width: leftWingWidth, alignment: .leading)
+            closedWing(
+                widgets: leftWidgets,
+                width: leftWingWidth,
+                notchInset: leftNotchInset,
+                alignment: .leading
+            )
 
             Color.clear
                 .frame(
@@ -213,7 +230,12 @@ struct ShelfView: View {
                     height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
                 )
 
-            closedWing(widgets: rightWidgets, width: rightWingWidth, alignment: .trailing)
+            closedWing(
+                widgets: rightWidgets,
+                width: rightWingWidth,
+                notchInset: rightNotchInset,
+                alignment: .trailing
+            )
         }
     }
 
@@ -221,6 +243,7 @@ struct ShelfView: View {
     private func closedWing(
         widgets: [ClosedIslandWidget],
         width: CGFloat,
+        notchInset: CGFloat,
         alignment: HorizontalAlignment
     ) -> some View {
         if !widgets.isEmpty {
@@ -242,10 +265,10 @@ struct ShelfView: View {
             // add outside `width` and the wing would overflow the island,
             // getting clipped by IslandShape on both sides.
             .padding(
-                .leading, alignment == .leading ? CGFloat(model.closedWingPadding) : ShelfLayout.closedWingNotchInset
+                .leading, alignment == .leading ? CGFloat(model.closedWingPadding) : notchInset
             )
             .padding(
-                .trailing, alignment == .leading ? ShelfLayout.closedWingNotchInset : CGFloat(model.closedWingPadding)
+                .trailing, alignment == .leading ? notchInset : CGFloat(model.closedWingPadding)
             )
             .frame(
                 width: width,

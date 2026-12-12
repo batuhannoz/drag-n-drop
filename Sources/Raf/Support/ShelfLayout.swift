@@ -131,13 +131,51 @@ enum ShelfLayout {
         minimumWidth: CGFloat,
         itemCount: Int = 1,
         padding: CGFloat = 14,
-        widgetSpacing: CGFloat = 8
+        widgetSpacing: CGFloat = 8,
+        mirrorExtra: CGFloat = 0
     ) -> CGFloat {
         guard !widgets.isEmpty else { return 0 }
 
         let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
         let spacing = CGFloat(max(0, widgets.count - 1)) * widgetSpacing
-        return max(minimumWidth, content + spacing + padding + closedWingNotchInset)
+        return max(minimumWidth, content + spacing + padding + closedWingNotchInset + mirrorExtra)
+    }
+
+    /// Total rendered width of a wing's widget group (content + spacing).
+    static func closedWingGroupWidth(
+        widgets: [ClosedIslandWidget],
+        itemCount: Int = 1,
+        widgetSpacing: CGFloat = 8
+    ) -> CGFloat {
+        guard !widgets.isEmpty else { return 0 }
+
+        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
+        return content + CGFloat(widgets.count - 1) * widgetSpacing
+    }
+
+    /// Extra notch-side gap for each wing so both groups' centers sit at
+    /// the same distance from the island's center. Without this, a wider
+    /// group (e.g. icon + number) makes its center drift further from the
+    /// middle than a single icon on the other side, looking unbalanced.
+    static func closedWingMirrorExtras(
+        leftWidgets: [ClosedIslandWidget],
+        rightWidgets: [ClosedIslandWidget],
+        itemCount: Int = 1,
+        widgetSpacing: CGFloat = 8
+    ) -> (left: CGFloat, right: CGFloat) {
+        guard !leftWidgets.isEmpty, !rightWidgets.isEmpty else { return (0, 0) }
+
+        let left = closedWingGroupWidth(
+            widgets: leftWidgets,
+            itemCount: itemCount,
+            widgetSpacing: widgetSpacing
+        )
+        let right = closedWingGroupWidth(
+            widgets: rightWidgets,
+            itemCount: itemCount,
+            widgetSpacing: widgetSpacing
+        )
+        return (max(0, (right - left) / 2), max(0, (left - right) / 2))
     }
 
     /// Total closed-island width for the given left/right widget lists.
@@ -150,20 +188,28 @@ enum ShelfLayout {
         padding: CGFloat = 14,
         widgetSpacing: CGFloat = 8
     ) -> CGFloat {
-        compactWidth
+        let mirror = closedWingMirrorExtras(
+            leftWidgets: leftWidgets,
+            rightWidgets: rightWidgets,
+            itemCount: itemCount,
+            widgetSpacing: widgetSpacing
+        )
+        return compactWidth
             + closedWingWidth(
                 widgets: leftWidgets,
                 minimumWidth: minimumWingWidth,
                 itemCount: itemCount,
                 padding: padding,
-                widgetSpacing: widgetSpacing
+                widgetSpacing: widgetSpacing,
+                mirrorExtra: mirror.left
             )
             + closedWingWidth(
                 widgets: rightWidgets,
                 minimumWidth: minimumWingWidth,
                 itemCount: itemCount,
                 padding: padding,
-                widgetSpacing: widgetSpacing
+                widgetSpacing: widgetSpacing,
+                mirrorExtra: mirror.right
             )
     }
 
