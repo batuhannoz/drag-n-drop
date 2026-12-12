@@ -94,9 +94,9 @@ struct ShelfLayoutTests {
 
     @Test("Multiple widgets stretch the wing beyond the target width")
     func closedWingWidthStretches() {
-        // timer (31) + battery (44) + 8 spacing + 14 inset + 6 notch inset = 103
+        // timer (31) + battery (44) + 8 spacing + 0 inset + 6 notch inset = 89
         let width = ShelfLayout.closedWingWidth(widgets: [.timer, .battery], minimumWidth: 54)
-        #expect(width == 103)
+        #expect(width == 89)
         #expect(width > 54)
     }
 
@@ -104,15 +104,15 @@ struct ShelfLayoutTests {
     func closedIslandWidthSumsWings() {
         // Left group (items, 27) vs right group (timer + battery, 83): the
         // 56pt difference splits as a 28pt mirror extra on the narrower
-        // left wing, so left = 27 + 14 + 6 + 28 = 75 (past the 54 target).
-        // Right: 31 + 44 + 8 spacing + 14 inset + 6 notch inset = 103.
+        // left wing, so left = 27 + 0 + 6 + 28 = 61 (past the 54 target).
+        // Right: 31 + 44 + 8 spacing + 0 inset + 6 notch inset = 89.
         let width = ShelfLayout.closedIslandWidth(
             compactWidth: 220,
             leftWidgets: [.items],
             rightWidgets: [.timer, .battery],
             minimumWingWidth: 54
         )
-        #expect(width == CGFloat(220 + 75 + 103))
+        #expect(width == CGFloat(220 + 61 + 89))
     }
 
     @Test("Mirror extras center narrower wing groups symmetrically")
@@ -185,25 +185,25 @@ struct ShelfLayoutTests {
 
     @Test("The items wing grows with the number of digits in the shelf count")
     func itemsWingScalesWithDigits() {
-        // items content = 20 + 7 per digit; plus 14 inset + 6 notch inset.
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 5) == 47)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 42) == 54)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 61)
+        // items content = 20 + 7 per digit; plus 0 inset + 6 notch inset.
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 5) == 33)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 42) == 40)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 47)
     }
 
     @Test("Automatic geometry scales with notch height and clamps")
     func automaticGeometry() {
         // Reference notch (37pt tall): the tuned reference values.
         let reference = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 220, height: 37))
-        #expect(reference == ClosedIslandGeometry(wingWidth: 54, outerInset: 14, widgetSpacing: 8, islandHeight: 0))
+        #expect(reference == ClosedIslandGeometry(wingWidth: 54, outerInset: 0, widgetSpacing: 8, islandHeight: 0))
 
         // Very small notch: scale clamps at 0.8 so content still fits.
         let small = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 180, height: 10))
-        #expect(small == ClosedIslandGeometry(wingWidth: 43, outerInset: 11, widgetSpacing: 6, islandHeight: 0))
+        #expect(small == ClosedIslandGeometry(wingWidth: 43, outerInset: 0, widgetSpacing: 6, islandHeight: 0))
 
         // Very large notch: scale clamps at 1.4.
         let large = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 320, height: 100))
-        #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 20, widgetSpacing: 11, islandHeight: 0))
+        #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 0, widgetSpacing: 11, islandHeight: 0))
     }
 
     @Test("The window grows horizontally when the closed island is wider than the shelf")

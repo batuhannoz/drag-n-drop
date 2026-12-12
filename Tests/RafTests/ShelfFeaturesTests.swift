@@ -240,7 +240,7 @@ struct ShelfFeaturesTests {
         #expect(!model.hasCompletedOnboarding)
         #expect(model.closedIslandGeometry == ShelfLayout.autoClosedIslandGeometry(compactSize: model.compactSize))
         #expect(model.closedWingWidth == 54)
-        #expect(model.closedWingPadding == 14)
+        #expect(model.closedWingPadding == 0)
         #expect(model.closedWidgetSpacing == 8)
         #expect(model.closedIslandHeight == 0)
         #expect(model.batteryLowThreshold == 20)

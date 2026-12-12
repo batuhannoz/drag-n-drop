@@ -159,7 +159,7 @@ final class ShelfModel: ObservableObject {
             ? 54 : min(160, max(0, defaults.integer(forKey: Self.closedWingWidthKey)))
         self.closedWingPadding =
             defaults.object(forKey: Self.closedWingPaddingKey) == nil
-            ? 14 : min(28, max(0, defaults.integer(forKey: Self.closedWingPaddingKey)))
+            ? 0 : min(28, max(0, defaults.integer(forKey: Self.closedWingPaddingKey)))
         self.closedWidgetSpacing =
             defaults.object(forKey: Self.closedWidgetSpacingKey) == nil
             ? 8 : min(24, max(0, defaults.integer(forKey: Self.closedWidgetSpacingKey)))

@@ -126,7 +126,7 @@ enum ShelfLayout {
     /// geometry values it produces at that size.
     static let referenceNotchHeight: CGFloat = 37
     static let automaticWingWidth: CGFloat = 54
-    static let automaticOuterInset: CGFloat = 14
+    static let automaticOuterInset: CGFloat = 0
     static let automaticWidgetSpacing: CGFloat = 8
 
     /// Automatic closed-island geometry for a given compact (notch) size:
@@ -150,7 +150,7 @@ enum ShelfLayout {
         widgets: [ClosedIslandWidget],
         minimumWidth: CGFloat,
         itemCount: Int = 1,
-        padding: CGFloat = 14,
+        padding: CGFloat = 0,
         widgetSpacing: CGFloat = 8,
         mirrorExtra: CGFloat = 0
     ) -> CGFloat {
@@ -205,7 +205,7 @@ enum ShelfLayout {
         rightWidgets: [ClosedIslandWidget],
         minimumWingWidth: CGFloat,
         itemCount: Int = 1,
-        padding: CGFloat = 14,
+        padding: CGFloat = 0,
         widgetSpacing: CGFloat = 8
     ) -> CGFloat {
         let mirror = closedWingMirrorExtras(
