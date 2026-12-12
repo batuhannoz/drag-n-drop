@@ -308,10 +308,7 @@ struct ShelfView: View {
 
             case .music:
                 if let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying }) {
-                    HStack(spacing: 4) {
-                        collapsedMediaArtwork(for: playingItem)
-                        MiniEqualizerView(animate: model.animateMusicVisualizer)
-                    }
+                    collapsedMediaArtwork(for: playingItem)
                 }
 
             case .calendar:
@@ -650,7 +647,7 @@ struct ShelfView: View {
                 onToggleMediaBar()
             }
         } label: {
-            Image(systemName: "music.note")
+            Image(systemName: "play.fill")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(
                     model.isMediaBarVisible
