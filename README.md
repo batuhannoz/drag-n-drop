@@ -10,18 +10,7 @@ DeepSeek V4.1 Flash model.
 
 ## Showcase
 
-![Open shelf](docs/assets/raf-now.png)
-
-![Closed (notch-sized)](docs/assets/raf-compact-final.png)
-
-![Menu bar icon](docs/assets/raf-menubar.png)
-
-![Bottom corner detail](docs/assets/raf-bl.png)
-
-Videos:
-
-- Open / close animation: [docs/assets/raf-close.mov](docs/assets/raf-close.mov)
-- Full interaction: [docs/assets/raf-close3.mov](docs/assets/raf-close3.mov)
+![Open shelf](docs/assets/raf-open.png)
 
 ## Features
 
