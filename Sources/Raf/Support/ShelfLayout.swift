@@ -34,6 +34,23 @@ enum ShelfLayout {
     }
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
+    /// Fixed height of the transient toast pill shown inside the island.
+    static let toastHeight: CGFloat = 28
+    /// Vertical gap between the toast pill and the footer when expanded.
+    static let toastFooterGap: CGFloat = 10
+    /// Vertical gap between the collapsed island and the toast pill that
+    /// drops below it (still inside the tall, transparent window).
+    static let toastCollapsedGap: CGFloat = 8
+
+    /// Top padding that positions the toast pill: just above the footer
+    /// while expanded, and just below the collapsed island/notch while
+    /// closed, so notifications stay visible in both modes.
+    static func toastTopPadding(isExpanded: Bool, bubbleHeight: CGFloat, collapsedHeight: CGFloat) -> CGFloat {
+        if isExpanded {
+            return max(0, bubbleHeight - footerHeight - toastFooterGap - toastHeight)
+        }
+        return collapsedHeight + toastCollapsedGap
+    }
     static let rowHeight: CGFloat = 44
     static let rowSpacing: CGFloat = 2
     static let listPadding: CGFloat = 8

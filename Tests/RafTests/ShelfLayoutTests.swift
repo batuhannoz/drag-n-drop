@@ -226,6 +226,30 @@ struct ShelfLayoutTests {
         #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 11, widgetSpacing: 11, islandHeight: 0))
     }
 
+    @Test("The toast docks above the footer expanded and below the notch collapsed")
+    func toastPadding() {
+        let bubble: CGFloat = 300
+        let collapsed: CGFloat = 38
+
+        // Expanded: pill bottom sits toastFooterGap above the footer,
+        // so it stays inside the island above the footer row.
+        let expanded = ShelfLayout.toastTopPadding(
+            isExpanded: true, bubbleHeight: bubble, collapsedHeight: collapsed)
+        #expect(expanded == bubble - ShelfLayout.footerHeight - ShelfLayout.toastFooterGap - ShelfLayout.toastHeight)
+        #expect(expanded + ShelfLayout.toastHeight == bubble - ShelfLayout.footerHeight - ShelfLayout.toastFooterGap)
+
+        // Collapsed: pill starts just below the collapsed island, in
+        // the transparent space under the notch (window stays tall).
+        let closed = ShelfLayout.toastTopPadding(
+            isExpanded: false, bubbleHeight: bubble, collapsedHeight: collapsed)
+        #expect(closed == collapsed + ShelfLayout.toastCollapsedGap)
+        #expect(closed + ShelfLayout.toastHeight < bubble)
+
+        // Degenerate heights never go negative.
+        #expect(
+            ShelfLayout.toastTopPadding(isExpanded: true, bubbleHeight: 10, collapsedHeight: collapsed) == 0)
+    }
+
     @Test("The window grows horizontally when the closed island is wider than the shelf")
     func windowWidthFollowsClosedIsland() {
         let normal = ShelfLayout.windowSize(forItemCount: 0, topInset: 8)

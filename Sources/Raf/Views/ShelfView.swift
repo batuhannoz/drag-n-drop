@@ -174,7 +174,6 @@ struct ShelfView: View {
         .background { bubbleBackground }
         .overlay { border }
         .overlay { dropHighlight }
-        .overlay(alignment: .bottom) { toast }
         .clipShape(IslandShape())
         .offset(x: model.isExpanded ? 0 : containerOffsetX)
         .animation(.easeInOut(duration: 0.25), value: islandWidth)
@@ -185,6 +184,16 @@ struct ShelfView: View {
         // transaction as a deletion, overshooting the island's bottom edge.
         .animation(.easeInOut(duration: 0.22), value: bubbleHeight)
         .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
+        // The toast lives OUTSIDE the clipped island container: when
+        // collapsed the container is only notch-tall, so a pill pinned
+        // above its footer would be clipped away (and hidden behind the
+        // physical notch). Anchored to the tall outer frame instead, it
+        // docks above the footer when expanded and drops just below the
+        // notch when collapsed — the window's transparent space below
+        // the island is already there for exactly this.
+        .overlay(alignment: .top) {
+            toast(bubbleHeight: bubbleHeight, collapsedHeight: collapsedHeight)
+        }
         .onDrop(
             of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
             isTargeted: $model.isDropTargeted,
@@ -1291,8 +1300,11 @@ struct ShelfView: View {
         .allowsHitTesting(false)
     }
 
+    /// Toast pill, positioned from the top of the outer (always tall)
+    /// frame: above the footer when expanded, immediately below the
+    /// collapsed island when closed. See `ShelfLayout.toastTopPadding`.
     @ViewBuilder
-    private var toast: some View {
+    private func toast(bubbleHeight: CGFloat, collapsedHeight: CGFloat) -> some View {
         if let toast = model.toast {
             HStack(spacing: 5) {
                 Image(systemName: toast.symbol)
@@ -1304,14 +1316,23 @@ struct ShelfView: View {
                     .foregroundStyle(.white)
             }
             .padding(.horizontal, 10)
-            .padding(.vertical, 6)
+            .frame(height: ShelfLayout.toastHeight)
             .background(Color(white: 0.16), in: Capsule())
             .overlay {
                 Capsule()
                     .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
             }
-            .padding(.bottom, ShelfLayout.footerHeight + 10)
-            .transition(.move(edge: .bottom).combined(with: .opacity))
+            .padding(
+                .top,
+                ShelfLayout.toastTopPadding(
+                    isExpanded: model.isExpanded,
+                    bubbleHeight: bubbleHeight,
+                    collapsedHeight: collapsedHeight
+                )
+            )
+            .transition(
+                .move(edge: model.isExpanded ? .bottom : .top).combined(with: .opacity)
+            )
             .allowsHitTesting(false)
         }
     }

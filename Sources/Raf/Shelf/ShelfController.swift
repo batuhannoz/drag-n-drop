@@ -335,6 +335,29 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             }
             .store(in: &cancellables)
 
+        // A toast must be visible below the notch even while the
+        // island is collapsed — the eyedropper flow fires one after
+        // the island already hid during color picking, and quick
+        // paste/timer toasts can fire with no peek widgets at all.
+        // Deferred one turn like `resizePanelSoon`: this sink emits
+        // before `toast` is stored, so a synchronous sync would read
+        // the old (nil) value and leave the panel ordered out. The
+        // same sync also hides the panel again when the toast
+        // expires, unless real peek widgets keep it up.
+        model.$toast
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    DispatchQueue.main.async { [weak self] in
+                        MainActor.assumeIsolated {
+                            self?.syncCollapsedPeekVisibility()
+                        }
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
         model.$selectedIDs
             .dropFirst()
             .sink { [weak self] _ in
@@ -665,8 +688,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         return !wings.left.isEmpty || !wings.right.isEmpty
     }
 
+    /// The collapsed panel stays on screen for peek widgets — and
+    /// for an active toast, which drops below the notch in the
+    /// window's transparent space. The toast term is what keeps the
+    /// panel front (see the `$toast` sink) and stops `hidePanel`
+    /// from ordering it out mid-toast; expiry re-syncs and hides it
+    /// again when nothing else needs the peek. Presentation mode
+    /// still wins (checked first in `syncCollapsedPeekVisibility`).
     private var shouldShowCollapsedPeek: Bool {
-        shouldPeekWhenCollapsed && !(model.hideWhenFullScreen && isFullScreenActive)
+        (shouldPeekWhenCollapsed || model.toast != nil)
+            && !(model.hideWhenFullScreen && isFullScreenActive)
     }
 
     private func syncCollapsedPeekVisibility() {
@@ -1060,10 +1091,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         guard animated else {
             model.isExpanded = false
-            if !shouldShowCollapsedPeek {
-                panel.orderOut(nil)
-            }
             isHiding = false
+            // Re-sync rather than ordering out directly: an active
+            // toast (or peek widget) keeps the collapsed panel up.
+            syncCollapsedPeekVisibility()
             return
         }
 
@@ -1074,10 +1105,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.closeDuration)
             guard let self, self.isHiding else { return }
-            if !self.shouldShowCollapsedPeek {
-                self.panel.orderOut(nil)
-            }
             self.isHiding = false
+            // Same reasoning as the non-animated path: re-sync so a
+            // toast that fired during the close animation keeps the
+            // panel front instead of being ordered out with it.
+            self.syncCollapsedPeekVisibility()
         }
     }
 
