@@ -2,6 +2,23 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// One chunk of an assistant message: plain Markdown text or a fenced
+/// code block (rendered monospaced with its own copy button).
+enum ChatMarkdownSegment: Equatable {
+    case text(String)
+    case code(language: String, code: String)
+}
+
+/// Reports whether the chat's bottom sentinel is (nearly) in view, used
+/// to show/hide the floating scroll-to-bottom button.
+private struct ChatBottomSentinelKey: PreferenceKey {
+    static let defaultValue = false
+
+    static func reduce(value: inout Bool, nextValue: () -> Bool) {
+        value = value || nextValue()
+    }
+}
+
 /// Chat panel inside Raf. Talks to Apple Intelligence or a local LLM
 /// server (see `LLMConfiguration`), supports file attachments whose text
 /// is extracted for the model, and keeps a persistent, groupable,
@@ -28,6 +45,11 @@ struct IntelligenceChatView: View {
     @State private var isChatDropTargeted = false
     @State private var targetedHistoryGroup: String?
     @State private var draggingConversationID: UUID?
+    /// Whether the message list is scrolled to (near) the bottom;
+    /// drives the floating scroll-to-bottom button and auto-follow.
+    @State private var isNearBottom = true
+    /// Assistant message whose copy button currently shows a checkmark.
+    @State private var copiedMessageID: UUID?
     @FocusState private var inputFocused: Bool
 
     private var appleUnavailable: Bool {
@@ -673,38 +695,106 @@ struct IntelligenceChatView: View {
 
     // MARK: - Messages
 
+    private var lastAssistantMessageID: UUID? {
+        chat.messages.last(where: { !$0.isUser })?.id
+    }
+
     private var messageList: some View {
-        ScrollViewReader { proxy in
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: 6) {
-                    ForEach(chat.messages) { message in
-                        messageRow(message)
-                            .id(message.id)
+        GeometryReader { viewport in
+            let viewportFrame = viewport.frame(in: .global)
+
+            ZStack(alignment: .bottomTrailing) {
+                ScrollViewReader { proxy in
+                    ScrollView {
+                        LazyVStack(alignment: .leading, spacing: 6) {
+                            ForEach(chat.messages) { message in
+                                messageRow(
+                                    message,
+                                    isLastAssistant: message.id == lastAssistantMessageID
+                                )
+                                .id(message.id)
+                            }
+
+                            if chat.isResponding {
+                                thinkingRow
+                            }
+
+                            // Bottom sentinel: reports (via preference)
+                            // whether the end of the list is in view.
+                            // A small tolerance keeps the button hidden
+                            // while a streaming reply grows the content.
+                            Color.clear
+                                .frame(height: 1)
+                                .id("chat-bottom")
+                                .background {
+                                    GeometryReader { geo in
+                                        let frame = geo.frame(in: .global)
+                                        let visible =
+                                            frame.minY <= viewportFrame.maxY + 24
+                                            && frame.maxY >= viewportFrame.minY
+                                        Color.clear.preference(
+                                            key: ChatBottomSentinelKey.self,
+                                            value: visible
+                                        )
+                                    }
+                                }
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .frame(maxHeight: .infinity)
+                    .onChange(of: chat.messages.count) { _, _ in
+                        // Follow new content only when already at the
+                        // bottom or when the user just sent a message —
+                        // don't yank someone reading older messages.
+                        if isNearBottom || chat.messages.last?.isUser == true {
+                            scrollToBottom(proxy)
+                        }
+                    }
+                    .onChange(of: chat.isResponding) { _, responding in
+                        if responding, isNearBottom {
+                            scrollToBottom(proxy)
+                        }
+                    }
+                    .onChange(of: chat.messages.last?.text ?? "") { _, _ in
+                        if chat.isResponding, isNearBottom {
+                            scrollToBottom(proxy)
+                        }
+                    }
+                    .onAppear {
+                        scrollToBottom(proxy)
                     }
 
-                    if chat.isResponding {
-                        thinkingRow
+                    if !isNearBottom, !chat.messages.isEmpty {
+                        Button {
+                            isNearBottom = true
+                            scrollToBottom(proxy)
+                        } label: {
+                            Image(systemName: "chevron.down")
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(.white)
+                                .frame(width: 26, height: 26)
+                                .background(Circle().fill(Color.white.opacity(0.14)))
+                                .overlay {
+                                    Circle().strokeBorder(
+                                        Color.white.opacity(0.22), lineWidth: 1)
+                                }
+                                .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                                .contentShape(Circle())
+                        }
+                        .buttonStyle(.plain)
+                        .help(strings.chatScrollToBottom)
+                        .accessibilityLabel(strings.chatScrollToBottom)
+                        .padding(8)
+                        .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
-
-                    Color.clear
-                        .frame(height: 1)
-                        .id("chat-bottom")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(maxHeight: .infinity)
-            .onChange(of: chat.messages.count) { _, _ in
-                scrollToBottom(proxy)
-            }
-            .onChange(of: chat.isResponding) { _, responding in
-                if responding {
-                    scrollToBottom(proxy)
                 }
             }
-            .onAppear {
-                scrollToBottom(proxy)
+            .animation(.easeInOut(duration: 0.18), value: isNearBottom)
+            .onPreferenceChange(ChatBottomSentinelKey.self) { visible in
+                isNearBottom = visible
             }
         }
+        .frame(maxHeight: .infinity)
     }
 
     private func scrollToBottom(_ proxy: ScrollViewProxy) {
@@ -714,7 +804,10 @@ struct IntelligenceChatView: View {
     }
 
     @ViewBuilder
-    private func messageRow(_ message: IntelligenceChatMessage) -> some View {
+    private func messageRow(
+        _ message: IntelligenceChatMessage,
+        isLastAssistant: Bool = false
+    ) -> some View {
         let isError = message.text == "__chat_error__"
         let text = isError ? strings.intelligenceChatError : message.text
 
@@ -754,52 +847,95 @@ struct IntelligenceChatView: View {
                 .frame(maxWidth: 320, alignment: .trailing)
             }
             .contextMenu {
+                Button {
+                    copyMessage(message)
+                } label: {
+                    Label(strings.copy, systemImage: "doc.on.doc")
+                }
+
                 forkHereButton(message)
             }
         } else {
             HStack(alignment: .top, spacing: 6) {
-                markdownText(text)
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(
-                        isError
-                            ? Color(red: 1.0, green: 0.5, blue: 0.5)
-                            : Color.white.opacity(0.92)
-                    )
-                    .textSelection(.enabled)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 16,
-                            bottomLeadingRadius: 4,
-                            bottomTrailingRadius: 16,
-                            topTrailingRadius: 16,
-                            style: .continuous
-                        )
-                        .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(
+                        Array(Self.markdownSegments(text).enumerated()),
+                        id: \.offset
+                    ) { _, segment in
+                        switch segment {
+                        case .text(let segmentText):
+                            markdownText(segmentText)
+                                .textSelection(.enabled)
+
+                        case .code(let language, let code):
+                            ChatCodeBlockView(
+                                language: language,
+                                code: code,
+                                copyTitle: strings.copy,
+                                onCopied: onCopied
+                            )
+                        }
                     }
-                    .frame(maxWidth: 320, alignment: .leading)
+                }
+                .font(.system(size: 11.5))
+                .foregroundStyle(
+                    isError
+                        ? Color(red: 1.0, green: 0.5, blue: 0.5)
+                        : Color.white.opacity(0.92)
+                )
+                .padding(.horizontal, 10)
+                .padding(.vertical, 7)
+                .background {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 16,
+                        bottomLeadingRadius: 4,
+                        bottomTrailingRadius: 16,
+                        topTrailingRadius: 16,
+                        style: .continuous
+                    )
+                    .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
+                }
+                .frame(maxWidth: 320, alignment: .leading)
 
                 if !isError {
-                    Button {
-                        NSPasteboard.general.clearContents()
-                        NSPasteboard.general.setString(text, forType: .string)
-                        onCopied()
-                    } label: {
-                        Image(systemName: "doc.on.doc")
-                            .font(.system(size: 9, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.6))
-                            .frame(width: 20, height: 20)
-                            .background(Circle().fill(Color.white.opacity(0.07)))
-                            .contentShape(Circle())
+                    messageActionButton(
+                        systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
+                        help: strings.copy
+                    ) {
+                        copyMessage(message)
                     }
-                    .buttonStyle(.plain)
-                    .help(strings.copy)
+                }
+
+                if isLastAssistant {
+                    messageActionButton(
+                        systemImage: "arrow.clockwise",
+                        help: strings.chatRegenerate
+                    ) {
+                        regenerateLastReply()
+                    }
+                    .disabled(appleUnavailable || chat.isResponding)
                 }
 
                 Spacer(minLength: 0)
             }
             .contextMenu {
+                if !isError {
+                    Button {
+                        copyMessage(message)
+                    } label: {
+                        Label(strings.copy, systemImage: "doc.on.doc")
+                    }
+                }
+
+                if isLastAssistant {
+                    Button {
+                        regenerateLastReply()
+                    } label: {
+                        Label(strings.chatRegenerate, systemImage: "arrow.clockwise")
+                    }
+                    .disabled(appleUnavailable || chat.isResponding)
+                }
+
                 forkHereButton(message)
             }
         }
@@ -813,6 +949,93 @@ struct IntelligenceChatView: View {
             return Text(attributed)
         }
         return Text(raw)
+    }
+
+    /// Splits a message into Markdown text and fenced code blocks
+    /// (```lang … ```). An unclosed fence runs to the end of the text.
+    static func markdownSegments(_ raw: String) -> [ChatMarkdownSegment] {
+        var segments: [ChatMarkdownSegment] = []
+        var pendingText: [String] = []
+
+        func flushText() {
+            let joined = pendingText.joined(separator: "\n")
+            // Blank lines around a fence belong to neither segment.
+            let trimmed = joined.trimmingCharacters(in: .newlines)
+            if !trimmed.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                segments.append(.text(trimmed))
+            }
+            pendingText = []
+        }
+
+        let lines = raw.components(separatedBy: "\n")
+        var index = 0
+        while index < lines.count {
+            let line = lines[index]
+            let trimmed = line.trimmingCharacters(in: .whitespaces)
+            guard trimmed.hasPrefix("```") else {
+                pendingText.append(line)
+                index += 1
+                continue
+            }
+
+            flushText()
+            let language = String(trimmed.dropFirst(3))
+                .trimmingCharacters(in: .whitespaces)
+            index += 1
+
+            var codeLines: [String] = []
+            while index < lines.count {
+                let codeLine = lines[index]
+                index += 1
+                if codeLine.trimmingCharacters(in: .whitespaces).hasPrefix("```") {
+                    break
+                }
+                codeLines.append(codeLine)
+            }
+            segments.append(.code(language: language, code: codeLines.joined(separator: "\n")))
+        }
+        flushText()
+
+        return segments.isEmpty ? [.text(raw)] : segments
+    }
+
+    private func messageActionButton(
+        systemImage: String,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemImage)
+                .font(.system(size: 9, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.6))
+                .frame(width: 20, height: 20)
+                .background(Circle().fill(Color.white.opacity(0.07)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(help)
+    }
+
+    private func copyMessage(_ message: IntelligenceChatMessage) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(message.text, forType: .string)
+        onCopied()
+
+        let messageID = message.id
+        copiedMessageID = messageID
+        Task { @MainActor in
+            try? await Task.sleep(nanoseconds: 1_400_000_000)
+            if copiedMessageID == messageID {
+                copiedMessageID = nil
+            }
+        }
+    }
+
+    private func regenerateLastReply() {
+        guard !appleUnavailable, !chat.isResponding else { return }
+        Task { @MainActor in
+            await chat.regenerateLastReply(configuration: configuration)
+        }
     }
 
     private func forkHereButton(_ message: IntelligenceChatMessage) -> some View {
@@ -1118,5 +1341,67 @@ struct IntelligenceChatView: View {
         Task { @MainActor in
             await chat.send(trimmed, attachments: files, configuration: configuration)
         }
+    }
+}
+
+/// A fenced code block inside an assistant bubble: language label,
+/// one-tap copy button (with a brief checkmark), and horizontally
+/// scrollable monospaced code.
+private struct ChatCodeBlockView: View {
+    let language: String
+    let code: String
+    let copyTitle: String
+    let onCopied: () -> Void
+
+    @State private var copied = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            HStack(spacing: 5) {
+                if !language.isEmpty {
+                    Text(language)
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.5))
+                        .lineLimit(1)
+                }
+
+                Spacer(minLength: 4)
+
+                Button {
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(code, forType: .string)
+                    onCopied()
+                    copied = true
+                    Task { @MainActor in
+                        try? await Task.sleep(nanoseconds: 1_400_000_000)
+                        copied = false
+                    }
+                } label: {
+                    Image(systemName: copied ? "checkmark" : "doc.on.doc")
+                        .font(.system(size: 8.5, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(copied ? 1 : 0.6))
+                        .frame(width: 18, height: 18)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help(copyTitle)
+                .accessibilityLabel(copyTitle)
+            }
+
+            ScrollView(.horizontal, showsIndicators: false) {
+                Text(code)
+                    .font(.system(size: 10.5, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.95))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: true, vertical: false)
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.black.opacity(0.35))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }

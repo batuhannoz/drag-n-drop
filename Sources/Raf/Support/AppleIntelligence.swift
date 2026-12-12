@@ -255,6 +255,56 @@ final class IntelligenceChatController: ObservableObject {
         }
     }
 
+    /// Re-asks the model for a fresh reply to the last user message,
+    /// replacing the current last assistant reply (including a failed
+    /// one). The stored user message — attachments context included —
+    /// is replayed, so the new answer builds on the same prompt.
+    func regenerateLastReply(configuration: LLMConfiguration) async {
+        guard !isResponding,
+            let activeConversation,
+            let assistantIndex = activeConversation.messages.lastIndex(where: { !$0.isUser }),
+            assistantIndex == activeConversation.messages.count - 1,
+            let userIndex = activeConversation.messages[..<assistantIndex]
+                .lastIndex(where: { $0.isUser })
+        else { return }
+        if configuration.usesAppleIntelligence, !AppleIntelligence.isAvailable { return }
+
+        var conversation = activeConversation
+        let userMessage = conversation.messages[userIndex]
+        conversation.messages.removeSubrange(assistantIndex...)
+        conversation.updatedAt = Date()
+        persist(conversation)
+
+        isResponding = true
+        defer { isResponding = false }
+
+        let reply = await respond(
+            configuration: configuration,
+            conversation: conversation,
+            newUserMessage: userMessage
+        ) { partial in
+            self.updateStreamingReply(conversationID: conversation.id, text: partial)
+        }
+
+        var updated = conversation
+        // Streaming chunks may have appended a partial reply under the
+        // same conversation; replace it with the final text below.
+        if let streamingIndex = updated.messages.lastIndex(where: { !$0.isUser }) {
+            updated.messages.replaceSubrange(streamingIndex..., with: [])
+        }
+        if let reply {
+            updated.messages.append(IntelligenceChatMessage(isUser: false, text: reply))
+        } else {
+            updated.messages.append(
+                IntelligenceChatMessage(isUser: false, text: "__chat_error__")
+            )
+        }
+        updated.updatedAt = Date()
+        if activeConversationID == updated.id {
+            persist(updated)
+        }
+    }
+
     /// Waits for every attachment's extraction and returns copies with the
     /// final text filled in.
     private func resolveAttachments(_ attachments: [ChatAttachment]) async -> [ChatAttachment] {

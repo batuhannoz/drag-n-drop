@@ -765,6 +765,81 @@ struct ShelfFeaturesTests {
         )
     }
 
+    @Test("Markdown segments split fenced code blocks from text")
+    func markdownSegments() {
+        #expect(IntelligenceChatView.markdownSegments("plain text") == [.text("plain text")])
+
+        let fenced = "before\n\n```swift\nlet answer = 42\nprint(answer)\n```\n\nafter"
+        #expect(
+            IntelligenceChatView.markdownSegments(fenced) == [
+                .text("before"),
+                .code(language: "swift", code: "let answer = 42\nprint(answer)"),
+                .text("after"),
+            ])
+
+        // An unclosed fence runs to the end; a bare fence has no language.
+        #expect(
+            IntelligenceChatView.markdownSegments("```\ncode only")
+                == [.code(language: "", code: "code only")])
+    }
+
+    @Test("Regenerating replaces the last reply by re-asking the last user message")
+    @MainActor
+    func chatRegenerateReplacesLastReply() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-regen-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let fileURL = tempDir.appendingPathComponent("chat-history.json")
+
+        let now = Date()
+        let user = IntelligenceChatMessage(isUser: true, text: "question", date: now)
+        let assistant = IntelligenceChatMessage(isUser: false, text: "old answer", date: now)
+        let source = ChatConversation(
+            title: "Regen",
+            group: "",
+            createdAt: now,
+            updatedAt: now,
+            messages: [user, assistant],
+            parentID: nil
+        )
+
+        let store = ChatHistoryStore(fileURL: fileURL)
+        store.upsert(source)
+        let controller = IntelligenceChatController(store: store)
+
+        // Empty base URL makes the local backend fail fast (no network):
+        // the old reply must still be replaced by the failure sentinel,
+        // with the user message untouched and still first.
+        let configuration = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "",
+            modelName: "test-model"
+        )
+        await controller.regenerateLastReply(configuration: configuration)
+
+        #expect(controller.messages.count == 2)
+        #expect(controller.messages.first?.id == user.id)
+        #expect(controller.messages.first?.text == "question")
+        #expect(controller.messages.last?.text == "__chat_error__")
+        #expect(controller.isResponding == false)
+
+        // Ending on a user message: nothing to regenerate, no-op.
+        let dangling = ChatConversation(
+            title: "Dangling",
+            group: "",
+            createdAt: now,
+            updatedAt: now.addingTimeInterval(60),
+            messages: [IntelligenceChatMessage(isUser: true, text: "unanswered")],
+            parentID: nil
+        )
+        store.upsert(dangling)
+        let danglingController = IntelligenceChatController(store: store)
+        #expect(danglingController.activeConversationID == dangling.id)
+        await danglingController.regenerateLastReply(configuration: configuration)
+        #expect(danglingController.messages.count == 1)
+        #expect(danglingController.messages.first?.text == "unanswered")
+    }
+
     @Test("Attachment extractor reads text files and truncates long content")
     func attachmentExtractor() async throws {
         let tempDir = FileManager.default.temporaryDirectory

@@ -740,6 +740,14 @@ struct AppStrings: Sendable {
         isTurkish ? "Buradan fork oluştur" : "Fork here"
     }
 
+    var chatRegenerate: String {
+        isTurkish ? "Yeniden üret" : "Regenerate"
+    }
+
+    var chatScrollToBottom: String {
+        isTurkish ? "En alta in" : "Scroll to bottom"
+    }
+
     var chatSave: String { isTurkish ? "Kaydet" : "Save" }
 
     var chatCancel: String { isTurkish ? "Vazgeç" : "Cancel" }
