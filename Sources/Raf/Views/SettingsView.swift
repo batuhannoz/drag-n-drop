@@ -217,6 +217,19 @@ struct SettingsView: View {
             )
 
             Section(model.strings.closedIslandSettingsTitle) {
+                Toggle(
+                    model.strings.islandCatToggleTitle,
+                    isOn: Binding(
+                        get: { model.closedIslandCatEnabled },
+                        set: { model.setClosedIslandCatEnabled($0) }
+                    )
+                )
+
+                Button(model.strings.islandCatTestButton) {
+                    NotificationCenter.default.post(name: .rafTriggerIslandCat, object: nil)
+                }
+                .disabled(!model.closedIslandCatEnabled)
+
                 ForEach(Array(model.closedWidgetOrder.enumerated()), id: \.element) { index, widget in
                     let isEnabled = model.isClosedWidgetEnabled(widget)
 

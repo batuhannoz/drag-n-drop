@@ -804,6 +804,14 @@ struct AppStrings: Sendable {
         isTurkish ? "Üst Çubuk Araçları" : "Header Bar Tools"
     }
 
+    var islandCatToggleTitle: String {
+        isTurkish ? "Kapalı adada kedi gezsin" : "Show island cat"
+    }
+
+    var islandCatTestButton: String {
+        isTurkish ? "Kediyi Şimdi Çıkar (Test)" : "Summon Cat Now (Test)"
+    }
+
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }
 
     func updateAvailableBody(_ version: String) -> String {

@@ -1,0 +1,116 @@
+import Combine
+import Foundation
+import SwiftUI
+
+extension Notification.Name {
+    static let rafTriggerIslandCat = Notification.Name("RafTriggerIslandCat")
+}
+
+/// Cute closed-island cat mascot that occasionally strolls across the
+/// island, pauses to eat, nap, or stretch, and wanders off.
+@MainActor
+final class IslandCatController: ObservableObject {
+    enum Action: CaseIterable, Sendable {
+        case walking
+        case eating
+        case sleeping
+        case stretching
+    }
+
+    @Published private(set) var isVisible = false
+    @Published private(set) var progress: CGFloat = 0
+    @Published private(set) var facingRight = true
+    @Published private(set) var action: Action = .walking
+    @Published private(set) var stepPhase = false
+
+    private var scheduleTimer: Timer?
+    private var walkTask: Task<Void, Never>?
+    private var lastAppearance = Date.distantPast
+    private var isEnabled = true
+    private var hasWidgets = false
+
+    func configure(enabled: Bool, hasWidgets: Bool) {
+        self.isEnabled = enabled
+        self.hasWidgets = hasWidgets
+
+        if !enabled {
+            stop()
+            return
+        }
+
+        if scheduleTimer == nil {
+            scheduleTimer = Timer.scheduledTimer(withTimeInterval: 30, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    self?.checkSchedule()
+                }
+            }
+        }
+    }
+
+    /// Immediately sends the cat out for a stroll (used by Settings test button).
+    func triggerNow() {
+        guard isEnabled else { return }
+        startWalk()
+    }
+
+    func stop() {
+        walkTask?.cancel()
+        walkTask = nil
+        scheduleTimer?.invalidate()
+        scheduleTimer = nil
+        isVisible = false
+    }
+
+    private func checkSchedule() {
+        guard isEnabled, !isVisible else { return }
+        // 5 minutes when wings have no icons, 15 minutes (rarer) when icons are present.
+        let interval: TimeInterval = hasWidgets ? 900 : 300
+        if Date().timeIntervalSince(lastAppearance) >= interval {
+            startWalk()
+        }
+    }
+
+    private func startWalk() {
+        walkTask?.cancel()
+        lastAppearance = Date()
+        facingRight = Bool.random()
+        progress = facingRight ? 0.0 : 1.0
+        action = .walking
+        isVisible = true
+
+        let pauseAction: Action = [.eating, .sleeping, .stretching].randomElement() ?? .eating
+        let pauseAt = CGFloat.random(in: 0.32...0.68)
+
+        walkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            let totalSteps = 44
+            let stepDuration: UInt64 = 160_000_000  // 0.16s per step
+            var didPause = false
+
+            for step in 0...totalSteps {
+                if Task.isCancelled { return }
+
+                let t = CGFloat(step) / CGFloat(totalSteps)
+                let current = facingRight ? t : (1.0 - t)
+                progress = current
+                stepPhase.toggle()
+
+                if !didPause, t >= pauseAt {
+                    didPause = true
+                    action = pauseAction
+                    for _ in 0..<14 {
+                        if Task.isCancelled { return }
+                        stepPhase.toggle()
+                        try? await Task.sleep(nanoseconds: 220_000_000)
+                    }
+                    action = .walking
+                }
+
+                try? await Task.sleep(nanoseconds: stepDuration)
+            }
+
+            isVisible = false
+            walkTask = nil
+        }
+    }
+}

@@ -10,6 +10,7 @@ struct ShelfView: View {
     @ObservedObject var clipboard: ClipboardHistoryController
     @ObservedObject var activities: ClosedIslandController
     @ObservedObject var chat: IntelligenceChatController
+    @StateObject private var islandCat = IslandCatController()
     let onAddFiles: () -> Void
     let onQuickLook: (ShelfItem) -> Void
     let onShare: ([ShelfItem]) -> Void
@@ -131,6 +132,18 @@ struct ShelfView: View {
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
+        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCat)) { _ in
+            islandCat.triggerNow()
+        }
+        .onAppear {
+            islandCat.configure(enabled: model.closedIslandCatEnabled, hasWidgets: peekActive)
+        }
+        .onChange(of: model.closedIslandCatEnabled) { _, enabled in
+            islandCat.configure(enabled: enabled, hasWidgets: peekActive)
+        }
+        .onChange(of: peekActive) { _, active in
+            islandCat.configure(enabled: model.closedIslandCatEnabled, hasWidgets: active)
+        }
         .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
     }
 

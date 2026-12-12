@@ -37,6 +37,7 @@ final class ShelfModel: ObservableObject {
     @Published var launchAtLoginEnabled: Bool
     @Published private(set) var animateMusicVisualizer: Bool
     @Published private(set) var showMusicWhenClosed: Bool
+    @Published private(set) var closedIslandCatEnabled: Bool
     @Published private(set) var enabledHeaderTools: Set<HeaderTool>
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
@@ -81,6 +82,7 @@ final class ShelfModel: ObservableObject {
     private static let hotkeyKey = "raf.globalHotkey.v1"
     private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
+    private static let closedIslandCatKey = "raf.closedIslandCat.v1"
     private static let enabledHeaderToolsKey = "raf.enabledHeaderTools.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
@@ -232,6 +234,10 @@ final class ShelfModel: ObservableObject {
         self.closedActivitiesCanOpenPeek =
             defaults.object(forKey: Self.closedActivitiesCanOpenPeekKey) == nil
             ? false : defaults.bool(forKey: Self.closedActivitiesCanOpenPeekKey)
+
+        self.closedIslandCatEnabled =
+            defaults.object(forKey: Self.closedIslandCatKey) == nil
+            ? true : defaults.bool(forKey: Self.closedIslandCatKey)
 
         if let storedTools = defaults.stringArray(forKey: Self.enabledHeaderToolsKey) {
             self.enabledHeaderTools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
@@ -577,6 +583,12 @@ final class ShelfModel: ObservableObject {
         }
 
         return (left, right)
+    }
+
+    func setClosedIslandCatEnabled(_ enabled: Bool) {
+        guard closedIslandCatEnabled != enabled else { return }
+        closedIslandCatEnabled = enabled
+        defaults.set(enabled, forKey: Self.closedIslandCatKey)
     }
 
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {
