@@ -105,6 +105,117 @@ struct ShelfFeaturesTests {
         #expect(model.selectedIDs.isEmpty)
     }
 
+    @Test("Undo restores removed items at their original positions")
+    @MainActor
+    func undoRestoresRemovals() throws {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        var urls: [URL] = []
+        for name in ["one.txt", "two.txt", "three.txt"] {
+            let url = tempDir.appendingPathComponent(name)
+            try name.write(to: url, atomically: true, encoding: .utf8)
+            urls.append(url)
+        }
+
+        let model = ShelfModel(defaults: defaults)
+        model.add(urls: urls)
+        // Insertion puts the batch at the front in argument order.
+        #expect(model.items.map(\.name) == ["one.txt", "two.txt", "three.txt"])
+
+        let middle = model.items[1]
+        model.remove(middle)
+        #expect(model.items.map(\.name) == ["one.txt", "three.txt"])
+        #expect(model.canUndoRemoval)
+
+        #expect(model.undoLastRemoval())
+        #expect(model.items.map(\.name) == ["one.txt", "two.txt", "three.txt"])
+        #expect(!model.canUndoRemoval)
+        #expect(!model.undoLastRemoval())
+
+        // Multi-remove and clear are single undo batches too.
+        model.select(model.items[0])
+        model.select(model.items[2], extending: true)
+        model.removeSelected()
+        #expect(model.items.map(\.name) == ["two.txt"])
+        #expect(model.undoLastRemoval())
+        #expect(model.items.map(\.name) == ["one.txt", "two.txt", "three.txt"])
+
+        model.clear()
+        #expect(model.items.isEmpty)
+        #expect(model.undoLastRemoval())
+        #expect(model.items.count == 3)
+    }
+
+    @Test("Display sections sort and group by name, size, and type")
+    @MainActor
+    func displaySortingAndGrouping() throws {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let tempDir = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let small = tempDir.appendingPathComponent("small.txt")
+        try "a".write(to: small, atomically: true, encoding: .utf8)
+        let big = tempDir.appendingPathComponent("big.txt")
+        try String(repeating: "b", count: 4096).write(to: big, atomically: true, encoding: .utf8)
+        let image = tempDir.appendingPathComponent("pic.png")
+        try "not really a png".write(to: image, atomically: true, encoding: .utf8)
+
+        let model = ShelfModel(defaults: defaults)
+        model.add(urls: [small, big, image])
+        #expect(model.shelfViewMode == .list)
+        #expect(model.shelfSortMode == .manual)
+        #expect(model.shelfGroupMode == .none)
+        #expect(model.hideDuringPresentation)
+
+        model.setShelfSortMode(.name)
+        #expect(
+            model.displayOrderIDs.map { URL(fileURLWithPath: $0).lastPathComponent } == [
+                "big.txt", "pic.png", "small.txt",
+            ])
+
+        model.setShelfSortMode(.sizeLargest)
+        #expect(model.displayOrderIDs.first?.hasSuffix("big.txt") == true)
+        model.setShelfSortMode(.sizeSmallest)
+        #expect(model.displayOrderIDs.first?.hasSuffix("small.txt") == true)
+
+        model.setShelfSortMode(.manual)
+        model.setShelfGroupMode(.type)
+        let sections = model.displaySections
+        #expect(sections.count == 2)
+        #expect(sections.first?.items.first?.category == .image)
+        #expect(sections.last?.items.count == 2)
+        #expect(model.displayGroupHeaderCount == 2)
+
+        model.setShelfGroupMode(.none)
+        #expect(model.displayGroupHeaderCount == 0)
+        #expect(model.displaySections.count == 1)
+    }
+
+    @Test("Grid mode and group headers grow the list height")
+    func gridAndGroupHeights() {
+        let singleList = ShelfLayout.listHeight(forItemCount: 1)
+        let singleGrid = ShelfLayout.listHeight(forItemCount: 1, viewMode: .grid)
+        let grouped = ShelfLayout.listHeight(forItemCount: 6, viewMode: .grid, groupCount: 2)
+        let ungrouped = ShelfLayout.listHeight(forItemCount: 6, viewMode: .grid)
+
+        // One tall cell beats one slim row; six items pack into two grid
+        // rows and stay shorter than six list rows.
+        #expect(singleGrid > singleList)
+        #expect(ungrouped < ShelfLayout.listHeight(forItemCount: 6))
+        #expect(grouped > ungrouped)
+        #expect(grouped <= ShelfLayout.maximumListHeight)
+    }
+
     @Test("New behavior settings have the expected defaults")
     @MainActor
     func behaviorDefaults() {

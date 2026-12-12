@@ -133,3 +133,86 @@ enum ClosedIslandWing: String, CaseIterable, Sendable {
     case left
     case right
 }
+
+/// How shelf items are rendered in the expanded island.
+enum ShelfViewMode: String, CaseIterable, Sendable {
+    case list
+    case grid
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .list: return strings.viewList
+        case .grid: return strings.viewGrid
+        }
+    }
+}
+
+/// Order in which shelf items are displayed. `.manual` is the stored
+/// insertion order (most recently added first).
+enum ShelfSortMode: String, CaseIterable, Sendable {
+    case manual
+    case dateNewest
+    case dateOldest
+    case name
+    case type
+    case sizeLargest
+    case sizeSmallest
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .manual: return strings.sortManual
+        case .dateNewest: return strings.sortDateNewest
+        case .dateOldest: return strings.sortDateOldest
+        case .name: return strings.sortName
+        case .type: return strings.sortType
+        case .sizeLargest: return strings.sortSizeLargest
+        case .sizeSmallest: return strings.sortSizeSmallest
+        }
+    }
+}
+
+/// Optional sectioning of the displayed shelf items.
+enum ShelfGroupMode: String, CaseIterable, Sendable {
+    case none
+    case type
+    case date
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .none: return strings.groupNone
+        case .type: return strings.groupType
+        case .date: return strings.groupDate
+        }
+    }
+}
+
+/// Coarse kind of a shelf item, used for type sorting and grouping.
+/// Case order is the section order when grouping by type.
+enum ShelfItemCategory: String, CaseIterable, Sendable {
+    case folder
+    case image
+    case pdf
+    case document
+    case archive
+    case video
+    case audio
+    case other
+
+    /// Position in the type-group section order.
+    var sortOrder: Int {
+        Self.allCases.firstIndex(of: self) ?? Int.max
+    }
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .folder: return strings.categoryFolders
+        case .image: return strings.categoryImages
+        case .pdf: return strings.categoryPDFs
+        case .document: return strings.categoryDocuments
+        case .archive: return strings.categoryArchives
+        case .video: return strings.categoryVideos
+        case .audio: return strings.categoryAudio
+        case .other: return strings.categoryOther
+        }
+    }
+}

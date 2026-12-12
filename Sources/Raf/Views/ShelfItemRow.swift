@@ -86,22 +86,20 @@ struct ShelfItemRow: View {
             NSItemProvider(contentsOf: item.url)
                 ?? NSItemProvider(object: item.url as NSURL)
         }
-        .contextMenu {
-            Button(strings.open) { onOpen() }
-            Button(strings.quickLook) { onQuickLook() }
-            Button(strings.revealInFinder) { onReveal() }
-            Button(strings.share) { onShare() }
-
-            Divider()
-
-            Button(item.isPinned ? strings.unpin : strings.pin) { onTogglePin() }
-            Button(strings.copy) { onCopy() }
-            Button(strings.cut) { onCut() }
-
-            Divider()
-
-            Button(strings.removeFromShelf, role: .destructive) { onRemove() }
-        }
+        .modifier(
+            ShelfItemContextMenuModifier(
+                item: item,
+                strings: strings,
+                onOpen: onOpen,
+                onQuickLook: onQuickLook,
+                onShare: onShare,
+                onTogglePin: onTogglePin,
+                onCopy: onCopy,
+                onCut: onCut,
+                onReveal: onReveal,
+                onRemove: onRemove
+            )
+        )
         .help(item.url.path)
         .onDisappear {
             copyFeedbackTask?.cancel()
@@ -180,6 +178,147 @@ struct ShelfItemRow: View {
                 didCopy = false
             }
         }
+    }
+}
+
+/// The right-click menu shared by the list row and the grid cell.
+private struct ShelfItemContextMenuModifier: ViewModifier {
+    let item: ShelfItem
+    let strings: AppStrings
+    let onOpen: () -> Void
+    let onQuickLook: () -> Void
+    let onShare: () -> Void
+    let onTogglePin: () -> Void
+    let onCopy: () -> Void
+    let onCut: () -> Void
+    let onReveal: () -> Void
+    let onRemove: () -> Void
+
+    func body(content: Content) -> some View {
+        content.contextMenu {
+            Button(strings.open) { onOpen() }
+            Button(strings.quickLook) { onQuickLook() }
+            Button(strings.revealInFinder) { onReveal() }
+            Button(strings.share) { onShare() }
+
+            Divider()
+
+            Button(item.isPinned ? strings.unpin : strings.pin) { onTogglePin() }
+            Button(strings.copy) { onCopy() }
+            Button(strings.cut) { onCut() }
+
+            Divider()
+
+            Button(strings.removeFromShelf, role: .destructive) { onRemove() }
+        }
+    }
+}
+
+/// A grid cell with the same selection/drag/context-menu behavior as the
+/// list row, sized to `ShelfLayout.gridCellHeight`.
+struct ShelfItemGridCell: View {
+    let item: ShelfItem
+    let strings: AppStrings
+    let isSelected: Bool
+    let onSelect: (_ extending: Bool, _ range: Bool) -> Void
+    let onOpen: () -> Void
+    let onQuickLook: () -> Void
+    let onShare: () -> Void
+    let onTogglePin: () -> Void
+    let onCopy: () -> Void
+    let onCut: () -> Void
+    let onReveal: () -> Void
+    let onRemove: () -> Void
+
+    @State private var isHovered = false
+
+    var body: some View {
+        VStack(spacing: 4) {
+            ZStack(alignment: .topTrailing) {
+                Image(nsImage: item.icon)
+                    .resizable()
+                    .interpolation(.high)
+                    .frame(width: 32, height: 32)
+                    .accessibilityHidden(true)
+
+                if item.isPinned {
+                    Image(systemName: "pin.fill")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                        .padding(3.5)
+                        .background(Circle().fill(Color.black.opacity(0.65)))
+                        .offset(x: 7, y: -6)
+                }
+            }
+
+            Text(item.name)
+                .font(.system(size: 11, weight: .medium))
+                .lineLimit(2)
+                .multilineTextAlignment(.center)
+                .truncationMode(.middle)
+                .frame(height: 26, alignment: .top)
+
+            Text(item.detail)
+                .font(.system(size: 9.5))
+                .foregroundStyle(Color.white.opacity(0.5))
+                .lineLimit(1)
+                .truncationMode(.middle)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 6)
+        .frame(maxWidth: .infinity)
+        .frame(height: ShelfLayout.gridCellHeight - 6)
+        .background {
+            RoundedRectangle(cornerRadius: 10, style: .continuous)
+                .fill(cellBackgroundColor)
+        }
+        .overlay {
+            if isSelected {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1)
+            }
+        }
+        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .onHover { hovering in
+            withAnimation(.easeOut(duration: 0.12)) {
+                isHovered = hovering
+            }
+        }
+        .onTapGesture(count: 2) {
+            onOpen()
+        }
+        .simultaneousGesture(
+            TapGesture(count: 1).onEnded {
+                let flags = NSEvent.modifierFlags
+                onSelect(flags.contains(.command), flags.contains(.shift))
+            }
+        )
+        .onDrag {
+            NSItemProvider(contentsOf: item.url)
+                ?? NSItemProvider(object: item.url as NSURL)
+        }
+        .modifier(
+            ShelfItemContextMenuModifier(
+                item: item,
+                strings: strings,
+                onOpen: onOpen,
+                onQuickLook: onQuickLook,
+                onShare: onShare,
+                onTogglePin: onTogglePin,
+                onCopy: onCopy,
+                onCut: onCut,
+                onReveal: onReveal,
+                onRemove: onRemove
+            )
+        )
+        .help(item.url.path)
+    }
+
+    private var cellBackgroundColor: Color {
+        if isSelected {
+            return Color.accentColor.opacity(0.18)
+        }
+        return Color.white.opacity(isHovered ? 0.08 : 0)
     }
 }
 

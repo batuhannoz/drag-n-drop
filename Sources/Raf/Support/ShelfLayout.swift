@@ -30,15 +30,37 @@ enum ShelfLayout {
     static let listPadding: CGFloat = 8
     static let maximumListHeight: CGFloat = 320
     static let emptyListHeight: CGFloat = 152
+    static let gridColumns = 3
+    static let gridCellHeight: CGFloat = 92
+    static let gridCellSpacing: CGFloat = 8
+    /// Height of a section header row when items are grouped.
+    static let groupHeaderHeight: CGFloat = 24
 
     /// The height of the scrollable list area for a given number of items.
-    static func listHeight(forItemCount count: Int) -> CGFloat {
+    /// Grid mode packs `gridColumns` cells per row; `groupCount` section
+    /// headers (grouping only) add their height on top.
+    static func listHeight(
+        forItemCount count: Int,
+        viewMode: ShelfViewMode = .list,
+        groupCount: Int = 0
+    ) -> CGFloat {
         guard count > 0 else { return emptyListHeight }
 
-        let rows = CGFloat(count) * rowHeight
-        let spacing = CGFloat(max(count - 1, 0)) * rowSpacing
-        let padded = rows + spacing + (listPadding * 2)
-        return min(padded, maximumListHeight)
+        let base: CGFloat
+        switch viewMode {
+        case .list:
+            let rows = CGFloat(count) * rowHeight
+            let spacing = CGFloat(max(count - 1, 0)) * rowSpacing
+            base = rows + spacing + (listPadding * 2)
+        case .grid:
+            let rowCount = (count + gridColumns - 1) / gridColumns
+            let rows = CGFloat(rowCount) * gridCellHeight
+            let spacing = CGFloat(max(rowCount - 1, 0)) * gridCellSpacing
+            base = rows + spacing + (listPadding * 2)
+        }
+
+        let headers = CGFloat(max(0, groupCount)) * (groupHeaderHeight + rowSpacing)
+        return min(base + headers, maximumListHeight)
     }
 
     /// The full panel height, including the header, optional bars, footer, and dividers.
@@ -48,9 +70,14 @@ enum ShelfLayout {
         hasTimer: Bool = false,
         hasSelection: Bool = false,
         hasClipboard: Bool = false,
-        hasIntelligenceChat: Bool = false
+        hasIntelligenceChat: Bool = false,
+        viewMode: ShelfViewMode = .list,
+        groupCount: Int = 0
     ) -> CGFloat {
-        var height = headerHeight + 1 + listHeight(forItemCount: count) + 1 + footerHeight
+        var height =
+            headerHeight + 1
+            + listHeight(forItemCount: count, viewMode: viewMode, groupCount: groupCount)
+            + 1 + footerHeight
         if mediaCount > 0 {
             height += CGFloat(mediaCount) * mediaBarHeight + 1
         }
@@ -77,7 +104,9 @@ enum ShelfLayout {
         hasTimer: Bool = false,
         hasSelection: Bool = false,
         hasClipboard: Bool = false,
-        hasIntelligenceChat: Bool = false
+        hasIntelligenceChat: Bool = false,
+        viewMode: ShelfViewMode = .list,
+        groupCount: Int = 0
     ) -> CGFloat {
         topInset
             + panelHeight(
@@ -86,7 +115,9 @@ enum ShelfLayout {
                 hasTimer: hasTimer,
                 hasSelection: hasSelection,
                 hasClipboard: hasClipboard,
-                hasIntelligenceChat: hasIntelligenceChat
+                hasIntelligenceChat: hasIntelligenceChat,
+                viewMode: viewMode,
+                groupCount: groupCount
             )
     }
 
@@ -99,7 +130,9 @@ enum ShelfLayout {
         hasSelection: Bool = false,
         hasClipboard: Bool = false,
         hasIntelligenceChat: Bool = false,
-        closedWidth: CGFloat = 0
+        closedWidth: CGFloat = 0,
+        viewMode: ShelfViewMode = .list,
+        groupCount: Int = 0
     ) -> CGSize {
         CGSize(
             // A closed island with many widgets can be wider than the
@@ -112,7 +145,9 @@ enum ShelfLayout {
                 hasTimer: hasTimer,
                 hasSelection: hasSelection,
                 hasClipboard: hasClipboard,
-                hasIntelligenceChat: hasIntelligenceChat
+                hasIntelligenceChat: hasIntelligenceChat,
+                viewMode: viewMode,
+                groupCount: groupCount
             )
         )
     }

@@ -22,7 +22,11 @@ struct ShelfView: View {
     let onResetTimer: () -> Void
 
     var body: some View {
-        let listHeight = ShelfLayout.listHeight(forItemCount: model.items.count)
+        let listHeight = ShelfLayout.listHeight(
+            forItemCount: model.items.count,
+            viewMode: model.shelfViewMode,
+            groupCount: model.displayGroupHeaderCount
+        )
         let mediaCount = model.isMediaBarVisible ? nowPlaying.items.count : 0
         let hasMedia = mediaCount > 0
         let hasTimer = timer.isActive
@@ -36,8 +40,13 @@ struct ShelfView: View {
             hasTimer: hasTimer,
             hasSelection: hasSelection,
             hasClipboard: hasClipboard,
-            hasIntelligenceChat: hasChat
+            hasIntelligenceChat: hasChat,
+            viewMode: model.shelfViewMode,
+            groupCount: model.displayGroupHeaderCount
         )
+
+        // Presentation mode hides the cat along with the island.
+        let catEnabled = model.closedIslandCatEnabled && !model.isPresentationActive
 
         let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
         let hasMusicWidget = model.showMusicWhenClosed && playingMusic
@@ -194,12 +203,12 @@ struct ShelfView: View {
 
         .onAppear {
             islandCat.configure(
-                enabled: model.closedIslandCatEnabled,
+                enabled: catEnabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
                 rightHasWidgets: !rightWidgets.isEmpty
             )
         }
-        .onChange(of: model.closedIslandCatEnabled) { _, enabled in
+        .onChange(of: catEnabled) { _, enabled in
             islandCat.configure(
                 enabled: enabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
@@ -208,7 +217,7 @@ struct ShelfView: View {
         }
         .onChange(of: peekActive) { _, _ in
             islandCat.configure(
-                enabled: model.closedIslandCatEnabled,
+                enabled: catEnabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
                 rightHasWidgets: !rightWidgets.isEmpty
             )
@@ -821,49 +830,116 @@ struct ShelfView: View {
 
     private var itemList: some View {
         ScrollView {
-            LazyVStack(spacing: ShelfLayout.rowSpacing) {
-                ForEach(model.items) { item in
-                    ShelfItemRow(
-                        item: item,
-                        strings: model.strings,
-                        isSelected: model.selectedIDs.contains(item.id),
-                        onSelect: { extending, range in
-                            model.select(item, extending: extending, range: range)
-                        },
-                        onOpen: {
-                            NSWorkspace.shared.open(item.url)
-                        },
-                        onQuickLook: {
-                            onQuickLook(item)
-                        },
-                        onShare: {
-                            onShare([item])
-                        },
-                        onTogglePin: {
-                            model.togglePin(item)
-                        },
-                        onCopy: {
-                            model.copy([item])
-                        },
-                        onCut: {
-                            model.cut(item)
-                        },
-                        onReveal: {
-                            NSWorkspace.shared.activateFileViewerSelecting([item.url])
-                        },
-                        onRemove: {
-                            model.remove(item)
+            VStack(alignment: .leading, spacing: ShelfLayout.rowSpacing) {
+                ForEach(model.displaySections) { section in
+                    if !section.title.isEmpty {
+                        Text(section.title.uppercased())
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                            .padding(.horizontal, 4)
+                            .padding(.top, 6)
+                            .padding(.bottom, 2)
+                    }
+
+                    if model.shelfViewMode == .grid {
+                        LazyVGrid(
+                            columns: Array(
+                                repeating: GridItem(.flexible(), spacing: ShelfLayout.gridCellSpacing),
+                                count: ShelfLayout.gridColumns
+                            ),
+                            spacing: ShelfLayout.gridCellSpacing
+                        ) {
+                            ForEach(section.items) { item in
+                                itemCell(item)
+                                    .transition(.opacity)
+                            }
                         }
-                    )
-                    .transition(.opacity)
+                    } else {
+                        VStack(alignment: .leading, spacing: ShelfLayout.rowSpacing) {
+                            ForEach(section.items) { item in
+                                itemRow(item)
+                                    .transition(.opacity)
+                            }
+                        }
+                    }
                 }
             }
             .padding(.horizontal, 8)
             .padding(.vertical, ShelfLayout.listPadding)
-            // Remaining rows slide up to fill the gap when one is deleted
-            // (also when the height is capped and bubbleHeight is unchanged).
-            .animation(.easeInOut(duration: 0.22), value: model.items.map(\.id))
+            // Remaining rows slide up to fill the gap when one is deleted,
+            // and re-sorts/groupings animate instead of jumping.
+            .animation(.easeInOut(duration: 0.22), value: model.displaySignature)
         }
+    }
+
+    private func itemRow(_ item: ShelfItem) -> some View {
+        ShelfItemRow(
+            item: item,
+            strings: model.strings,
+            isSelected: model.selectedIDs.contains(item.id),
+            onSelect: { extending, range in
+                model.select(item, extending: extending, range: range)
+            },
+            onOpen: {
+                NSWorkspace.shared.open(item.url)
+            },
+            onQuickLook: {
+                onQuickLook(item)
+            },
+            onShare: {
+                onShare([item])
+            },
+            onTogglePin: {
+                model.togglePin(item)
+            },
+            onCopy: {
+                model.copy([item])
+            },
+            onCut: {
+                model.cut(item)
+            },
+            onReveal: {
+                NSWorkspace.shared.activateFileViewerSelecting([item.url])
+            },
+            onRemove: {
+                model.remove(item)
+            }
+        )
+    }
+
+    private func itemCell(_ item: ShelfItem) -> some View {
+        ShelfItemGridCell(
+            item: item,
+            strings: model.strings,
+            isSelected: model.selectedIDs.contains(item.id),
+            onSelect: { extending, range in
+                model.select(item, extending: extending, range: range)
+            },
+            onOpen: {
+                NSWorkspace.shared.open(item.url)
+            },
+            onQuickLook: {
+                onQuickLook(item)
+            },
+            onShare: {
+                onShare([item])
+            },
+            onTogglePin: {
+                model.togglePin(item)
+            },
+            onCopy: {
+                model.copy([item])
+            },
+            onCut: {
+                model.cut(item)
+            },
+            onReveal: {
+                NSWorkspace.shared.activateFileViewerSelecting([item.url])
+            },
+            onRemove: {
+                model.remove(item)
+            }
+        )
     }
 
     private var emptyState: some View {
@@ -959,6 +1035,72 @@ struct ShelfView: View {
                     model.clearSelection()
                 }
 
+            // View mode toggle + sort/group menus.
+            Button {
+                model.setShelfViewMode(model.shelfViewMode == .list ? .grid : .list)
+            } label: {
+                Image(
+                    systemName: model.shelfViewMode == .list
+                        ? "square.grid.2x2" : "list.bullet"
+                )
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.white.opacity(0.6))
+            .help(
+                (model.shelfViewMode == .list ? model.strings.viewGrid : model.strings.viewList)
+            )
+
+            footerModeMenu(
+                title: model.strings.sortTitle,
+                systemImage: "arrow.up.arrow.down"
+            ) {
+                ForEach(ShelfSortMode.allCases, id: \.self) { mode in
+                    Button {
+                        model.setShelfSortMode(mode)
+                    } label: {
+                        if mode == model.shelfSortMode {
+                            Label(mode.title(strings: model.strings), systemImage: "checkmark")
+                        } else {
+                            Text(mode.title(strings: model.strings))
+                        }
+                    }
+                }
+            }
+
+            footerModeMenu(
+                title: model.strings.groupTitle,
+                systemImage: "rectangle.stack"
+            ) {
+                ForEach(ShelfGroupMode.allCases, id: \.self) { mode in
+                    Button {
+                        model.setShelfGroupMode(mode)
+                    } label: {
+                        if mode == model.shelfGroupMode {
+                            Label(mode.title(strings: model.strings), systemImage: "checkmark")
+                        } else {
+                            Text(mode.title(strings: model.strings))
+                        }
+                    }
+                }
+            }
+
+            if model.canUndoRemoval {
+                Button {
+                    model.undoLastRemoval()
+                } label: {
+                    Image(systemName: "arrow.uturn.backward")
+                        .font(.system(size: 11, weight: .medium))
+                        .frame(width: 22, height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .help(model.strings.undoTitle)
+            }
+
             Spacer(minLength: 0)
 
             if !model.items.isEmpty {
@@ -980,6 +1122,25 @@ struct ShelfView: View {
         }
         .padding(.horizontal, 12)
         .frame(height: ShelfLayout.footerHeight)
+    }
+
+    /// Icon-only dropdown used by the footer's sort/group controls.
+    @ViewBuilder
+    private func footerModeMenu<Content: View>(
+        title: String,
+        systemImage: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        Menu(content: content) {
+            Image(systemName: systemImage)
+                .font(.system(size: 11, weight: .medium))
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .foregroundStyle(Color.white.opacity(0.6))
+        .help(title)
     }
 
     // MARK: - Chrome

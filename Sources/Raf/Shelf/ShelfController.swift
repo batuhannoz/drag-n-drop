@@ -49,6 +49,18 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private var isFullScreenActive = false
     private var lastFullScreenCheck = Date.distantPast
     private var isIslandCatVisible = false
+    private var presentationTimer: Timer?
+    private var lastPresentationCheck = Date.distantPast
+
+    /// Manual status-menu override for presentation mode. `.none` follows
+    /// the automatic mirroring detection (when the pref allows it).
+    private enum PresentationOverride {
+        case none
+        case forceOn
+        case forceOff
+    }
+
+    private var presentationOverride: PresentationOverride = .none
 
     // MARK: - Lifecycle
 
@@ -95,6 +107,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
         activities.start()
         startPolling()
+        refreshPresentationState(force: true)
 
         if !model.hasCompletedOnboarding {
             presentOnboarding()
@@ -111,6 +124,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     func stop() {
         pollTimer?.invalidate()
         pollTimer = nil
+        presentationTimer?.invalidate()
+        presentationTimer = nil
 
         cancellables.removeAll()
         nowPlaying.stop()
@@ -274,6 +289,17 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 return event
             }
 
+            // Cmd+Z restores the most recently removed shelf item(s). Text
+            // fields handled above keep their own undo untouched.
+            if event.keyCode == 6,
+                event.modifierFlags.contains(.command),
+                !event.modifierFlags.contains(.shift),
+                self.panel.isVisible,
+                self.model.undoLastRemoval()
+            {
+                return nil
+            }
+
             // Spacebar triggers Quick Look when the shelf panel is open.
             if event.keyCode == 49, self.panel.isVisible, self.model.isExpanded {
                 let targets =
@@ -326,6 +352,43 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 MainActor.assumeIsolated {
                     self?.refreshFullScreenState(force: true)
                     self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$hideDuringPresentation
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.refreshPresentationState(force: true)
+                }
+            }
+            .store(in: &cancellables)
+
+        // View/sort/group changes alter the list height (grid cells and
+        // section headers), so the window must follow — animated, in-step
+        // with the SwiftUI height animation.
+        model.$shelfViewMode
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: true)
+                }
+            }
+            .store(in: &cancellables)
+        model.$shelfGroupMode
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: true)
+                }
+            }
+            .store(in: &cancellables)
+        model.$shelfSortMode
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: true)
                 }
             }
             .store(in: &cancellables)
@@ -561,6 +624,14 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     }
 
     private func syncCollapsedPeekVisibility() {
+        // Presentation mode hides the whole island, peek included.
+        if model.isPresentationActive {
+            if panel.isVisible, !model.isExpanded {
+                panel.orderOut(nil)
+            }
+            return
+        }
+
         guard isStarted, !model.isExpanded, !isHiding else { return }
 
         if shouldShowCollapsedPeek {
@@ -652,12 +723,22 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         RunLoop.main.add(timer, forMode: .common)
         pollTimer = timer
+
+        let presentationTimer = Timer(timeInterval: 1.0, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.refreshPresentationState()
+            }
+        }
+        RunLoop.main.add(presentationTimer, forMode: .common)
+        self.presentationTimer = presentationTimer
     }
 
     // MARK: - Hover behavior
 
     private func pollMouse() {
         guard isStarted, !isHiding else { return }
+
+        if model.isPresentationActive { return }
 
         refreshFullScreenState()
 
@@ -738,7 +819,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             hasSelection: model.hasMultipleSelection,
             hasClipboard: model.isClipboardHistoryVisible,
             hasIntelligenceChat: model.isIntelligenceChatVisible,
-            closedWidth: currentClosedIslandWidth()
+            closedWidth: currentClosedIslandWidth(),
+            viewMode: model.shelfViewMode,
+            groupCount: model.displayGroupHeaderCount
         )
     }
 
@@ -866,7 +949,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     // MARK: - Panel presentation
 
     private func showPanel(on screen: NSScreen? = nil, keepAlive: TimeInterval? = nil) {
-        guard !isHiding else { return }
+        guard !isHiding, !model.isPresentationActive else { return }
 
         guard let targetScreen = screen ?? activeScreen ?? preferredScreen() else {
             return
@@ -1060,6 +1143,39 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
     }
 
+    /// Refreshes the presentation state at a low frequency. Mirroring
+    /// detection is cheap but still throttled; explicit triggers
+    /// (screen-parameter changes, pref/menu changes) force a re-check.
+    /// Entering presentation mode collapses and orders the panel out and
+    /// clears any keep-alive, so hover/timer popups stay suppressed;
+    /// leaving it restores the collapsed peek when widgets exist.
+    private func refreshPresentationState(force: Bool = false) {
+        guard force || Date().timeIntervalSince(lastPresentationCheck) > 0.8 else { return }
+        lastPresentationCheck = Date()
+
+        let autoDetected =
+            model.hideDuringPresentation && PresentationDetector.isDisplayMirroringActive()
+        let next: Bool =
+            switch presentationOverride {
+            case .forceOn: true
+            case .forceOff: false
+            case .none: autoDetected
+            }
+
+        guard next != model.isPresentationActive else { return }
+        model.setPresentationActive(next)
+
+        if next {
+            keepAliveUntil = nil
+            if panel.isVisible {
+                hidePanel(animated: false, suppressReopen: true)
+            }
+            panel.orderOut(nil)
+        } else {
+            syncCollapsedPeekVisibility()
+        }
+    }
+
     /// Refreshes the cached full-screen state at a low frequency. Window-list
     /// lookups are too expensive for the 50 ms mouse polling timer.
     private func refreshFullScreenState(force: Bool = false) {
@@ -1150,6 +1266,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             activeScreen = screen
         }
         updatePanelSize(animated: false)
+        refreshPresentationState(force: true)
     }
 
     /// Positions the island flush with the top edge of the screen.
@@ -1371,6 +1488,13 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         clipboardItem.state = model.isClipboardHistoryVisible ? .on : .off
         menu.addItem(clipboardItem)
 
+        let presentationItem = menuItem(
+            title: strings.presentationModeMenuTitle,
+            action: #selector(togglePresentationFromMenu)
+        )
+        presentationItem.state = model.isPresentationActive ? .on : .off
+        menu.addItem(presentationItem)
+
         menu.addItem(
             menuItem(
                 title: strings.settingsMenuItem,
@@ -1402,6 +1526,18 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     @objc private func toggleFromStatusMenu() {
         togglePanel()
+    }
+
+    /// Cycles the manual override: off → force on (or force off when the
+    /// detector already has presentation active) → back to automatic.
+    @objc private func togglePresentationFromMenu() {
+        switch presentationOverride {
+        case .none:
+            presentationOverride = model.isPresentationActive ? .forceOff : .forceOn
+        case .forceOn, .forceOff:
+            presentationOverride = .none
+        }
+        refreshPresentationState(force: true)
     }
 
     @objc private func toggleClipboardHistoryFromMenu() {

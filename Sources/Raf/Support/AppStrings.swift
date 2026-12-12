@@ -173,6 +173,62 @@ struct AppStrings: Sendable {
 
     var removedFromShelf: String { isTurkish ? "Raftan kaldırıldı" : "Removed from shelf" }
 
+    var undoDone: String { isTurkish ? "Geri alındı" : "Undone" }
+
+    var undoTitle: String { isTurkish ? "Geri Al (⌘Z)" : "Undo (⌘Z)" }
+
+    var sortTitle: String { isTurkish ? "Sırala" : "Sort" }
+
+    var sortManual: String { isTurkish ? "El ile" : "Manual" }
+
+    var sortName: String { isTurkish ? "İsme göre (A–Z)" : "Name (A–Z)" }
+
+    var sortDateNewest: String { isTurkish ? "En yeni önce" : "Newest first" }
+
+    var sortDateOldest: String { isTurkish ? "En eski önce" : "Oldest first" }
+
+    var sortType: String { isTurkish ? "Türe göre" : "Type" }
+
+    var sortSizeLargest: String { isTurkish ? "En büyük önce" : "Largest first" }
+
+    var sortSizeSmallest: String { isTurkish ? "En küçük önce" : "Smallest first" }
+
+    var groupTitle: String { isTurkish ? "Grupla" : "Group" }
+
+    var groupNone: String { isTurkish ? "Yok" : "None" }
+
+    var groupType: String { isTurkish ? "Türe göre" : "By type" }
+
+    var groupDate: String { isTurkish ? "Tarihe göre" : "By date" }
+
+    var viewList: String { isTurkish ? "Liste görünümü" : "List view" }
+
+    var viewGrid: String { isTurkish ? "Izgara görünümü" : "Grid view" }
+
+    var categoryFolders: String { isTurkish ? "Klasörler" : "Folders" }
+
+    var categoryImages: String { isTurkish ? "Görseller" : "Images" }
+
+    var categoryPDFs: String { isTurkish ? "PDF'ler" : "PDFs" }
+
+    var categoryDocuments: String { isTurkish ? "Belgeler" : "Documents" }
+
+    var categoryArchives: String { isTurkish ? "Arşivler" : "Archives" }
+
+    var categoryVideos: String { isTurkish ? "Videolar" : "Videos" }
+
+    var categoryAudio: String { isTurkish ? "Sesler" : "Audio" }
+
+    var categoryOther: String { isTurkish ? "Diğer" : "Other" }
+
+    var todayGroup: String { isTurkish ? "Bugün" : "Today" }
+
+    var yesterdayGroup: String { isTurkish ? "Dün" : "Yesterday" }
+
+    var thisWeekGroup: String { isTurkish ? "Bu Hafta" : "This Week" }
+
+    var olderGroup: String { isTurkish ? "Daha Eski" : "Older" }
+
     var shelfCleared: String { isTurkish ? "Raf temizlendi" : "Shelf cleared" }
 
     var pinnedItemsKept: String {
@@ -235,6 +291,14 @@ struct AppStrings: Sendable {
 
     var hideWhenFullScreenMenuTitle: String {
         isTurkish ? "Tam Ekranda Gizle" : "Hide When Full Screen"
+    }
+
+    var hideDuringPresentationMenuTitle: String {
+        isTurkish ? "Sunum / Ekran Paylaşımında Gizle" : "Hide During Presentation / Screen Sharing"
+    }
+
+    var presentationModeMenuTitle: String {
+        isTurkish ? "Sunum Modu" : "Presentation Mode"
     }
 
     var clipboardHistoryMenuTitle: String {

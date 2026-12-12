@@ -2,6 +2,14 @@ import AppKit
 import Combine
 import Foundation
 
+/// A titled slice of the displayed shelf items (one group, or everything
+/// when grouping is off). An empty title means "no header row".
+struct ShelfDisplaySection: Identifiable {
+    let id: String
+    let title: String
+    let items: [ShelfItem]
+}
+
 /// Transient confirmation shown at the bottom of the shelf.
 struct ShelfToast: Identifiable, Equatable {
     let id = UUID()
@@ -42,6 +50,23 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var enabledHeaderTools: Set<HeaderTool>
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
+
+    /// How items render in the expanded island: list rows or a grid.
+    @Published private(set) var shelfViewMode: ShelfViewMode
+    /// Display order of items (the stored order stays untouched).
+    @Published private(set) var shelfSortMode: ShelfSortMode
+    /// Optional sectioning of the displayed items.
+    @Published private(set) var shelfGroupMode: ShelfGroupMode
+
+    /// Whether the island hides itself automatically while the display is
+    /// mirrored / a presentation or screen-share session is running.
+    @Published private(set) var hideDuringPresentation: Bool
+    /// Live presentation state, driven by ShelfController's detector
+    /// (and the manual status-menu override).
+    @Published private(set) var isPresentationActive = false
+
+    /// True while there is a removal available for Cmd+Z undo.
+    @Published private(set) var canUndoRemoval = false
 
     /// Whether the Apple Intelligence chat bar is open inside the island.
     @Published var isIntelligenceChatVisible = false
@@ -88,6 +113,10 @@ final class ShelfModel: ObservableObject {
     private static let enabledHeaderToolsKey = "raf.enabledHeaderTools.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
+    private static let shelfViewModeKey = "raf.shelf.viewMode.v1"
+    private static let shelfSortModeKey = "raf.shelf.sortMode.v1"
+    private static let shelfGroupModeKey = "raf.shelf.groupMode.v1"
+    private static let hideDuringPresentationKey = "raf.hideDuringPresentation.v1"
     private static let closedWidgetsEnabledKey = "raf.closedWidgets.enabled.v1"
     private static let closedWidgetOrderKey = "raf.closedWidgets.order.v1"
     private static let closedWingWidthKey = "raf.closedWingWidth.v1"
@@ -118,6 +147,16 @@ final class ShelfModel: ObservableObject {
     private let defaults: UserDefaults
     private var lastSelectedID: String?
     private var toastTask: Task<Void, Never>?
+
+    /// One removed item together with where it used to sit, so undo can
+    /// restore the exact previous order.
+    private struct RemovedItemEntry {
+        let index: Int
+        let item: ShelfItem
+    }
+
+    /// Stack of removal batches (single remove, remove-selected, clear).
+    private var removalUndoStack: [[RemovedItemEntry]] = []
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
@@ -157,6 +196,22 @@ final class ShelfModel: ObservableObject {
             self.quickPasteEnabled = true
         } else {
             self.quickPasteEnabled = defaults.bool(forKey: Self.quickPasteKey)
+        }
+
+        self.shelfViewMode =
+            defaults.string(forKey: Self.shelfViewModeKey)
+            .flatMap(ShelfViewMode.init(rawValue:)) ?? .list
+        self.shelfSortMode =
+            defaults.string(forKey: Self.shelfSortModeKey)
+            .flatMap(ShelfSortMode.init(rawValue:)) ?? .manual
+        self.shelfGroupMode =
+            defaults.string(forKey: Self.shelfGroupModeKey)
+            .flatMap(ShelfGroupMode.init(rawValue:)) ?? .none
+
+        if defaults.object(forKey: Self.hideDuringPresentationKey) == nil {
+            self.hideDuringPresentation = true
+        } else {
+            self.hideDuringPresentation = defaults.bool(forKey: Self.hideDuringPresentationKey)
         }
 
         let storedChatBackend = defaults.string(forKey: Self.chatBackendKey)
@@ -312,6 +367,36 @@ final class ShelfModel: ObservableObject {
         guard quickPasteEnabled != enabled else { return }
         quickPasteEnabled = enabled
         defaults.set(enabled, forKey: Self.quickPasteKey)
+    }
+
+    func setShelfViewMode(_ mode: ShelfViewMode) {
+        guard shelfViewMode != mode else { return }
+        shelfViewMode = mode
+        defaults.set(mode.rawValue, forKey: Self.shelfViewModeKey)
+    }
+
+    func setShelfSortMode(_ mode: ShelfSortMode) {
+        guard shelfSortMode != mode else { return }
+        shelfSortMode = mode
+        defaults.set(mode.rawValue, forKey: Self.shelfSortModeKey)
+    }
+
+    func setShelfGroupMode(_ mode: ShelfGroupMode) {
+        guard shelfGroupMode != mode else { return }
+        shelfGroupMode = mode
+        defaults.set(mode.rawValue, forKey: Self.shelfGroupModeKey)
+    }
+
+    func setHideDuringPresentation(_ enabled: Bool) {
+        guard hideDuringPresentation != enabled else { return }
+        hideDuringPresentation = enabled
+        defaults.set(enabled, forKey: Self.hideDuringPresentationKey)
+    }
+
+    /// Live presentation state, set by ShelfController's detector.
+    func setPresentationActive(_ active: Bool) {
+        guard isPresentationActive != active else { return }
+        isPresentationActive = active
     }
 
     /// The full configuration for the currently selected chat backend.
@@ -645,16 +730,160 @@ final class ShelfModel: ObservableObject {
         selectedIDs.count > 1
     }
 
+    // MARK: - Display order & grouping
+
+    /// Items in display order: the stored order permuted by the active
+    /// sort mode. Grouping then slices this order into sections.
+    var displaySections: [ShelfDisplaySection] {
+        let sorted = sortedForDisplay(items)
+        guard !sorted.isEmpty else { return [] }
+
+        switch shelfGroupMode {
+        case .none:
+            return [ShelfDisplaySection(id: "all", title: "", items: sorted)]
+
+        case .type:
+            return ShelfItemCategory.allCases.compactMap { category in
+                let group = sorted.filter { $0.category == category }
+                guard !group.isEmpty else { return nil }
+                return ShelfDisplaySection(
+                    id: "type-\(category.rawValue)",
+                    title: category.title(strings: strings),
+                    items: group
+                )
+            }
+
+        case .date:
+            let buckets: [(id: String, title: String, predicate: (Date?) -> Bool)] = [
+                ("today", strings.todayGroup, { Self.dateBucket($0) == .today }),
+                ("yesterday", strings.yesterdayGroup, { Self.dateBucket($0) == .yesterday }),
+                ("thisWeek", strings.thisWeekGroup, { Self.dateBucket($0) == .thisWeek }),
+                ("older", strings.olderGroup, { Self.dateBucket($0) == .older }),
+            ]
+            return buckets.compactMap { bucket in
+                let group = sorted.filter { bucket.predicate($0.modificationDate) }
+                guard !group.isEmpty else { return nil }
+                return ShelfDisplaySection(id: "date-\(bucket.id)", title: bucket.title, items: group)
+            }
+        }
+    }
+
+    /// Number of section header rows currently rendered (0 when ungrouped).
+    var displayGroupHeaderCount: Int {
+        shelfGroupMode == .none ? 0 : displaySections.count
+    }
+
+    /// Flat display-order ids, used for shift-range selection.
+    var displayOrderIDs: [String] {
+        displaySections.flatMap { $0.items.map(\.id) }
+    }
+
+    /// Changes whenever order, grouping, or view mode changes — drives the
+    /// list's implicit animation so re-sorts slide instead of jumping.
+    var displaySignature: String {
+        let sections =
+            displaySections
+            .map { "\($0.id):\($0.items.map(\.id).joined(separator: ","))" }
+            .joined(separator: "|")
+        return "\(shelfViewMode.rawValue)/\(sections)"
+    }
+
+    private enum DateBucket {
+        case today
+        case yesterday
+        case thisWeek
+        case older
+    }
+
+    private static func dateBucket(_ date: Date?) -> DateBucket {
+        guard let date else { return .older }
+        let calendar = Calendar.current
+        if calendar.isDateInToday(date) { return .today }
+        if calendar.isDateInYesterday(date) { return .yesterday }
+        let weekAgo =
+            calendar.date(
+                byAdding: .day, value: -7,
+                to: calendar.startOfDay(for: Date())
+            ) ?? .distantPast
+        return date >= weekAgo ? .thisWeek : .older
+    }
+
+    private func sortedForDisplay(_ source: [ShelfItem]) -> [ShelfItem] {
+        guard shelfSortMode != .manual else { return source }
+
+        // Snapshot the file metrics once per derivation; sorting by the
+        // computed properties directly would re-read resources per compare.
+        struct Metrics {
+            let size: Int64
+            let date: Date?
+            let category: ShelfItemCategory
+        }
+        var metrics: [String: Metrics] = [:]
+        metrics.reserveCapacity(source.count)
+        for item in source {
+            metrics[item.id] = Metrics(
+                size: item.fileSizeBytes,
+                date: item.modificationDate,
+                category: item.category
+            )
+        }
+
+        func dateLess(_ a: Date?, _ b: Date?, ascending: Bool) -> Bool {
+            switch (a, b) {
+            case (nil, nil): return false
+            case (nil, _): return false  // undated items always sort last
+            case (_, nil): return true
+            case (let a?, let b?): return ascending ? a < b : a > b
+            }
+        }
+
+        return source.sorted { lhs, rhs in
+            let lm = metrics[lhs.id]
+            let rm = metrics[rhs.id]
+
+            switch shelfSortMode {
+            case .manual:
+                return false
+            case .name:
+                let order = lhs.name.localizedCaseInsensitiveCompare(rhs.name)
+                if order != .orderedSame { return order == .orderedAscending }
+                return dateLess(lm?.date, rm?.date, ascending: false)
+            case .dateNewest:
+                return dateLess(lm?.date, rm?.date, ascending: false)
+            case .dateOldest:
+                return dateLess(lm?.date, rm?.date, ascending: true)
+            case .type:
+                let lo = lm?.category.sortOrder ?? Int.max
+                let ro = rm?.category.sortOrder ?? Int.max
+                if lo != ro { return lo < ro }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            case .sizeLargest:
+                let ls = lm?.size ?? 0
+                let rs = rm?.size ?? 0
+                if ls != rs { return ls > rs }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            case .sizeSmallest:
+                let ls = lm?.size ?? 0
+                let rs = rm?.size ?? 0
+                if ls != rs { return ls < rs }
+                return lhs.name.localizedCaseInsensitiveCompare(rhs.name) == .orderedAscending
+            }
+        }
+    }
+
     // MARK: - Selection
 
     func select(_ item: ShelfItem, extending: Bool = false, range: Bool = false) {
+        // Range selection follows the *displayed* order, so a re-sorted or
+        // grouped list selects what the user actually sees between the two.
+        let orderedIDs = displayOrderIDs
         if range, let anchorID = lastSelectedID,
-            let anchorIndex = items.firstIndex(where: { $0.id == anchorID }),
-            let targetIndex = items.firstIndex(where: { $0.id == item.id })
+            let anchorIndex = orderedIDs.firstIndex(of: anchorID),
+            let targetIndex = orderedIDs.firstIndex(of: item.id)
         {
             let lower = min(anchorIndex, targetIndex)
             let upper = max(anchorIndex, targetIndex)
-            let rangeIDs = items[lower...upper].map(\.id)
+            let rangeIDs = orderedIDs[lower...upper]
             if extending {
                 selectedIDs.formUnion(rangeIDs)
             } else {
@@ -733,6 +962,9 @@ final class ShelfModel: ObservableObject {
     }
 
     func remove(_ item: ShelfItem) {
+        if let index = items.firstIndex(where: { $0.id == item.id }) {
+            recordRemoval([RemovedItemEntry(index: index, item: items[index])])
+        }
         items.removeAll { $0.id == item.id }
         selectedIDs.remove(item.id)
         if lastSelectedID == item.id {
@@ -745,6 +977,10 @@ final class ShelfModel: ObservableObject {
     func removeSelected() {
         let targets = selectedIDs
         guard !targets.isEmpty else { return }
+        let entries = items.enumerated().compactMap { index, item in
+            targets.contains(item.id) ? RemovedItemEntry(index: index, item: item) : nil
+        }
+        recordRemoval(entries)
         items.removeAll { targets.contains($0.id) }
         clearSelection()
         persist()
@@ -755,6 +991,10 @@ final class ShelfModel: ObservableObject {
         guard !items.isEmpty else { return }
 
         let hasPinned = items.contains(where: \.isPinned)
+        let entries = items.enumerated().compactMap { index, item in
+            item.isPinned ? nil : RemovedItemEntry(index: index, item: item)
+        }
+        recordRemoval(entries)
         items.removeAll { !$0.isPinned }
         selectedIDs = selectedIDs.intersection(Set(items.map(\.id)))
         persist()
@@ -764,6 +1004,40 @@ final class ShelfModel: ObservableObject {
         } else {
             showToast(strings.shelfCleared, symbol: "trash.fill")
         }
+    }
+
+    // MARK: - Undo removal
+
+    private func recordRemoval(_ entries: [RemovedItemEntry]) {
+        guard !entries.isEmpty else { return }
+        removalUndoStack.append(entries)
+        if removalUndoStack.count > 20 {
+            removalUndoStack.removeFirst(removalUndoStack.count - 20)
+        }
+        canUndoRemoval = true
+    }
+
+    /// Restores the most recently removed batch at its original positions.
+    /// Wired to ⌘Z in ShelfController's key monitor.
+    @discardableResult
+    func undoLastRemoval() -> Bool {
+        guard let batch = removalUndoStack.popLast() else {
+            canUndoRemoval = false
+            return false
+        }
+        canUndoRemoval = !removalUndoStack.isEmpty
+
+        var restored = 0
+        for entry in batch.sorted(by: { $0.index < $1.index }) {
+            guard !items.contains(where: { $0.id == entry.item.id }) else { continue }
+            items.insert(entry.item, at: min(entry.index, items.count))
+            restored += 1
+        }
+
+        guard restored > 0 else { return false }
+        persist()
+        showToast(strings.undoDone, symbol: "arrow.uturn.backward.circle.fill")
+        return true
     }
 
     func zipSelected() {

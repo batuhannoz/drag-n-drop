@@ -83,6 +83,13 @@ struct SettingsView: View {
                         set: { model.setQuickPasteEnabled($0) }
                     )
                 )
+                Toggle(
+                    model.strings.hideDuringPresentationMenuTitle,
+                    isOn: Binding(
+                        get: { model.hideDuringPresentation },
+                        set: { model.setHideDuringPresentation($0) }
+                    )
+                )
                 Picker(model.strings.multiMonitorMenuTitle, selection: multiMonitorBinding) {
                     Text(model.strings.followCursorScreen).tag(MultiMonitorBehavior.followCursor)
                     Text(model.strings.primaryScreenOnly).tag(MultiMonitorBehavior.primaryOnly)
