@@ -48,6 +48,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private var isStarted = false
     private var isFullScreenActive = false
     private var lastFullScreenCheck = Date.distantPast
+    private var isIslandCatVisible = false
 
     // MARK: - Lifecycle
 
@@ -593,6 +594,19 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     }
 
     private func observeScreens() {
+        NotificationCenter.default.addObserver(
+            forName: .rafIslandCatVisibilityChanged,
+            object: nil,
+            queue: .main
+        ) { [weak self] note in
+            let visible = (note.object as? Bool) ?? false
+            Task { @MainActor [weak self] in
+                guard let self, self.isIslandCatVisible != visible else { return }
+                self.isIslandCatVisible = visible
+                self.updatePanelSize(animated: false)
+            }
+        }
+
         screenObserver = NotificationCenter.default.addObserver(
             forName: NSApplication.didChangeScreenParametersNotification,
             object: nil,
@@ -754,7 +768,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private func currentClosedIslandWidth() -> CGFloat {
         let geometry = model.closedIslandGeometry
         let wings = balancedClosedWidgets()
-        return ShelfLayout.closedIslandWidth(
+        let baseWidth = ShelfLayout.closedIslandWidth(
             compactWidth: model.compactSize.width,
             leftWidgets: wings.left,
             rightWidgets: wings.right,
@@ -763,6 +777,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             padding: geometry.outerInset,
             widgetSpacing: geometry.widgetSpacing
         )
+        guard isIslandCatVisible else { return baseWidth }
+        let extraLeft = wings.left.isEmpty ? geometry.wingWidth : 0
+        let extraRight = wings.right.isEmpty ? geometry.wingWidth : 0
+        return baseWidth + extraLeft + extraRight
     }
 
     private func topInset(on screen: NSScreen) -> CGFloat {

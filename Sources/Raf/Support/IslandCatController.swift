@@ -4,6 +4,7 @@ import SwiftUI
 
 extension Notification.Name {
     static let rafTriggerIslandCat = Notification.Name("RafTriggerIslandCat")
+    static let rafIslandCatVisibilityChanged = Notification.Name("RafIslandCatVisibilityChanged")
 }
 
 /// Cute closed-island cat mascot that occasionally strolls across the
@@ -17,7 +18,16 @@ final class IslandCatController: ObservableObject {
         case stretching
     }
 
-    @Published private(set) var isVisible = false
+    @Published private(set) var isVisible = false {
+        didSet {
+            if oldValue != isVisible {
+                NotificationCenter.default.post(
+                    name: .rafIslandCatVisibilityChanged,
+                    object: isVisible
+                )
+            }
+        }
+    }
     @Published private(set) var progress: CGFloat = 0
     @Published private(set) var facingRight = true
     @Published private(set) var action: Action = .walking
