@@ -53,35 +53,40 @@ struct SettingsView: View {
 
     private var generalTab: some View {
         Form {
-            Picker(model.strings.languageSetting, selection: languageBinding) {
-                ForEach(AppLanguage.allCases, id: \.self) { language in
-                    Text(language.displayName).tag(language)
+            Section {
+                Picker(model.strings.languageSetting, selection: languageBinding) {
+                    ForEach(AppLanguage.allCases, id: \.self) { language in
+                        Text(language.displayName).tag(language)
+                    }
                 }
+                Toggle(
+                    model.strings.launchAtLoginMenuTitle,
+                    isOn: Binding(
+                        get: { model.launchAtLoginEnabled },
+                        set: { model.setLaunchAtLoginEnabled($0) }
+                    )
+                )
             }
-            Toggle(
-                model.strings.launchAtLoginMenuTitle,
-                isOn: Binding(
-                    get: { model.launchAtLoginEnabled },
-                    set: { model.setLaunchAtLoginEnabled($0) }
+
+            Section {
+                Toggle(
+                    model.strings.globalHotkeyMenuTitle,
+                    isOn: Binding(
+                        get: { model.globalHotkeyEnabled },
+                        set: { model.setGlobalHotkeyEnabled($0) }
+                    )
                 )
-            )
-            Toggle(
-                model.strings.globalHotkeyMenuTitle,
-                isOn: Binding(
-                    get: { model.globalHotkeyEnabled },
-                    set: { model.setGlobalHotkeyEnabled($0) }
+                Toggle(
+                    model.strings.quickPasteMenuTitle,
+                    isOn: Binding(
+                        get: { model.quickPasteEnabled },
+                        set: { model.setQuickPasteEnabled($0) }
+                    )
                 )
-            )
-            Toggle(
-                model.strings.quickPasteMenuTitle,
-                isOn: Binding(
-                    get: { model.quickPasteEnabled },
-                    set: { model.setQuickPasteEnabled($0) }
-                )
-            )
-            Picker(model.strings.multiMonitorMenuTitle, selection: multiMonitorBinding) {
-                Text(model.strings.followCursorScreen).tag(MultiMonitorBehavior.followCursor)
-                Text(model.strings.primaryScreenOnly).tag(MultiMonitorBehavior.primaryOnly)
+                Picker(model.strings.multiMonitorMenuTitle, selection: multiMonitorBinding) {
+                    Text(model.strings.followCursorScreen).tag(MultiMonitorBehavior.followCursor)
+                    Text(model.strings.primaryScreenOnly).tag(MultiMonitorBehavior.primaryOnly)
+                }
             }
         }
         .formStyle(.grouped)
@@ -89,79 +94,86 @@ struct SettingsView: View {
 
     private var appearanceTab: some View {
         Form {
-            Picker(model.strings.appearanceSettingsTitle, selection: appearanceBinding) {
-                Text(model.strings.pureBlack).tag(IslandAppearance.pureBlack)
-                Text(model.strings.frostedGlass).tag(IslandAppearance.frostedGlass)
-                if #available(macOS 26.0, *) {
-                    Text(model.strings.liquidGlass).tag(IslandAppearance.liquidGlass)
+            Section {
+                Picker(model.strings.appearanceSettingsTitle, selection: appearanceBinding) {
+                    Text(model.strings.pureBlack).tag(IslandAppearance.pureBlack)
+                    Text(model.strings.frostedGlass).tag(IslandAppearance.frostedGlass)
+                    if #available(macOS 26.0, *) {
+                        Text(model.strings.liquidGlass).tag(IslandAppearance.liquidGlass)
+                    }
                 }
+                .pickerStyle(.segmented)
+                .labelsHidden()
+            } header: {
+                Text(model.strings.appearanceSettingsTitle)
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
 
-            Picker(model.strings.layoutModeTitle, selection: layoutModeBinding) {
-                Text(model.strings.layoutAuto).tag(ClosedIslandLayoutMode.auto)
-                Text(model.strings.layoutCustom).tag(ClosedIslandLayoutMode.custom)
-            }
-            .pickerStyle(.segmented)
+            Section {
+                Picker(model.strings.layoutModeTitle, selection: layoutModeBinding) {
+                    Text(model.strings.layoutAuto).tag(ClosedIslandLayoutMode.auto)
+                    Text(model.strings.layoutCustom).tag(ClosedIslandLayoutMode.custom)
+                }
+                .pickerStyle(.segmented)
 
-            if model.closedIslandLayoutMode == .auto {
-                let geometry = model.closedIslandGeometry
-                Text(model.strings.layoutAutoDescription)
-                    .font(.system(size: 11))
+                if model.closedIslandLayoutMode == .auto {
+                    let geometry = model.closedIslandGeometry
+                    Text(
+                        model.strings.autoLayoutValuesText(
+                            width: Int(geometry.wingWidth.rounded()),
+                            inset: Int(geometry.outerInset.rounded()),
+                            spacing: Int(geometry.widgetSpacing.rounded())
+                        )
+                    )
+                    .font(.system(size: 11.5))
                     .foregroundStyle(.secondary)
+                } else {
+                    NumericFieldRow(
+                        title: model.strings.wingWidthTitle,
+                        unit: "pt",
+                        range: 0...160,
+                        value: Binding(
+                            get: { model.closedWingWidth },
+                            set: { model.setClosedWingWidth($0) }
+                        )
+                    )
+
+                    NumericFieldRow(
+                        title: model.strings.wingOuterInsetTitle,
+                        unit: "pt",
+                        range: 0...28,
+                        value: Binding(
+                            get: { model.closedWingPadding },
+                            set: { model.setClosedWingPadding($0) }
+                        )
+                    )
+
+                    NumericFieldRow(
+                        title: model.strings.widgetSpacingTitle,
+                        unit: "pt",
+                        range: 0...24,
+                        value: Binding(
+                            get: { model.closedWidgetSpacing },
+                            set: { model.setClosedWidgetSpacing($0) }
+                        )
+                    )
+
+                    NumericFieldRow(
+                        title: model.strings.closedIslandHeightTitle,
+                        unit: "pt",
+                        range: 0...96,
+                        value: Binding(
+                            get: { model.closedIslandHeight },
+                            set: { model.setClosedIslandHeight($0) }
+                        )
+                    )
+                }
+            } header: {
+                Text(model.strings.layoutModeTitle)
+            } footer: {
                 Text(
-                    model.strings.autoLayoutValuesText(
-                        width: Int(geometry.wingWidth.rounded()),
-                        inset: Int(geometry.outerInset.rounded()),
-                        spacing: Int(geometry.widgetSpacing.rounded())
-                    )
-                )
-                .font(.system(size: 11))
-                .foregroundStyle(.secondary)
-            } else {
-                Text(model.strings.layoutCustomDescription)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-
-                NumericFieldRow(
-                    title: model.strings.wingWidthTitle,
-                    unit: "pt",
-                    range: 0...160,
-                    value: Binding(
-                        get: { model.closedWingWidth },
-                        set: { model.setClosedWingWidth($0) }
-                    )
-                )
-
-                NumericFieldRow(
-                    title: model.strings.wingOuterInsetTitle,
-                    unit: "pt",
-                    range: 0...28,
-                    value: Binding(
-                        get: { model.closedWingPadding },
-                        set: { model.setClosedWingPadding($0) }
-                    )
-                )
-
-                NumericFieldRow(
-                    title: model.strings.widgetSpacingTitle,
-                    unit: "pt",
-                    range: 0...24,
-                    value: Binding(
-                        get: { model.closedWidgetSpacing },
-                        set: { model.setClosedWidgetSpacing($0) }
-                    )
-                )
-
-                NumericFieldRow(
-                    title: model.strings.closedIslandHeightTitle,
-                    unit: "pt",
-                    range: 0...96,
-                    value: Binding(
-                        get: { model.closedIslandHeight },
-                        set: { model.setClosedIslandHeight($0) }
-                    )
+                    model.closedIslandLayoutMode == .auto
+                        ? model.strings.layoutAutoDescription
+                        : model.strings.layoutCustomDescription
                 )
             }
         }

@@ -15,10 +15,12 @@ struct OnboardingView: View {
         VStack(spacing: 0) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.easeInOut(duration: 0.2), value: page)
 
+            Divider()
             footer
         }
-        .frame(width: 560, height: 460)
+        .frame(width: 580, height: 480)
     }
 
     // MARK: - Pages
@@ -33,24 +35,37 @@ struct OnboardingView: View {
     }
 
     private var welcomePage: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             Image(systemName: "tray.full.fill")
-                .font(.system(size: 34, weight: .semibold))
+                .font(.system(size: 32, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 72, height: 72)
+                .frame(width: 68, height: 68)
                 .background {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(Color.black)
+                        .fill(
+                            LinearGradient(
+                                colors: [Color.black, Color(white: 0.16)],
+                                startPoint: .topLeading,
+                                endPoint: .bottomTrailing
+                            )
+                        )
                 }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 18, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
 
-            Text(model.strings.onboardingWelcomeTitle)
-                .font(.system(size: 24, weight: .bold))
+            VStack(spacing: 6) {
+                Text(model.strings.onboardingWelcomeTitle)
+                    .font(.system(size: 24, weight: .bold))
 
-            Text(model.strings.onboardingWelcomeBody)
-                .font(.system(size: 13))
-                .foregroundStyle(.secondary)
-                .multilineTextAlignment(.center)
-                .frame(maxWidth: 420)
+                Text(model.strings.onboardingWelcomeBody)
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                    .frame(maxWidth: 430)
+            }
 
             Picker("", selection: languageBinding) {
                 ForEach(AppLanguage.allCases, id: \.self) { language in
@@ -59,15 +74,23 @@ struct OnboardingView: View {
             }
             .pickerStyle(.segmented)
             .labelsHidden()
-            .frame(width: 200)
-            .padding(.top, 2)
+            .frame(width: 210)
 
-            VStack(alignment: .leading, spacing: 10) {
+            VStack(alignment: .leading, spacing: 8) {
                 tipRow(symbol: "cursorarrow.rays", text: model.strings.onboardingOpenTip)
                 tipRow(symbol: "tray.and.arrow.down", text: model.strings.onboardingDropTip)
                 tipRow(symbol: "menubar.dock.rectangle", text: model.strings.onboardingMenuTip)
             }
-            .frame(maxWidth: 420, alignment: .leading)
+            .padding(14)
+            .frame(maxWidth: 440, alignment: .leading)
+            .background {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(Color(nsColor: .controlBackgroundColor))
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
+            }
         }
         .padding(28)
     }
@@ -89,34 +112,63 @@ struct OnboardingView: View {
     }
 
     private var featuresPage: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        VStack(alignment: .leading, spacing: 14) {
             Text(model.strings.onboardingFeaturesTitle)
                 .font(.system(size: 20, weight: .bold))
                 .frame(maxWidth: .infinity, alignment: .leading)
 
-            featureRow(symbol: "timer", text: model.strings.onboardingTimerFeature)
-            featureRow(symbol: "list.clipboard", text: model.strings.onboardingClipboardFeature)
-            featureRow(symbol: "music.note", text: model.strings.onboardingMusicFeature)
-            featureRow(symbol: "sparkles", text: model.strings.onboardingIntelligenceFeature)
+            VStack(spacing: 10) {
+                featureRow(
+                    symbol: "timer",
+                    color: .orange,
+                    text: model.strings.onboardingTimerFeature
+                )
+                featureRow(
+                    symbol: "list.clipboard",
+                    color: .blue,
+                    text: model.strings.onboardingClipboardFeature
+                )
+                featureRow(
+                    symbol: "music.note",
+                    color: .pink,
+                    text: model.strings.onboardingMusicFeature
+                )
+                featureRow(
+                    symbol: "sparkles",
+                    color: .purple,
+                    text: model.strings.onboardingIntelligenceFeature
+                )
+            }
         }
-        .padding(32)
+        .padding(28)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    private func featureRow(symbol: String, text: String) -> some View {
-        HStack(alignment: .top, spacing: 12) {
+    private func featureRow(symbol: String, color: Color, text: String) -> some View {
+        HStack(alignment: .center, spacing: 12) {
             Image(systemName: symbol)
-                .font(.system(size: 13, weight: .semibold))
+                .font(.system(size: 14, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 32, height: 32)
+                .frame(width: 34, height: 34)
                 .background {
                     RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(Color.accentColor)
+                        .fill(color.gradient)
                 }
 
             Text(text)
                 .font(.system(size: 12.5))
                 .fixedSize(horizontal: false, vertical: true)
+
+            Spacer(minLength: 0)
+        }
+        .padding(11)
+        .background {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 12, style: .continuous)
+                .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
         }
     }
 
