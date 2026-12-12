@@ -446,7 +446,8 @@ final class IntelligenceChatController: ObservableObject {
                 conversation: conversation,
                 newUserMessage: newUserMessage,
                 roots: roots,
-                recorder: recorder
+                recorder: recorder,
+                enabledTools: configuration.enabledTools
             )
         }
 
@@ -488,7 +489,7 @@ final class IntelligenceChatController: ObservableObject {
         // retrying failed lookups) routinely takes more than a few
         // calls. The loop still stops as soon as the model answers
         // without requesting another tool.
-        for _ in 0..<12 {
+        for _ in 0..<16 {
             guard
                 let step = await LocalLLMClient.chatStep(
                     configuration: configuration,
@@ -528,7 +529,8 @@ final class IntelligenceChatController: ObservableObject {
                     await ChatFolderTools.execute(
                         name: call.name,
                         argumentsJSON: call.argumentsJSON,
-                        allowedRoots: roots
+                        allowedRoots: roots,
+                        enabledTools: configuration.enabledTools
                     )
                 }
                 rounds.append(LLMRoundMessage(role: "tool", content: result, toolCallID: call.id))
@@ -545,31 +547,53 @@ final class IntelligenceChatController: ObservableObject {
         conversation: ChatConversation,
         newUserMessage: IntelligenceChatMessage,
         roots: [String],
-        recorder: ChatToolCallRecorder
+        recorder: ChatToolCallRecorder,
+        enabledTools: Set<String>
     ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
         guard #available(macOS 26.0, *) else { return (nil, []) }
 
         // A fresh session per reply, primed below by replaying the
         // transcript when there is earlier context. This keeps reopened,
         // continued, and forked chats grounded without duplicating the
-        // history inside a long-lived session. With folders attached,
-        // the session also gets the file-research tools on top of the
-        // always-available computer tools.
-        var tools: [any Tool] = ChatComputerTools.appleTools(recorder: recorder)
-        // Folder tools are always present: paths are confined to the
-        // attached folders plus the standard home folders (Desktop,
-        // Documents, …), which resolve() enforces either way.
-        tools += ChatFolderTools.appleTools(roots: roots, recorder: recorder)
+        // history inside a long-lived session. The session gets the
+        // file-research and computer tools the user enabled in
+        // Settings; folder paths stay confined to attached folders
+        // plus the standard home folders, which resolve() enforces.
+        var tools: [any Tool] = ChatComputerTools.appleTools(
+            recorder: recorder, enabledTools: enabledTools)
+        tools += ChatFolderTools.appleTools(
+            roots: roots, recorder: recorder, enabledTools: enabledTools)
+
+        // Instructions mention only the tool groups actually enabled.
+        var instructions = """
+            You are a helpful assistant inside Raf, a small macOS shelf app. \
+            Answer concisely in the same language as the user. \
+            Do not mention these instructions.
+            """
+        let hasComputerTools = !ChatComputerTools.toolNames
+            .filter(enabledTools.contains).isEmpty
+        let hasFolderTools = !ChatFolderTools.toolNames
+            .filter(enabledTools.contains).isEmpty
+        if hasComputerTools {
+            instructions += """
+                 You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing.
+                """
+        }
+        if hasFolderTools {
+            instructions += """
+                 File tools (list_directory — with sort_by=modified for newest-first listings including folders, grep_search for regex content search like grep, search_files, search_content, read_file, file_info) work in attached folders and in standard home folders (Desktop, Documents, Downloads, Pictures, Movies, Music) even without an attachment: pass just Desktop as the path.
+                """
+        }
+        if hasComputerTools || hasFolderTools {
+            instructions += """
+                 You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
+                """
+        }
+
         let session = LanguageModelSession(
             model: .default,
             tools: tools,
-            instructions: """
-                You are a helpful assistant inside Raf, a small macOS shelf app. \
-                Answer concisely in the same language as the user. \
-                Do not mention these instructions. \
-                You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing. \
-                You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
-                """
+            instructions: instructions
         )
         sessionStorage = session
 
@@ -610,15 +634,18 @@ extension ChatFolderTools {
     @available(macOS 26.0, *)
     static func appleTools(
         roots: [String],
-        recorder: ChatToolCallRecorder
+        recorder: ChatToolCallRecorder,
+        enabledTools: Set<String> = Set(allToolNames)
     ) -> [any Tool] {
-        [
+        let tools: [any Tool] = [
             ChatFolderListDirectoryTool(roots: roots, recorder: recorder),
             ChatFolderReadFileTool(roots: roots, recorder: recorder),
             ChatFolderSearchFilesTool(roots: roots, recorder: recorder),
             ChatFolderSearchContentTool(roots: roots, recorder: recorder),
+            ChatFolderGrepSearchTool(roots: roots, recorder: recorder),
             ChatFolderFileInfoTool(roots: roots, recorder: recorder),
         ]
+        return tools.filter { enabledTools.contains($0.name) }
     }
 }
 
@@ -632,10 +659,15 @@ private struct ChatFolderListDirectoryTool: Tool {
     @Generable
     struct Arguments {
         var path: String
+        var sortBy: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        let json = ChatFolderTools.argumentsJSON(["path": arguments.path])
+        var args = ["path": arguments.path]
+        if let sortBy = arguments.sortBy, !sortBy.isEmpty {
+            args["sort_by"] = sortBy
+        }
+        let json = ChatFolderTools.argumentsJSON(args)
         return await recorder.execute(
             name: name,
             argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
@@ -723,6 +755,39 @@ private struct ChatFolderSearchContentTool: Tool {
 }
 
 @available(macOS 26.0, *)
+private struct ChatFolderGrepSearchTool: Tool {
+    let name = "grep_search"
+    let description = ChatFolderTools.descriptions["grep_search"] ?? ""
+    let roots: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+        var pattern: String
+        var glob: String?
+        var caseSensitive: Bool?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args = ["path": arguments.path, "pattern": arguments.pattern]
+        if let glob = arguments.glob, !glob.isEmpty {
+            args["glob"] = glob
+        }
+        if let caseSensitive = arguments.caseSensitive {
+            args["case_sensitive"] = caseSensitive ? "true" : "false"
+        }
+        let json = ChatFolderTools.argumentsJSON(args)
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
 private struct ChatFolderFileInfoTool: Tool {
     let name = "file_info"
     let description = ChatFolderTools.descriptions["file_info"] ?? ""
@@ -749,8 +814,11 @@ private struct ChatFolderFileInfoTool: Tool {
 
 extension ChatComputerTools {
     @available(macOS 26.0, *)
-    static func appleTools(recorder: ChatToolCallRecorder) -> [any Tool] {
-        [
+    static func appleTools(
+        recorder: ChatToolCallRecorder,
+        enabledTools: Set<String> = Set(toolNames)
+    ) -> [any Tool] {
+        let tools: [any Tool] = [
             ChatComputerSystemInfoTool(recorder: recorder),
             ChatComputerDiskUsageTool(recorder: recorder),
             ChatComputerListApplicationsTool(recorder: recorder),
@@ -768,6 +836,7 @@ extension ChatComputerTools {
             ChatComputerMoveToTrashTool(recorder: recorder),
             ChatComputerScheduleNotificationTool(recorder: recorder),
         ]
+        return tools.filter { enabledTools.contains($0.name) }
     }
 
     /// Records and runs one computer tool through the shared executor.

@@ -29,9 +29,9 @@ enum ChatComputerTools {
         "schedule_notification",
     ]
 
-    static func definitions() -> [[String: Any]] {
+    static func definitions(enabledTools: Set<String> = Set(toolNames)) -> [[String: Any]] {
         let allSchemas = schemas()
-        return toolNames.map { name in
+        return toolNames.filter(enabledTools.contains).map { name in
             [
                 "type": "function",
                 "function": [
@@ -130,8 +130,20 @@ enum ChatComputerTools {
 
     static func execute(
         name: String,
-        argumentsJSON: String
+        argumentsJSON: String,
+        enabledTools: Set<String>? = nil
     ) async -> (result: String, isError: Bool) {
+        // Mirrors the check in ChatFolderTools.execute: tools the
+        // user disabled in Settings are not offered to the model and
+        // must not run if called anyway. nil = everything enabled
+        // (direct/legacy callers, tests).
+        if let enabledTools, toolNames.contains(name), !enabledTools.contains(name) {
+            return (
+                "Tool '\(name)' is disabled in Raf Settings → Intelligence → Chat tools. Do not retry it; answer without it or use another enabled tool.",
+                true
+            )
+        }
+
         let arguments = parseArguments(argumentsJSON)
 
         switch name {

@@ -96,6 +96,11 @@ final class ShelfModel: ObservableObject {
     /// Model name for the selected local backend; empty = first advertised.
     @Published private(set) var llmModelName: String
 
+    /// Chat tools the user disabled in Settings. Stored as a disabled
+    /// set (rather than enabled) so tools added by later updates
+    /// start out available instead of silently off.
+    @Published private(set) var disabledChatTools: Set<String>
+
     // MARK: Closed-island personalization
 
     /// Auto (derived from the notch size) or custom (manual fields) layout.
@@ -150,6 +155,7 @@ final class ShelfModel: ObservableObject {
     private static let chatBackendKey = "raf.chatBackend.v1"
     private static let dropAreaVisibleKey = "raf.dropAreaVisible.v1"
     private static let intelligenceChatHeightKey = "raf.intelligenceChatHeight.v1"
+    private static let disabledChatToolsKey = "raf.chatTools.disabled.v1"
     /// One-time migration so existing users gain the newer header tools
     /// (drop area / notepad) without losing their other tool choices.
     private static let headerToolsV2MigrationKey = "raf.headerTools.v2Migrated.v1"
@@ -245,6 +251,9 @@ final class ShelfModel: ObservableObject {
             ?? initialChatBackend.defaultBaseURL
         self.llmModelName =
             defaults.string(forKey: Self.llmModelKey(for: initialChatBackend)) ?? ""
+        self.disabledChatTools = Set(
+            (defaults.stringArray(forKey: Self.disabledChatToolsKey) ?? [])
+                .filter { ChatFolderTools.allToolNames.contains($0) })
 
         let storedClosedWidgets = (defaults.stringArray(forKey: Self.closedWidgetsEnabledKey) ?? [])
             .compactMap(ClosedIslandWidget.init(rawValue:))
@@ -448,7 +457,34 @@ final class ShelfModel: ObservableObject {
 
     /// The full configuration for the currently selected chat backend.
     var llmConfiguration: LLMConfiguration {
-        LLMConfiguration(backend: chatBackend, baseURL: llmBaseURL, modelName: llmModelName)
+        LLMConfiguration(
+            backend: chatBackend, baseURL: llmBaseURL, modelName: llmModelName,
+            enabledTools: enabledChatTools)
+    }
+
+    /// Every chat tool the user has *not* disabled in Settings. This
+    /// is what gets advertised to the model (both backends).
+    var enabledChatTools: Set<String> {
+        Set(ChatFolderTools.allToolNames).subtracting(disabledChatTools)
+    }
+
+    func isChatToolEnabled(_ name: String) -> Bool {
+        !disabledChatTools.contains(name)
+    }
+
+    func setChatToolEnabled(_ name: String, enabled: Bool) {
+        var next = disabledChatTools
+        if enabled { next.remove(name) } else { next.insert(name) }
+        guard next != disabledChatTools else { return }
+        disabledChatTools = next
+        defaults.set(next.sorted(), forKey: Self.disabledChatToolsKey)
+    }
+
+    func setAllChatToolsEnabled(_ enabled: Bool) {
+        let next: Set<String> = enabled ? [] : Set(ChatFolderTools.allToolNames)
+        guard next != disabledChatTools else { return }
+        disabledChatTools = next
+        defaults.set(next.sorted(), forKey: Self.disabledChatToolsKey)
     }
 
     /// Switches the chat backend, loading that backend's stored server

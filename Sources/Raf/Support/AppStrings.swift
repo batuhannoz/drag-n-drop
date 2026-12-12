@@ -872,6 +872,30 @@ struct AppStrings: Sendable {
         isTurkish ? "Varsayılana Dön" : "Reset to Preset"
     }
 
+    // MARK: - Chat tools settings
+
+    var chatToolsFolderSectionTitle: String {
+        isTurkish ? "Dosyalar ve Arama" : "Files & Search"
+    }
+
+    var chatToolsComputerSectionTitle: String {
+        isTurkish ? "Bu Mac" : "This Mac"
+    }
+
+    var chatToolsEnableAll: String {
+        isTurkish ? "Tümünü Aç" : "Enable All"
+    }
+
+    var chatToolsDisableAll: String {
+        isTurkish ? "Tümünü Kapat" : "Disable All"
+    }
+
+    var chatToolsFooter: String {
+        isTurkish
+            ? "Kapalı araçlar modele sunulmaz ve çalıştırılmaz. Dosya araçları, klasör eklenmeden de Desktop, Documents ve Downloads gibi standart ev klasörlerinde çalışır."
+            : "Disabled tools are not offered to the model and never run. File tools also work without an attachment inside standard home folders such as Desktop, Documents, and Downloads."
+    }
+
     func chatBackendHint(_ backend: ChatBackend) -> String {
         switch backend {
         case .appleIntelligence:

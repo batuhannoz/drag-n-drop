@@ -1019,6 +1019,12 @@ struct ShelfFeaturesTests {
         #expect(try ChatFolderTools.resolve(pathArg: "desktop", roots: [tempDir.path]) == desktop)
         #expect(try ChatFolderTools.resolve(pathArg: "Desktop", roots: []) == desktop)
         #expect(try ChatFolderTools.resolve(pathArg: "~/Desktop", roots: []) == desktop)
+
+        // No attachment: "." / "~" / omitted path mean the home folder.
+        let homeCanonical = ChatFolderTools.canonical(NSHomeDirectory())
+        #expect(try ChatFolderTools.resolve(pathArg: "~", roots: []) == homeCanonical)
+        #expect(try ChatFolderTools.resolve(pathArg: ".", roots: []) == homeCanonical)
+        #expect(try ChatFolderTools.resolve(pathArg: "", roots: []) == homeCanonical)
         #expect(
             try ChatFolderTools.resolve(pathArg: "Documents/Downloads", roots: [tempDir.path])
                 == ChatFolderTools.canonical(
@@ -1049,6 +1055,121 @@ struct ShelfFeaturesTests {
             rejected = true
         }
         #expect(rejected)
+    }
+
+    @Test("grep_search matches regexes with glob filtering; listings sort by modification")
+    @MainActor
+    func grepAndSortedListing() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-grep-\(UUID().uuidString)", isDirectory: true)
+        let oldFolder = tempDir.appendingPathComponent("oldFolder", isDirectory: true)
+        let newFolder = tempDir.appendingPathComponent("newFolder", isDirectory: true)
+        try FileManager.default.createDirectory(at: oldFolder, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: newFolder, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        try "func alpha() {}\nlet Beta = 1\n".write(
+            to: tempDir.appendingPathComponent("code.swift"), atomically: true, encoding: .utf8)
+        try "func notcode here\n".write(
+            to: tempDir.appendingPathComponent("notes.md"), atomically: true, encoding: .utf8)
+
+        // Set folder mtimes last (creating contents bumps them).
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 1_000_000)], ofItemAtPath: oldFolder.path)
+        try FileManager.default.setAttributes(
+            [.modificationDate: Date(timeIntervalSince1970: 2_000_000)], ofItemAtPath: newFolder.path)
+
+        let roots = [tempDir.path]
+        func run(_ name: String, _ args: String) async -> (result: String, isError: Bool) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: args, allowedRoots: roots)
+        }
+
+        // grep: regex match, glob keeps notes.md out.
+        let grep = await run(
+            "grep_search", #"{"path": ".", "pattern": "func\\s+\\w+", "glob": "*.swift"}"#)
+        #expect(!grep.isError)
+        #expect(grep.result.contains("code.swift:1"))
+        #expect(!grep.result.contains("notes.md"))
+
+        // Case-insensitive by default; case_sensitive narrows it.
+        let insensitive = await run("grep_search", #"{"path": ".", "pattern": "beta"}"#)
+        #expect(insensitive.result.contains("code.swift:2"))
+        let sensitive = await run(
+            "grep_search", #"{"path": ".", "pattern": "beta", "case_sensitive": "true"}"#)
+        #expect(!sensitive.isError)
+        #expect(sensitive.result.contains("No matches"))
+
+        // Invalid regex becomes a helpful error, not a crash.
+        let invalid = await run("grep_search", #"{"path": ".", "pattern": "("}"#)
+        #expect(invalid.isError)
+
+        // Sorted listing: newest folder first, folder lines carry dates.
+        let sorted = await run(
+            "list_directory", #"{"path": ".", "sort_by": "modified"}"#)
+        #expect(!sorted.isError)
+        #expect(sorted.result.contains("sorted by modification date (newest first)"))
+        #expect(sorted.result.contains("newFolder/ (folder) — "))
+        let newPos = sorted.result.range(of: "newFolder")?.lowerBound
+        let oldPos = sorted.result.range(of: "oldFolder")?.lowerBound
+        #expect(newPos != nil && oldPos != nil && newPos! < oldPos!)
+
+        // grep works without any attachment via a home folder name:
+        // searching Desktop for something absent still resolves.
+        let noAttach = await ChatFolderTools.execute(
+            name: "grep_search",
+            argumentsJSON: #"{"path": "Desktop", "pattern": "raf-no-such-needle-xyz"}"#,
+            allowedRoots: [])
+        #expect(!noAttach.isError)
+    }
+
+    @Test("Disabled chat tools are unadvertised, refused, and persisted")
+    @MainActor
+    func chatToolToggles() async throws {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.enabledChatTools == Set(ChatFolderTools.allToolNames))
+        #expect(model.isChatToolEnabled("grep_search"))
+
+        model.setChatToolEnabled("grep_search", enabled: false)
+        model.setChatToolEnabled("system_info", enabled: false)
+        #expect(!model.isChatToolEnabled("grep_search"))
+        #expect(model.llmConfiguration.enabledTools == model.enabledChatTools)
+
+        // Not advertised to the model (either backend shape).
+        let names = ChatFolderTools.definitions(enabledTools: model.enabledChatTools)
+            .compactMap { ($0["function"] as? [String: Any])?["name"] as? String }
+        #expect(!names.contains("grep_search"))
+        #expect(!names.contains("system_info"))
+        #expect(names.contains("list_directory"))
+
+        let payload = LocalLLMClient.toolRequestPayload(
+            backend: .ollama, model: "m", turns: [], enabledTools: model.enabledChatTools)
+        #expect((payload["tools"] as? [[String: Any]])?.count == names.count)
+
+        // Refused at execution even if the model calls one anyway.
+        let refusedFolder = await ChatFolderTools.execute(
+            name: "grep_search", argumentsJSON: "{}", allowedRoots: [],
+            enabledTools: model.enabledChatTools)
+        #expect(refusedFolder.isError)
+        #expect(refusedFolder.result.contains("disabled"))
+        let refusedComputer = await ChatFolderTools.execute(
+            name: "system_info", argumentsJSON: "{}", allowedRoots: [],
+            enabledTools: model.enabledChatTools)
+        #expect(refusedComputer.isError)
+
+        // Choices persist; enable-all restores everything.
+        let reloaded = ShelfModel(defaults: defaults)
+        #expect(!reloaded.isChatToolEnabled("grep_search"))
+        #expect(!reloaded.isChatToolEnabled("system_info"))
+        #expect(reloaded.isChatToolEnabled("list_directory"))
+
+        reloaded.setAllChatToolsEnabled(true)
+        #expect(reloaded.enabledChatTools == Set(ChatFolderTools.allToolNames))
+        let restored = ShelfModel(defaults: defaults)
+        #expect(restored.isChatToolEnabled("grep_search"))
     }
 
     @Test("Local tool-call responses and payloads round-trip both backend shapes")

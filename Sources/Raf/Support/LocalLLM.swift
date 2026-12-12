@@ -33,6 +33,10 @@ struct LLMConfiguration: Equatable, Sendable {
     var backend: ChatBackend
     var baseURL: String
     var modelName: String
+    /// Chat tools the user left enabled in Settings. Disabled tools
+    /// are not advertised to the model and refused if called anyway.
+    /// Defaults to every tool (new tools included when they appear).
+    var enabledTools: Set<String> = Set(ChatFolderTools.allToolNames)
 
     /// True when this configuration uses Apple Intelligence.
     var usesAppleIntelligence: Bool { backend == .appleIntelligence }
@@ -250,22 +254,44 @@ enum LocalLLMClient {
         guard let model = await resolvedModel(configuration: configuration) else { return nil }
 
         var system = systemPrompt
-        system += """
 
-            You also have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing.
-            You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
-            """
-        if !folderRoots.isEmpty {
+        // Only describe tool groups the user actually enabled in
+        // Settings — advertising (or executing) a disabled tool
+        // would contradict their choice.
+        let enabled = configuration.enabledTools
+        let folderTools = ChatFolderTools.toolNames.filter(enabled.contains)
+        let computerTools = ChatComputerTools.toolNames.filter(enabled.contains)
+
+        if !computerTools.isEmpty {
             system += """
 
-                The user attached these folders for you to research: \(folderRoots.joined(separator: ", ")). \
-                Use the available tools to inspect them (list, read, search files and contents) whenever the answer depends on their contents, \
-                instead of guessing. Tool paths must stay inside the attached folders.
+                You also have tools to inspect this Mac (\(computerTools.joined(separator: ", "))) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing. spotlight_search searches the whole Mac when no folder is scoped.
+                """
+        }
+        if !folderTools.isEmpty {
+            var folderNote = """
+
+                File tools available: \(folderTools.joined(separator: ", ")). \
+                They work inside attached folders AND inside standard home folders (Desktop, Documents, Downloads, Pictures, Movies, Music, Applications) even when nothing is attached — pass a plain name like Desktop as the path, or a ~/ path. \
+                For "most recently updated" questions call list_directory with sort_by=modified (newest first, folders included). \
+                For content search use grep_search with a regular expression (like grep; optional glob such as *.swift limits file types), search_content for plain text, and search_files to find files by name.
+                """
+            if !folderRoots.isEmpty {
+                folderNote +=
+                    " The user attached these folders for you to research: \(folderRoots.joined(separator: ", ")); paths may also be relative to them."
+            }
+            system += folderNote
+        }
+        if !folderTools.isEmpty || !computerTools.isEmpty {
+            system += """
+
+                You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
                 """
         }
         let turns = [LLMRoundMessage(role: "system", content: system)] + history
         let payload = toolRequestPayload(
-            backend: configuration.backend, model: model, turns: turns)
+            backend: configuration.backend, model: model, turns: turns,
+            enabledTools: enabled)
         let endpoint = endpointURL(configuration: configuration, chatPath: true)
 
         guard let endpoint, let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
@@ -291,7 +317,8 @@ enum LocalLLMClient {
     static func toolRequestPayload(
         backend: ChatBackend,
         model: String,
-        turns: [LLMRoundMessage]
+        turns: [LLMRoundMessage],
+        enabledTools: Set<String> = Set(ChatFolderTools.allToolNames)
     ) -> [String: Any] {
         let messages: [[String: Any]] = turns.map { round in
             var message: [String: Any] = ["role": round.role, "content": round.content]
@@ -317,8 +344,13 @@ enum LocalLLMClient {
             "model": model,
             "messages": messages,
             "stream": false,
-            "tools": ChatFolderTools.definitions(),
         ]
+        // Omit the key entirely when the user disabled every tool:
+        // some servers reject an empty tools array.
+        let toolDefinitions = ChatFolderTools.definitions(enabledTools: enabledTools)
+        if !toolDefinitions.isEmpty {
+            payload["tools"] = toolDefinitions
+        }
         if backend == .ollama {
             // Ollama accepts the same OpenAI-style tools shape on
             // /api/chat; nothing backend-specific is needed.

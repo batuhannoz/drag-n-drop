@@ -550,6 +550,34 @@ struct SettingsView: View {
                     Text(model.strings.chatLocalLLMDescription)
                 }
             }
+
+            Section(model.strings.chatToolsFolderSectionTitle) {
+                HStack(spacing: 8) {
+                    Button(model.strings.chatToolsEnableAll) {
+                        model.setAllChatToolsEnabled(true)
+                    }
+                    Button(model.strings.chatToolsDisableAll) {
+                        model.setAllChatToolsEnabled(false)
+                    }
+                    Spacer(minLength: 8)
+                }
+                .controlSize(.small)
+
+                ForEach(ChatFolderTools.toolNames, id: \.self) { name in
+                    chatToolRow(name: name, description: ChatFolderTools.descriptions[name] ?? "")
+                }
+            }
+
+            Section {
+                ForEach(ChatComputerTools.toolNames, id: \.self) { name in
+                    chatToolRow(
+                        name: name, description: ChatComputerTools.descriptions[name] ?? "")
+                }
+            } header: {
+                Text(model.strings.chatToolsComputerSectionTitle)
+            } footer: {
+                Text(model.strings.chatToolsFooter)
+            }
         }
         .formStyle(.grouped)
         .onChange(of: model.chatBackend) { _, _ in
@@ -561,6 +589,30 @@ struct SettingsView: View {
         .onChange(of: model.llmModelName) { _, _ in
             llmConnectionStatus = nil
         }
+    }
+
+    /// One toggleable chat tool in the Intelligence settings: the
+    /// tool's model-facing name plus its description (the same texts
+    /// the model sees), so it is obvious what enabling it allows.
+    private func chatToolRow(name: String, description: String) -> some View {
+        Toggle(
+            isOn: Binding(
+                get: { model.isChatToolEnabled(name) },
+                set: { model.setChatToolEnabled(name, enabled: $0) }
+            )
+        ) {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name)
+                    .font(.system(size: 12, weight: .medium, design: .monospaced))
+                if !description.isEmpty {
+                    Text(description)
+                        .font(.system(size: 11))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+        }
+        .toggleStyle(.switch)
     }
 
     private var backendIcon: some View {
