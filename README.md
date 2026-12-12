@@ -62,6 +62,12 @@ Build and run with one command:
 ./run.sh
 ```
 
+Create the styled `Raf.dmg` installer (requires `create-dmg`, e.g. `brew install create-dmg`):
+
+```sh
+./build-dmg.sh
+```
+
 On first launch the app briefly shows the shelf. The tray icon stays in the
 menu bar while the app is running. To quit, right-click the icon and choose
 **Quit Raf**.
@@ -80,14 +86,15 @@ Sources/Raf/
 ├── Shelf/        Panel, controller, data model, and file model
 ├── Support/      Panel sizing rules
 └── Views/        SwiftUI UI components
-Tools/            Helper script that generates the app icon
+Tools/            Helper scripts for generating the app icon and DMG background
 Tests/RafTests/   Unit tests for layout calculations
 ```
 
-Regenerate the app icon with:
+Regenerate the app icon or DMG background with:
 
 ```sh
 swift Tools/GenerateAppIcon.swift
+swift Tools/GenerateDMGBackground.swift
 ```
 
 ## Technical notes
