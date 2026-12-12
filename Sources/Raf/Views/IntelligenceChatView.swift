@@ -859,63 +859,70 @@ struct IntelligenceChatView: View {
             }
         } else {
             HStack(alignment: .top, spacing: 6) {
-                VStack(alignment: .leading, spacing: 6) {
-                    ForEach(
-                        Array(Self.markdownSegments(text).enumerated()),
-                        id: \.offset
-                    ) { _, segment in
-                        switch segment {
-                        case .text(let segmentText):
-                            markdownText(segmentText)
-                                .textSelection(.enabled)
+                // Bubble with its action row underneath (copy, and
+                // regenerate on the last reply).
+                VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 6) {
+                        ForEach(
+                            Array(Self.markdownSegments(text).enumerated()),
+                            id: \.offset
+                        ) { _, segment in
+                            switch segment {
+                            case .text(let segmentText):
+                                markdownText(segmentText)
+                                    .textSelection(.enabled)
 
-                        case .code(let language, let code):
-                            ChatCodeBlockView(
-                                language: language,
-                                code: code,
-                                copyTitle: strings.copy,
-                                onCopied: onCopied
-                            )
+                            case .code(let language, let code):
+                                ChatCodeBlockView(
+                                    language: language,
+                                    code: code,
+                                    copyTitle: strings.copy,
+                                    onCopied: onCopied
+                                )
+                            }
                         }
                     }
-                }
-                .font(.system(size: 11.5))
-                .foregroundStyle(
-                    isError
-                        ? Color(red: 1.0, green: 0.5, blue: 0.5)
-                        : Color.white.opacity(0.92)
-                )
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background {
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 16,
-                        bottomLeadingRadius: 4,
-                        bottomTrailingRadius: 16,
-                        topTrailingRadius: 16,
-                        style: .continuous
+                    .font(.system(size: 11.5))
+                    .foregroundStyle(
+                        isError
+                            ? Color(red: 1.0, green: 0.5, blue: 0.5)
+                            : Color.white.opacity(0.92)
                     )
-                    .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
-                }
-                .frame(maxWidth: 320, alignment: .leading)
-
-                if !isError {
-                    messageActionButton(
-                        systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
-                        help: strings.copy
-                    ) {
-                        copyMessage(message)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 16,
+                            bottomLeadingRadius: 4,
+                            bottomTrailingRadius: 16,
+                            topTrailingRadius: 16,
+                            style: .continuous
+                        )
+                        .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
                     }
-                }
+                    .frame(maxWidth: 320, alignment: .leading)
 
-                if isLastAssistant {
-                    messageActionButton(
-                        systemImage: "arrow.clockwise",
-                        help: strings.chatRegenerate
-                    ) {
-                        regenerateLastReply()
+                    HStack(spacing: 6) {
+                        if !isError {
+                            messageActionButton(
+                                systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
+                                title: copiedMessageID == message.id ? strings.copied : strings.copy
+                            ) {
+                                copyMessage(message)
+                            }
+                        }
+
+                        if isLastAssistant {
+                            messageActionButton(
+                                systemImage: "arrow.clockwise",
+                                title: strings.chatRegenerate
+                            ) {
+                                regenerateLastReply()
+                            }
+                            .disabled(appleUnavailable || chat.isResponding)
+                        }
                     }
-                    .disabled(appleUnavailable || chat.isResponding)
+                    .padding(.leading, 2)
                 }
 
                 Spacer(minLength: 0)
@@ -1001,21 +1008,31 @@ struct IntelligenceChatView: View {
         return segments.isEmpty ? [.text(raw)] : segments
     }
 
+    /// Small labeled pill button in the action row under a response.
     private func messageActionButton(
         systemImage: String,
-        help: String,
+        title: String,
         action: @escaping () -> Void
     ) -> some View {
         Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.6))
-                .frame(width: 20, height: 20)
-                .background(Circle().fill(Color.white.opacity(0.07)))
-                .contentShape(Circle())
+            HStack(spacing: 4) {
+                Image(systemName: systemImage)
+                    .font(.system(size: 8.5, weight: .semibold))
+
+                Text(title)
+                    .font(.system(size: 9.5, weight: .medium))
+            }
+            .foregroundStyle(Color.white.opacity(0.65))
+            .padding(.horizontal, 7)
+            .padding(.vertical, 3)
+            .background(Capsule().fill(Color.white.opacity(0.07)))
+            .overlay {
+                Capsule().strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .help(help)
+        .help(title)
     }
 
     private func copyMessage(_ message: IntelligenceChatMessage) {
