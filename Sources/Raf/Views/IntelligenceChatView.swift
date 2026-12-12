@@ -26,20 +26,13 @@ struct IntelligenceChatView: View {
         configuration.usesAppleIntelligence && !AppleIntelligence.isAvailable
     }
 
-    private var isExtractingAttachment: Bool {
-        attachments.contains { $0.isExtracting }
-    }
-
-    private var hasFinishedAttachment: Bool {
-        attachments.contains { !$0.isExtracting }
-    }
-
     private var canSend: Bool {
+        // Attachments may still be extracting: Send queues the message
+        // and the controller waits for extraction before answering.
         !appleUnavailable
             && !chat.isResponding
-            && !isExtractingAttachment
             && (!draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
-                || hasFinishedAttachment)
+                || !attachments.isEmpty)
     }
 
     private var inputPlaceholder: String {
@@ -746,15 +739,20 @@ struct IntelligenceChatView: View {
     }
 
     private func addAttachment(_ url: URL) {
-        let attachment = ChatAttachment(url: url)
+        // One shared extraction task: the chip spinner, and the send
+        // queue if the user sends before it finishes, await the same work.
+        let extraction = Task { await ChatAttachmentExtractor.extractText(from: url) }
+        var attachment = ChatAttachment(url: url)
+        attachment.extractionTask = extraction
         attachments.append(attachment)
         let attachmentID = attachment.id
 
         Task { @MainActor in
-            let extracted = await ChatAttachmentExtractor.extractText(from: url)
+            let extracted = await extraction.value
             if let index = attachments.firstIndex(where: { $0.id == attachmentID }) {
                 attachments[index].extractedText = extracted
                 attachments[index].isExtracting = false
+                attachments[index].extractionTask = nil
             }
         }
     }
@@ -865,8 +863,7 @@ struct IntelligenceChatView: View {
         let canStart =
             !appleUnavailable
             && !chat.isResponding
-            && !isExtractingAttachment
-            && (!trimmed.isEmpty || files.contains { !$0.isExtracting })
+            && (!trimmed.isEmpty || !files.isEmpty)
         guard canStart else { return }
 
         draft = ""

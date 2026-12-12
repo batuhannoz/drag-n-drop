@@ -175,31 +175,25 @@ final class IntelligenceChatController: ObservableObject {
         configuration: LLMConfiguration
     ) async {
         let text = rawText.trimmingCharacters(in: .whitespacesAndNewlines)
-        let finishedAttachments = attachments.filter { !$0.isExtracting }
-        guard !isResponding, !text.isEmpty || !finishedAttachments.isEmpty else { return }
+        // Attachments still being extracted are queued, not dropped: the
+        // user may press Send/Enter immediately and the reply waits for
+        // the extraction below instead of going out without the file.
+        guard !isResponding, !text.isEmpty || !attachments.isEmpty else { return }
         if configuration.usesAppleIntelligence, !AppleIntelligence.isAvailable { return }
 
         var conversation = ensureActiveConversation()
-        let attachmentContext =
-            finishedAttachments
-            .map { attachment in
-                let body =
-                    attachment.extractedText.isEmpty
-                    ? "(no readable text could be extracted)"
-                    : attachment.extractedText
-                return "[Attached file: \(attachment.name)]\n\(body)"
-            }
-            .joined(separator: "\n\n")
 
         let displayedText =
             text.isEmpty
-            ? finishedAttachments.map(\.name).joined(separator: ", ")
+            ? attachments.map(\.name).joined(separator: ", ")
             : text
+        // The user bubble lands right away (with the file names); the
+        // extracted context is filled in once extraction finishes.
         let userMessage = IntelligenceChatMessage(
             isUser: true,
             text: displayedText,
-            attachmentNames: finishedAttachments.map(\.name),
-            contextText: attachmentContext
+            attachmentNames: attachments.map(\.name),
+            contextText: ""
         )
         conversation.messages.append(userMessage)
         if conversation.title.isEmpty {
@@ -211,17 +205,43 @@ final class IntelligenceChatController: ObservableObject {
         isResponding = true
         defer { isResponding = false }
 
+        // Queue behind any still-running extractions before the model
+        // sees the conversation, so a just-attached document is always
+        // included in the first reply.
+        let resolvedAttachments = await resolveAttachments(attachments)
+        let attachmentContext =
+            resolvedAttachments
+            .map { attachment in
+                let body =
+                    attachment.extractedText.isEmpty
+                    ? "(no readable text could be extracted)"
+                    : attachment.extractedText
+                return "[Attached file: \(attachment.name)]\n\(body)"
+            }
+            .joined(separator: "\n\n")
+
+        var conversationWithContext = conversation
+        if !attachmentContext.isEmpty,
+            let userIndex = conversationWithContext.messages.firstIndex(where: {
+                $0.id == userMessage.id
+            })
+        {
+            conversationWithContext.messages[userIndex].contextText = attachmentContext
+        }
+
         let reply = await respond(
             configuration: configuration,
-            conversation: conversation,
+            conversation: conversationWithContext,
             newUserMessage: userMessage
         )
 
-        var updated = conversation
+        var updated = conversationWithContext
         if let reply {
             updated.messages.append(IntelligenceChatMessage(isUser: false, text: reply))
         } else {
-            updated.messages.append(IntelligenceChatMessage(isUser: false, text: "__chat_error__"))
+            updated.messages.append(
+                IntelligenceChatMessage(isUser: false, text: "__chat_error__")
+            )
         }
         updated.updatedAt = Date()
         // The user may have switched conversations while waiting; only
@@ -229,6 +249,21 @@ final class IntelligenceChatController: ObservableObject {
         if activeConversationID == updated.id {
             persist(updated)
         }
+    }
+
+    /// Waits for every attachment's extraction and returns copies with the
+    /// final text filled in.
+    private func resolveAttachments(_ attachments: [ChatAttachment]) async -> [ChatAttachment] {
+        var resolved: [ChatAttachment] = []
+        resolved.reserveCapacity(attachments.count)
+        for attachment in attachments {
+            var copy = attachment
+            copy.extractedText = await attachment.resolvedText()
+            copy.isExtracting = false
+            copy.extractionTask = nil
+            resolved.append(copy)
+        }
+        return resolved
     }
 
     private static func makeTitle(from text: String) -> String {

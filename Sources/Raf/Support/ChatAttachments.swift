@@ -12,8 +12,22 @@ struct ChatAttachment: Identifiable {
     let url: URL
     var extractedText = ""
     var isExtracting = true
+    /// The in-flight extraction. Shared so the send path can await the
+    /// exact same work the chip spinner is showing, instead of starting
+    /// a second extraction (or giving up and sending without the file).
+    var extractionTask: Task<String, Never>?
 
     var name: String { url.lastPathComponent }
+
+    /// Extracted text, waiting for the extraction task if it is still
+    /// running. Finished attachments answer immediately.
+    func resolvedText() async -> String {
+        if let extractionTask {
+            await extractionTask.value
+        } else {
+            extractedText
+        }
+    }
 
     var isImage: Bool {
         url.pathExtension.lowercased().isImageFileExtension
@@ -61,10 +75,12 @@ enum ChatAttachmentExtractor {
     private static func extractPDFText(at url: URL) -> String {
         guard let document = PDFDocument(url: url) else { return "" }
         var parts: [String] = []
+        var totalCharacters = 0
         for index in 0..<document.pageCount {
             guard let page = document.page(at: index), let text = page.string else { continue }
             parts.append(text)
-            if parts.joined().count >= maximumCharacters { break }
+            totalCharacters += text.count + 1
+            if totalCharacters >= maximumCharacters { break }
         }
         return truncated(parts.joined(separator: "\n"))
     }

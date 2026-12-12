@@ -546,6 +546,56 @@ struct ShelfFeaturesTests {
         #expect(controller.conversations.map(\.id) == [source.id])
     }
 
+    @Test("Sending while a document is still extracting queues behind extraction")
+    @MainActor
+    func chatSendQueuesBehindExtraction() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-queue-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        let fileURL = tempDir.appendingPathComponent("chat-history.json")
+
+        let store = ChatHistoryStore(fileURL: fileURL)
+        let controller = IntelligenceChatController(store: store)
+
+        // Extraction that has not finished yet when the user hits Send.
+        var attachment = ChatAttachment(
+            url: tempDir.appendingPathComponent("delayed.pdf")
+        )
+        attachment.isExtracting = true
+        attachment.extractionTask = Task {
+            try? await Task.sleep(for: .milliseconds(250))
+            return "delayed document text"
+        }
+
+        // Empty base URL makes the local backend fail fast after the
+        // queued extraction, so the test stays off the network.
+        let configuration = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "",
+            modelName: "test-model"
+        )
+        await controller.send(
+            "summarize this",
+            attachments: [attachment],
+            configuration: configuration
+        )
+
+        #expect(controller.messages.count == 2)
+        #expect(controller.messages.first?.text == "summarize this")
+        #expect(controller.messages.first?.attachmentNames == ["delayed.pdf"])
+        #expect(
+            controller.messages.first?.contextText.contains("delayed document text") == true
+        )
+        #expect(controller.messages.last?.text == "__chat_error__")
+
+        let reloaded = ChatHistoryStore(fileURL: fileURL)
+        #expect(
+            reloaded.conversations.first?.messages.first?.contextText
+                .contains("delayed document text") == true
+        )
+    }
+
     @Test("Attachment extractor reads text files and truncates long content")
     func attachmentExtractor() async throws {
         let tempDir = FileManager.default.temporaryDirectory
