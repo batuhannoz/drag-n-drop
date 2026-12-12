@@ -22,6 +22,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let timer = ShelfTimerController()
     private let clipboard = ClipboardHistoryController()
     private let activities = ClosedIslandController()
+    private let chat = IntelligenceChatController()
     private let panel = ShelfPanel()
 
     private var settingsWindow: NSWindow?
@@ -86,6 +87,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         observeMenus()
         nowPlaying.start()
         clipboard.start()
+        activities.setCalendarLookahead(minutes: model.calendarLookaheadMinutes)
+        if model.isClosedWidgetEnabled(.calendar) {
+            activities.requestCalendarAccessIfNeeded()
+        }
         activities.start()
         startPolling()
 
@@ -153,6 +158,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 timer: timer,
                 clipboard: clipboard,
                 activities: activities,
+                chat: chat,
                 onAddFiles: { [weak self] in
                     self?.presentOpenPanel()
                 },
@@ -170,6 +176,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 },
                 onToggleClipboardHistory: { [weak self] in
                     self?.toggleClipboardHistory()
+                },
+                onToggleIntelligenceChat: { [weak self] in
+                    self?.toggleIntelligenceChat()
                 },
                 onToggleMediaBar: { [weak self] in
                     self?.toggleMediaBar()
@@ -319,6 +328,136 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 }
             }
             .store(in: &cancellables)
+
+        // Closed-island personalization changes only affect the collapsed
+        // peek and the window width, so a deferred resize is safe here.
+        model.$closedWidgetsEnabled
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    if self?.model.isClosedWidgetEnabled(.calendar) == true {
+                        self?.activities.requestCalendarAccessIfNeeded()
+                    }
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedWidgetWings
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedWidgetOrder
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedWingWidth
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$batteryLowThreshold
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$batteryOnlyWhenChargingOrLow
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$batteryShowPercentText
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedActivitiesCanOpenPeek
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$calendarLookaheadMinutes
+            .dropFirst()
+            .sink { [weak self] minutes in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    self.activities.setCalendarLookahead(minutes: minutes)
+                    if self.model.isClosedWidgetEnabled(.calendar) {
+                        self.activities.requestCalendarAccessIfNeeded()
+                    }
+                    self.updatePanelSize(animated: false)
+                    self.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        activities.$batteryPercent
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        activities.$isCharging
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        activities.$nextEventStart
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
     }
 
     private func handleItemsChange(_ items: [ShelfItem]) {
@@ -334,12 +473,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         syncCollapsedPeekVisibility()
     }
 
-    private var hasPlayingMedia: Bool {
-        model.showMusicWhenClosed && nowPlaying.items.contains(where: \.state.isPlaying)
-    }
-
     private var shouldPeekWhenCollapsed: Bool {
-        !model.items.isEmpty || timer.isActive || hasPlayingMedia
+        !closedWidgets(on: .left).isEmpty || !closedWidgets(on: .right).isEmpty
     }
 
     private var shouldShowCollapsedPeek: Bool {
@@ -509,7 +644,43 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             mediaCount: model.isMediaBarVisible ? nowPlaying.items.count : 0,
             hasTimer: timer.isActive,
             hasSelection: model.hasMultipleSelection,
-            hasClipboard: model.isClipboardHistoryVisible
+            hasClipboard: model.isClipboardHistoryVisible,
+            hasIntelligenceChat: model.isIntelligenceChatVisible,
+            closedWidth: currentClosedIslandWidth()
+        )
+    }
+
+    /// Enabled, available closed-island widgets for one wing, in the user's
+    /// order. Mirrors the computation in `ShelfView` so the window width
+    /// matches what the view renders.
+    private func closedWidgets(on wing: ClosedIslandWing) -> [ClosedIslandWidget] {
+        let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
+        let hasMusicWidget = model.showMusicWhenClosed && playingMusic
+        let primaryActive = model.closedPrimaryWidgetActive(
+            hasItems: !model.items.isEmpty,
+            hasTimer: timer.isActive,
+            hasMusic: hasMusicWidget
+        )
+        let includeActivities = primaryActive || model.closedActivitiesCanOpenPeek
+
+        return model.closedWidgets(
+            on: wing,
+            hasItems: !model.items.isEmpty,
+            hasTimer: timer.isActive,
+            hasMusic: playingMusic,
+            hasCalendar: activities.nextEventStart != nil,
+            batteryPercent: activities.batteryPercent,
+            isCharging: activities.isCharging,
+            includeActivities: includeActivities
+        )
+    }
+
+    private func currentClosedIslandWidth() -> CGFloat {
+        ShelfLayout.closedIslandWidth(
+            compactWidth: model.compactSize.width,
+            leftWidgets: closedWidgets(on: .left),
+            rightWidgets: closedWidgets(on: .right),
+            minimumWingWidth: CGFloat(model.closedWingWidth)
         )
     }
 
@@ -804,6 +975,12 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// into the old, shorter window for a frame and make it slide/clip.
     private func toggleClipboardHistory() {
         model.isClipboardHistoryVisible.toggle()
+        updatePanelSize(animated: false)
+    }
+
+    /// Same synchronous-resize pattern as `toggleClipboardHistory`.
+    private func toggleIntelligenceChat() {
+        model.isIntelligenceChatVisible.toggle()
         updatePanelSize(animated: false)
     }
 

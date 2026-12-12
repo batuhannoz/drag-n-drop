@@ -228,6 +228,139 @@ struct ShelfFeaturesTests {
         #expect(!timer.isActive)
     }
 
+    @Test("Closed-island personalization defaults")
+    @MainActor
+    func closedIslandDefaults() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.closedWingWidth == 54)
+        #expect(model.batteryLowThreshold == 20)
+        #expect(model.batteryOnlyWhenChargingOrLow)
+        #expect(model.batteryShowPercentText)
+        #expect(model.calendarLookaheadMinutes == 120)
+        #expect(!model.closedActivitiesCanOpenPeek)
+        #expect(model.closedWidgetOrder == ClosedIslandWidget.defaultOrder)
+        #expect(model.closedWidgetsEnabled == Set(ClosedIslandWidget.allCases))
+        #expect(model.closedWing(for: .items) == .left)
+        #expect(model.closedWing(for: .timer) == .right)
+        #expect(model.closedWing(for: .music) == .right)
+        #expect(model.closedWing(for: .calendar) == .right)
+        #expect(model.closedWing(for: .battery) == .right)
+    }
+
+    @Test("Battery only shows while charging or at/below the threshold by default")
+    @MainActor
+    func closedBatteryVisibility() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.shouldShowClosedBattery(percent: 80, isCharging: true))
+        #expect(model.shouldShowClosedBattery(percent: 20, isCharging: false))
+        #expect(model.shouldShowClosedBattery(percent: 15, isCharging: false))
+        #expect(!model.shouldShowClosedBattery(percent: 50, isCharging: false))
+        #expect(!model.shouldShowClosedBattery(percent: nil, isCharging: true))
+
+        model.setBatteryOnlyWhenChargingOrLow(false)
+        #expect(model.shouldShowClosedBattery(percent: 50, isCharging: false))
+        #expect(!model.shouldShowClosedBattery(percent: nil, isCharging: false))
+    }
+
+    @Test("Closed widgets respect wing, order, enablement, and activity gating")
+    @MainActor
+    func closedWidgetsFiltering() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+
+        // Without activities allowed, only the timer shows on the right wing.
+        let gated = model.closedWidgets(
+            on: .right,
+            hasItems: false,
+            hasTimer: true,
+            hasMusic: false,
+            hasCalendar: true,
+            batteryPercent: 15,
+            isCharging: false,
+            includeActivities: false
+        )
+        #expect(gated == [.timer])
+
+        // With activities, calendar and low battery join in priority order.
+        let open = model.closedWidgets(
+            on: .right,
+            hasItems: false,
+            hasTimer: true,
+            hasMusic: false,
+            hasCalendar: true,
+            batteryPercent: 15,
+            isCharging: false,
+            includeActivities: true
+        )
+        #expect(open == [.timer, .calendar, .battery])
+
+        let left = model.closedWidgets(
+            on: .left,
+            hasItems: true,
+            hasTimer: true,
+            hasMusic: false,
+            hasCalendar: true,
+            batteryPercent: 15,
+            isCharging: false,
+            includeActivities: true
+        )
+        #expect(left == [.items])
+
+        // Disabling a widget removes it even when it has content.
+        model.setClosedWidgetEnabled(.timer, enabled: false)
+        let disabled = model.closedWidgets(
+            on: .right,
+            hasItems: false,
+            hasTimer: true,
+            hasMusic: false,
+            hasCalendar: true,
+            batteryPercent: 15,
+            isCharging: false,
+            includeActivities: true
+        )
+        #expect(disabled == [.calendar, .battery])
+        #expect(!model.isClosedWidgetEnabled(.timer))
+    }
+
+    @Test("Closed widget order and wing can be customized and settings are clamped")
+    @MainActor
+    func closedWidgetCustomization() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+
+        model.moveClosedWidget(.battery, by: -1)
+        #expect(model.closedWidgetOrder.firstIndex(of: .battery) != nil)
+        #expect(model.closedWidgetOrder.count == ClosedIslandWidget.allCases.count)
+
+        model.setClosedWidgetWing(.battery, wing: .left)
+        #expect(model.closedWing(for: .battery) == .left)
+
+        model.setClosedWingWidth(10)
+        #expect(model.closedWingWidth == 36)
+        model.setClosedWingWidth(500)
+        #expect(model.closedWingWidth == 160)
+
+        model.setBatteryLowThreshold(200)
+        #expect(model.batteryLowThreshold == 90)
+
+        model.setCalendarLookaheadMinutes(5)
+        #expect(model.calendarLookaheadMinutes == 15)
+    }
+
     @Test("Update versions compare component by component")
     func updateVersionComparison() {
         #expect(UpdateChecker.normalized("v1.10.0") == "1.10.0")

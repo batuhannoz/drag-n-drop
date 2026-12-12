@@ -325,21 +325,78 @@ struct AppStrings: Sendable {
         isTurkish ? "Tur \(round)" : "Round \(round)"
     }
 
-    // MARK: - Send-to targets
-
-    var sendToDesktop: String { isTurkish ? "Masaüstü" : "Desktop" }
-
-    var sendToDownloads: String { isTurkish ? "İndirilenler" : "Downloads" }
-
-    var sendToDocuments: String { isTurkish ? "Belgeler" : "Documents" }
-
-    func copiedToFolderText(_ count: Int) -> String {
-        itemsCopiedText(count)
-    }
-
     // MARK: - Closed island activities
 
     var nextEventLabel: String { isTurkish ? "Sıradaki etkinlik" : "Next event" }
+
+    var closedIslandSettingsTitle: String { isTurkish ? "Kapalı Ada" : "Closed Island" }
+
+    var showClosedShelfCount: String {
+        isTurkish ? "Raf öğe sayısını göster" : "Show shelf item count"
+    }
+
+    var showClosedTimer: String { isTurkish ? "Zamanlayıcıyı göster" : "Show timer" }
+
+    var showClosedMusic: String { isTurkish ? "Müziği göster" : "Show music" }
+
+    var showClosedCalendar: String {
+        isTurkish ? "Sıradaki takvimi göster" : "Show next calendar event"
+    }
+
+    var showClosedBattery: String { isTurkish ? "Pili göster" : "Show battery" }
+
+    var batteryOnlyWhenChargingOrLow: String {
+        isTurkish
+            ? "Pili yalnızca şarj olurken veya eşik altında göster"
+            : "Show battery only while charging or below threshold"
+    }
+
+    func batteryThresholdText(_ percent: Int) -> String {
+        isTurkish ? "Pil eşiği: %\(percent)" : "Battery threshold: \(percent)%"
+    }
+
+    var batteryShowPercentText: String {
+        isTurkish ? "Yüzde metnini göster" : "Show percent text"
+    }
+
+    func calendarLookaheadText(_ minutes: Int) -> String {
+        if minutes >= 24 * 60 {
+            return isTurkish ? "Takvim ufkı: 24 saat" : "Calendar lookahead: 24 hours"
+        }
+        if minutes >= 60 {
+            let hours = minutes / 60
+            return isTurkish ? "Takvim ufkı: \(hours) saat" : "Calendar lookahead: \(hours) hours"
+        }
+        return isTurkish ? "Takvim ufkı: \(minutes) dk" : "Calendar lookahead: \(minutes) min"
+    }
+
+    var closedWingLeft: String { isTurkish ? "Sol kanat" : "Left wing" }
+
+    var closedWingRight: String { isTurkish ? "Sağ kanat" : "Right wing" }
+
+    var closedWingPlacement: String { isTurkish ? "Kanat" : "Wing" }
+
+    var closedWidgetOrder: String { isTurkish ? "Sıra (öncelik)" : "Order (priority)" }
+
+    var moveWidgetUp: String { isTurkish ? "Yukarı taşı" : "Move up" }
+
+    var moveWidgetDown: String { isTurkish ? "Aşağı taşı" : "Move down" }
+
+    func wingWidthText(_ points: Int) -> String {
+        isTurkish ? "Kanat genişliği: \(points) pt" : "Wing width: \(points) pt"
+    }
+
+    var closedActivitiesCanOpenPeek: String {
+        isTurkish
+            ? "Takvim/pil adayı tek başına açabilsin"
+            : "Let calendar/battery open the island on their own"
+    }
+
+    var closedIslandNeedsPeekHint: String {
+        isTurkish
+            ? "Etkinlikler, en az bir kapalı ada öğesi görünürken kanatta görünür."
+            : "Activities appear in a wing while at least one closed-island item is visible."
+    }
 
     // MARK: - Settings
 
@@ -375,8 +432,36 @@ struct AppStrings: Sendable {
 
     var intelligenceDescription: String {
         isTurkish
-            ? "Pano geçmişindeki metinleri Apple dönem içi modeliyle özetleyebilirsin. Her şey cihazda kalır."
-            : "Summarize clipboard text with Apple's on-device model. Everything stays on this Mac."
+            ? "Pano geçmişindeki metinleri Apple dönem içi modeliyle özetleyebilir ve Raf içinden sohbet edebilirsin. Her şey cihazda kalır."
+            : "Summarize clipboard text with Apple's on-device model, or chat from inside Raf. Everything stays on this Mac."
+    }
+
+    var intelligenceChatTitle: String {
+        isTurkish ? "Apple Intelligence ile Sohbet" : "Chat with Apple Intelligence"
+    }
+
+    var intelligenceChatPlaceholder: String {
+        isTurkish ? "Apple Intelligence'a sor…" : "Ask Apple Intelligence…"
+    }
+
+    var intelligenceChatSend: String { isTurkish ? "Gönder" : "Send" }
+
+    var intelligenceChatClear: String { isTurkish ? "Sohbeti temizle" : "Clear chat" }
+
+    var intelligenceChatThinking: String { isTurkish ? "Düşünüyor…" : "Thinking…" }
+
+    var intelligenceChatUnavailable: String {
+        isTurkish
+            ? "Sohbet bu Mac'te kullanılamıyor (macOS 26+ ve Apple Intelligence gerekir)."
+            : "Chat is unavailable on this Mac (requires macOS 26+ with Apple Intelligence)."
+    }
+
+    var intelligenceChatError: String {
+        isTurkish ? "Yanıt alınamadı. Tekrar dener misin?" : "Couldn't get a response. Try again?"
+    }
+
+    var intelligenceChatHelp: String {
+        isTurkish ? "Apple Intelligence sohbeti" : "Apple Intelligence chat"
     }
 
     var checkForUpdates: String { isTurkish ? "Güncellemeleri Denetle" : "Check for Updates" }

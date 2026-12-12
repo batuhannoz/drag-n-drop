@@ -22,7 +22,7 @@ enum ShelfLayout {
     static let mediaBarHeight: CGFloat = 48
     static let timerBarHeight: CGFloat = 38
     static let clipboardBarHeight: CGFloat = 92
-    static let sendBarHeight: CGFloat = 34
+    static let intelligenceChatHeight: CGFloat = 228
     static let selectionBarHeight: CGFloat = 34
     static let footerHeight: CGFloat = 40
     static let rowHeight: CGFloat = 44
@@ -30,7 +30,6 @@ enum ShelfLayout {
     static let listPadding: CGFloat = 8
     static let maximumListHeight: CGFloat = 320
     static let emptyListHeight: CGFloat = 152
-    static let peekWingWidth: CGFloat = 54
 
     /// The height of the scrollable list area for a given number of items.
     static func listHeight(forItemCount count: Int) -> CGFloat {
@@ -48,7 +47,8 @@ enum ShelfLayout {
         mediaCount: Int = 0,
         hasTimer: Bool = false,
         hasSelection: Bool = false,
-        hasClipboard: Bool = false
+        hasClipboard: Bool = false,
+        hasIntelligenceChat: Bool = false
     ) -> CGFloat {
         var height = headerHeight + 1 + listHeight(forItemCount: count) + 1 + footerHeight
         if mediaCount > 0 {
@@ -60,8 +60,8 @@ enum ShelfLayout {
         if hasClipboard {
             height += clipboardBarHeight + 1
         }
-        if count > 0 {
-            height += sendBarHeight + 1
+        if hasIntelligenceChat {
+            height += intelligenceChatHeight + 1
         }
         if hasSelection {
             height += selectionBarHeight + 1
@@ -76,7 +76,8 @@ enum ShelfLayout {
         mediaCount: Int = 0,
         hasTimer: Bool = false,
         hasSelection: Bool = false,
-        hasClipboard: Bool = false
+        hasClipboard: Bool = false,
+        hasIntelligenceChat: Bool = false
     ) -> CGFloat {
         topInset
             + panelHeight(
@@ -84,7 +85,8 @@ enum ShelfLayout {
                 mediaCount: mediaCount,
                 hasTimer: hasTimer,
                 hasSelection: hasSelection,
-                hasClipboard: hasClipboard
+                hasClipboard: hasClipboard,
+                hasIntelligenceChat: hasIntelligenceChat
             )
     }
 
@@ -95,19 +97,46 @@ enum ShelfLayout {
         mediaCount: Int = 0,
         hasTimer: Bool = false,
         hasSelection: Bool = false,
-        hasClipboard: Bool = false
+        hasClipboard: Bool = false,
+        hasIntelligenceChat: Bool = false,
+        closedWidth: CGFloat = 0
     ) -> CGSize {
         CGSize(
-            width: expandedWidth,
+            // A closed island with many widgets can be wider than the
+            // expanded shelf; the window grows to fit it (centered).
+            width: max(expandedWidth, closedWidth),
             height: bubbleHeight(
                 forItemCount: count,
                 topInset: topInset,
                 mediaCount: mediaCount,
                 hasTimer: hasTimer,
                 hasSelection: hasSelection,
-                hasClipboard: hasClipboard
+                hasClipboard: hasClipboard,
+                hasIntelligenceChat: hasIntelligenceChat
             )
         )
+    }
+
+    /// Width of one closed-island wing. `minimumWidth` is the user's wing
+    /// width setting; multiple widgets stretch the wing beyond it.
+    static func closedWingWidth(widgets: [ClosedIslandWidget], minimumWidth: CGFloat) -> CGFloat {
+        guard !widgets.isEmpty else { return 0 }
+
+        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth }
+        let spacing = CGFloat(max(0, widgets.count - 1)) * 8
+        return max(minimumWidth, content + spacing + 12)
+    }
+
+    /// Total closed-island width for the given left/right widget lists.
+    static func closedIslandWidth(
+        compactWidth: CGFloat,
+        leftWidgets: [ClosedIslandWidget],
+        rightWidgets: [ClosedIslandWidget],
+        minimumWingWidth: CGFloat
+    ) -> CGFloat {
+        compactWidth
+            + closedWingWidth(widgets: leftWidgets, minimumWidth: minimumWingWidth)
+            + closedWingWidth(widgets: rightWidgets, minimumWidth: minimumWingWidth)
     }
 
     /// The collapsed bar matches the physical notch when the display has one.

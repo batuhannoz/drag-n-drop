@@ -29,9 +29,6 @@ DeepSeek V4.1 Flash model.
   content is skipped. Pin entries to keep them across clears, recognize text in
   clipboard images (OCR), or summarize text with Apple's on-device Foundation
   Models. **⌘⇧V** quick-pastes the latest text entry at the cursor.
-- **Send to:** The strip under the shelf copies the selected items (or all
-  items) to Desktop, Downloads, or Documents with unique names, attaches them
-  to a new Mail message, or opens the Share sheet.
 - **Quick timer & Pomodoro:** The timer icon opens a compact preset menu (5,
   15, 25, or 45 minutes) plus a 25/5 Pomodoro cycle that alternates focus and
   break phases. An active timer shows its remaining time in the island and in
@@ -39,10 +36,18 @@ DeepSeek V4.1 Flash model.
 - **Now Playing:** Music and Spotify tracks appear with album artwork. When
   artwork is unavailable Raf falls back to the media app's icon, then to a
   small equalizer.
-- **Closed-island activities:** Battery level/charging and the next calendar
-  event (within two hours, with calendar permission) can fill the closed
-  island's right wing behind the timer/music priority. A setting hides all
-  music information while the island is closed.
+- **Apple Intelligence chat:** The sparkles button opens a chat bar inside the
+  island for talking directly to Apple's on-device model (macOS 26+). Replies
+  can be copied back to the clipboard; everything stays on this Mac.
+- **Closed-island activities:** Shelf count, timer, music, the next calendar
+  event, and battery can each fill the closed island's wings. Everything is
+  personalizable in Settings → Music & Island: enable/disable each widget,
+  choose its wing (left/right), reorder by priority, and set the wing width —
+  the island expands horizontally to fit. Battery plugs/unplugs are detected
+  instantly via IOKit, and by default the battery only appears while charging
+  or at/below a configurable threshold (default 20%). The calendar lookahead
+  window is adjustable too, and calendar/battery only open the peak on their
+  own if you enable that in settings.
 - **Post-add keep-alive:** After a new item is added, the shelf stays open about
   1 second even if the mouse leaves immediately, then closes.
 - **Drag out:** Drag shelf items to Finder or other apps to copy them.

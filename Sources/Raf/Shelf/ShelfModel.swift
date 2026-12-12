@@ -40,6 +40,21 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
 
+    /// Whether the Apple Intelligence chat bar is open inside the island.
+    @Published var isIntelligenceChatVisible = false
+
+    // MARK: Closed-island personalization
+
+    @Published private(set) var closedWidgetsEnabled: Set<ClosedIslandWidget>
+    @Published private(set) var closedWidgetWings: [ClosedIslandWidget: ClosedIslandWing]
+    @Published private(set) var closedWidgetOrder: [ClosedIslandWidget]
+    @Published private(set) var closedWingWidth: Int
+    @Published private(set) var batteryLowThreshold: Int
+    @Published private(set) var batteryOnlyWhenChargingOrLow: Bool
+    @Published private(set) var batteryShowPercentText: Bool
+    @Published private(set) var calendarLookaheadMinutes: Int
+    @Published private(set) var closedActivitiesCanOpenPeek: Bool
+
     private static let storageKey = "raf.shelf.paths.v1"
     private static let pinnedKey = "raf.shelf.pinned.v1"
     private static let languageKey = "raf.language.v1"
@@ -50,6 +65,18 @@ final class ShelfModel: ObservableObject {
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
+    private static let closedWidgetsEnabledKey = "raf.closedWidgets.enabled.v1"
+    private static let closedWidgetOrderKey = "raf.closedWidgets.order.v1"
+    private static let closedWingWidthKey = "raf.closedWingWidth.v1"
+    private static let batteryLowThresholdKey = "raf.batteryThreshold.v1"
+    private static let batteryOnlyWhenChargingOrLowKey = "raf.batteryOnlyWhenChargingOrLow.v1"
+    private static let batteryShowPercentTextKey = "raf.batteryShowPercentText.v1"
+    private static let calendarLookaheadKey = "raf.calendarLookaheadMinutes.v1"
+    private static let closedActivitiesCanOpenPeekKey = "raf.closedActivitiesCanOpenPeek.v1"
+
+    private static func closedWingKey(for widget: ClosedIslandWidget) -> String {
+        "raf.closedWing.\(widget.rawValue).v1"
+    }
 
     private let defaults: UserDefaults
     private var lastSelectedID: String?
@@ -94,6 +121,45 @@ final class ShelfModel: ObservableObject {
         } else {
             self.quickPasteEnabled = defaults.bool(forKey: Self.quickPasteKey)
         }
+
+        let storedClosedWidgets = (defaults.stringArray(forKey: Self.closedWidgetsEnabledKey) ?? [])
+            .compactMap(ClosedIslandWidget.init(rawValue:))
+        self.closedWidgetsEnabled =
+            storedClosedWidgets.isEmpty ? Set(ClosedIslandWidget.allCases) : Set(storedClosedWidgets)
+
+        var wings: [ClosedIslandWidget: ClosedIslandWing] = [:]
+        for widget in ClosedIslandWidget.allCases {
+            let stored = defaults.string(forKey: Self.closedWingKey(for: widget))
+            wings[widget] = stored.flatMap(ClosedIslandWing.init(rawValue:)) ?? widget.defaultWing
+        }
+        self.closedWidgetWings = wings
+
+        let storedOrder = (defaults.stringArray(forKey: Self.closedWidgetOrderKey) ?? [])
+            .compactMap(ClosedIslandWidget.init(rawValue:))
+        var order: [ClosedIslandWidget] = []
+        for widget in storedOrder + ClosedIslandWidget.defaultOrder where !order.contains(widget) {
+            order.append(widget)
+        }
+        self.closedWidgetOrder = order.isEmpty ? ClosedIslandWidget.defaultOrder : order
+
+        self.closedWingWidth =
+            defaults.object(forKey: Self.closedWingWidthKey) == nil
+            ? 54 : min(160, max(36, defaults.integer(forKey: Self.closedWingWidthKey)))
+        self.batteryLowThreshold =
+            defaults.object(forKey: Self.batteryLowThresholdKey) == nil
+            ? 20 : min(90, max(5, defaults.integer(forKey: Self.batteryLowThresholdKey)))
+        self.batteryOnlyWhenChargingOrLow =
+            defaults.object(forKey: Self.batteryOnlyWhenChargingOrLowKey) == nil
+            ? true : defaults.bool(forKey: Self.batteryOnlyWhenChargingOrLowKey)
+        self.batteryShowPercentText =
+            defaults.object(forKey: Self.batteryShowPercentTextKey) == nil
+            ? true : defaults.bool(forKey: Self.batteryShowPercentTextKey)
+        self.calendarLookaheadMinutes =
+            defaults.object(forKey: Self.calendarLookaheadKey) == nil
+            ? 120 : min(1440, max(15, defaults.integer(forKey: Self.calendarLookaheadKey)))
+        self.closedActivitiesCanOpenPeek =
+            defaults.object(forKey: Self.closedActivitiesCanOpenPeekKey) == nil
+            ? false : defaults.bool(forKey: Self.closedActivitiesCanOpenPeekKey)
 
         if defaults.object(forKey: Self.hotkeyKey) == nil {
             self.globalHotkeyEnabled = true
@@ -156,6 +222,121 @@ final class ShelfModel: ObservableObject {
         guard quickPasteEnabled != enabled else { return }
         quickPasteEnabled = enabled
         defaults.set(enabled, forKey: Self.quickPasteKey)
+    }
+
+    func setClosedWidgetEnabled(_ widget: ClosedIslandWidget, enabled: Bool) {
+        var next = closedWidgetsEnabled
+        if enabled { next.insert(widget) } else { next.remove(widget) }
+        guard next != closedWidgetsEnabled else { return }
+        closedWidgetsEnabled = next
+        defaults.set(next.map(\.rawValue), forKey: Self.closedWidgetsEnabledKey)
+    }
+
+    func isClosedWidgetEnabled(_ widget: ClosedIslandWidget) -> Bool {
+        closedWidgetsEnabled.contains(widget)
+    }
+
+    func setClosedWidgetWing(_ widget: ClosedIslandWidget, wing: ClosedIslandWing) {
+        guard closedWidgetWings[widget] != wing else { return }
+        closedWidgetWings[widget] = wing
+        defaults.set(wing.rawValue, forKey: Self.closedWingKey(for: widget))
+    }
+
+    func closedWing(for widget: ClosedIslandWidget) -> ClosedIslandWing {
+        closedWidgetWings[widget] ?? widget.defaultWing
+    }
+
+    func moveClosedWidget(_ widget: ClosedIslandWidget, by offset: Int) {
+        guard let index = closedWidgetOrder.firstIndex(of: widget) else { return }
+        let target = index + offset
+        guard closedWidgetOrder.indices.contains(target) else { return }
+        closedWidgetOrder.swapAt(index, target)
+        defaults.set(closedWidgetOrder.map(\.rawValue), forKey: Self.closedWidgetOrderKey)
+    }
+
+    func setClosedWingWidth(_ value: Int) {
+        let clamped = min(160, max(36, value))
+        guard closedWingWidth != clamped else { return }
+        closedWingWidth = clamped
+        defaults.set(clamped, forKey: Self.closedWingWidthKey)
+    }
+
+    func setBatteryLowThreshold(_ value: Int) {
+        let clamped = min(90, max(5, value))
+        guard batteryLowThreshold != clamped else { return }
+        batteryLowThreshold = clamped
+        defaults.set(clamped, forKey: Self.batteryLowThresholdKey)
+    }
+
+    func setBatteryOnlyWhenChargingOrLow(_ enabled: Bool) {
+        guard batteryOnlyWhenChargingOrLow != enabled else { return }
+        batteryOnlyWhenChargingOrLow = enabled
+        defaults.set(enabled, forKey: Self.batteryOnlyWhenChargingOrLowKey)
+    }
+
+    func setBatteryShowPercentText(_ enabled: Bool) {
+        guard batteryShowPercentText != enabled else { return }
+        batteryShowPercentText = enabled
+        defaults.set(enabled, forKey: Self.batteryShowPercentTextKey)
+    }
+
+    func setCalendarLookaheadMinutes(_ value: Int) {
+        let clamped = min(1440, max(15, value))
+        guard calendarLookaheadMinutes != clamped else { return }
+        calendarLookaheadMinutes = clamped
+        defaults.set(clamped, forKey: Self.calendarLookaheadKey)
+    }
+
+    func setClosedActivitiesCanOpenPeek(_ enabled: Bool) {
+        guard closedActivitiesCanOpenPeek != enabled else { return }
+        closedActivitiesCanOpenPeek = enabled
+        defaults.set(enabled, forKey: Self.closedActivitiesCanOpenPeekKey)
+    }
+
+    /// Whether the battery widget should be visible right now. By default it
+    /// only appears while charging or at/below the low threshold.
+    func shouldShowClosedBattery(percent: Int?, isCharging: Bool) -> Bool {
+        guard let percent else { return false }
+        guard batteryOnlyWhenChargingOrLow else { return true }
+        return isCharging || percent <= batteryLowThreshold
+    }
+
+    /// True when an always-available primary widget (items/timer/music) is
+    /// enabled and present, which lets calendar/battery join the wing even
+    /// when they may not open the peek on their own.
+    func closedPrimaryWidgetActive(
+        hasItems: Bool,
+        hasTimer: Bool,
+        hasMusic: Bool
+    ) -> Bool {
+        (isClosedWidgetEnabled(.items) && hasItems)
+            || (isClosedWidgetEnabled(.timer) && hasTimer)
+            || (isClosedWidgetEnabled(.music) && hasMusic)
+    }
+
+    /// Enabled, available widgets for one wing, in the user's order.
+    func closedWidgets(
+        on wing: ClosedIslandWing,
+        hasItems: Bool,
+        hasTimer: Bool,
+        hasMusic: Bool,
+        hasCalendar: Bool,
+        batteryPercent: Int?,
+        isCharging: Bool,
+        includeActivities: Bool
+    ) -> [ClosedIslandWidget] {
+        closedWidgetOrder.filter { widget in
+            guard closedWing(for: widget) == wing, isClosedWidgetEnabled(widget) else { return false }
+
+            switch widget {
+            case .items: return hasItems
+            case .timer: return hasTimer
+            case .music: return hasMusic && showMusicWhenClosed
+            case .calendar: return includeActivities && hasCalendar
+            case .battery:
+                return includeActivities && shouldShowClosedBattery(percent: batteryPercent, isCharging: isCharging)
+            }
+        }
     }
 
     func setGlobalHotkeyEnabled(_ enabled: Bool) {
@@ -306,39 +487,6 @@ final class ShelfModel: ObservableObject {
             showToast(strings.pinnedItemsKept, symbol: "pin.fill")
         } else {
             showToast(strings.shelfCleared, symbol: "trash.fill")
-        }
-    }
-
-    /// Items the send-to bar acts on: the multi-selection, or everything.
-    var sendTargetItems: [ShelfItem] {
-        selectedItems.isEmpty ? items : selectedItems
-    }
-
-    /// Copies the send targets into a folder without moving the originals.
-    func copySendTargetsToDirectory(_ directory: URL) {
-        let sources = sendTargetItems.map(\.url)
-        guard !sources.isEmpty else { return }
-
-        var copied = 0
-        for url in sources {
-            var target = directory.appendingPathComponent(url.lastPathComponent)
-            var suffix = 2
-            while FileManager.default.fileExists(atPath: target.path) {
-                let stem = url.deletingPathExtension().lastPathComponent
-                let ext = url.pathExtension
-                let renamed = ext.isEmpty ? "\(stem) \(suffix)" : "\(stem) \(suffix).\(ext)"
-                target = directory.appendingPathComponent(renamed)
-                suffix += 1
-            }
-            if (try? FileManager.default.copyItem(at: url, to: target)) != nil {
-                copied += 1
-            }
-        }
-
-        if copied > 0 {
-            showToast(strings.copiedToFolderText(copied), symbol: "folder.fill")
-        } else {
-            showToast(strings.clipboardWriteFailed, symbol: "exclamationmark.triangle.fill")
         }
     }
 

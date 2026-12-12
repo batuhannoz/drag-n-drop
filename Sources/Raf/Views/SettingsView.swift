@@ -121,6 +121,122 @@ struct SettingsView: View {
                     set: { model.setHideWhenFullScreen($0) }
                 )
             )
+
+            Section(model.strings.closedIslandSettingsTitle) {
+                ForEach(Array(model.closedWidgetOrder.enumerated()), id: \.element) { index, widget in
+                    let isEnabled = model.isClosedWidgetEnabled(widget)
+
+                    HStack(spacing: 10) {
+                        VStack(alignment: .leading, spacing: 3) {
+                            Toggle(
+                                widget.title(strings: model.strings),
+                                isOn: closedWidgetBinding(widget)
+                            )
+
+                            HStack(spacing: 4) {
+                                Button {
+                                    model.moveClosedWidget(widget, by: -1)
+                                } label: {
+                                    Image(systemName: "chevron.up")
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(index == 0)
+                                .help(model.strings.moveWidgetUp)
+
+                                Button {
+                                    model.moveClosedWidget(widget, by: 1)
+                                } label: {
+                                    Image(systemName: "chevron.down")
+                                }
+                                .buttonStyle(.borderless)
+                                .disabled(index == model.closedWidgetOrder.count - 1)
+                                .help(model.strings.moveWidgetDown)
+                            }
+                        }
+
+                        Spacer(minLength: 8)
+
+                        Picker(
+                            model.strings.closedWingPlacement,
+                            selection: closedWingBinding(widget)
+                        ) {
+                            Text(model.strings.closedWingLeft).tag(ClosedIslandWing.left)
+                            Text(model.strings.closedWingRight).tag(ClosedIslandWing.right)
+                        }
+                        .pickerStyle(.segmented)
+                        .labelsHidden()
+                        .frame(width: 170)
+                        .disabled(!isEnabled)
+                    }
+                }
+
+                Toggle(
+                    model.strings.closedActivitiesCanOpenPeek,
+                    isOn: Binding(
+                        get: { model.closedActivitiesCanOpenPeek },
+                        set: { model.setClosedActivitiesCanOpenPeek($0) }
+                    )
+                )
+
+                Toggle(
+                    model.strings.batteryOnlyWhenChargingOrLow,
+                    isOn: Binding(
+                        get: { model.batteryOnlyWhenChargingOrLow },
+                        set: { model.setBatteryOnlyWhenChargingOrLow($0) }
+                    )
+                )
+                .disabled(!model.isClosedWidgetEnabled(.battery))
+
+                Stepper(
+                    model.strings.batteryThresholdText(model.batteryLowThreshold),
+                    value: Binding(
+                        get: { model.batteryLowThreshold },
+                        set: { model.setBatteryLowThreshold($0) }
+                    ),
+                    in: 5...90,
+                    step: 5
+                )
+                .disabled(
+                    !model.isClosedWidgetEnabled(.battery)
+                        || !model.batteryOnlyWhenChargingOrLow
+                )
+
+                Toggle(
+                    model.strings.batteryShowPercentText,
+                    isOn: Binding(
+                        get: { model.batteryShowPercentText },
+                        set: { model.setBatteryShowPercentText($0) }
+                    )
+                )
+                .disabled(!model.isClosedWidgetEnabled(.battery))
+
+                Picker(
+                    model.strings.calendarLookaheadText(model.calendarLookaheadMinutes),
+                    selection: Binding(
+                        get: { model.calendarLookaheadMinutes },
+                        set: { model.setCalendarLookaheadMinutes($0) }
+                    )
+                ) {
+                    ForEach([30, 60, 120, 240, 720, 1440], id: \.self) { minutes in
+                        Text(model.strings.calendarLookaheadText(minutes)).tag(minutes)
+                    }
+                }
+                .disabled(!model.isClosedWidgetEnabled(.calendar))
+
+                Stepper(
+                    model.strings.wingWidthText(model.closedWingWidth),
+                    value: Binding(
+                        get: { model.closedWingWidth },
+                        set: { model.setClosedWingWidth($0) }
+                    ),
+                    in: 36...160,
+                    step: 2
+                )
+
+                Text(model.strings.closedIslandNeedsPeekHint)
+                    .font(.system(size: 11))
+                    .foregroundStyle(.secondary)
+            }
         }
         .formStyle(.grouped)
     }
@@ -181,6 +297,20 @@ struct SettingsView: View {
 
     private var appearanceBinding: Binding<IslandAppearance> {
         Binding(get: { model.appearance }, set: { model.setAppearance($0) })
+    }
+
+    private func closedWidgetBinding(_ widget: ClosedIslandWidget) -> Binding<Bool> {
+        Binding(
+            get: { model.isClosedWidgetEnabled(widget) },
+            set: { model.setClosedWidgetEnabled(widget, enabled: $0) }
+        )
+    }
+
+    private func closedWingBinding(_ widget: ClosedIslandWidget) -> Binding<ClosedIslandWing> {
+        Binding(
+            get: { model.closedWing(for: widget) },
+            set: { model.setClosedWidgetWing(widget, wing: $0) }
+        )
     }
 
     private var multiMonitorBinding: Binding<MultiMonitorBehavior> {

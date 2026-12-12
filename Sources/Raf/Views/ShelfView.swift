@@ -9,12 +9,14 @@ struct ShelfView: View {
     @ObservedObject var timer: ShelfTimerController
     @ObservedObject var clipboard: ClipboardHistoryController
     @ObservedObject var activities: ClosedIslandController
+    @ObservedObject var chat: IntelligenceChatController
     let onAddFiles: () -> Void
     let onQuickLook: (ShelfItem) -> Void
     let onShare: ([ShelfItem]) -> Void
     let onStartTimer: (Int) -> Void
     let onStartPomodoro: () -> Void
     let onToggleClipboardHistory: () -> Void
+    let onToggleIntelligenceChat: () -> Void
     let onToggleMediaBar: () -> Void
     let onResetTimer: () -> Void
 
@@ -25,29 +27,56 @@ struct ShelfView: View {
         let hasTimer = timer.isActive
         let hasSelection = model.hasMultipleSelection
         let hasClipboard = model.isClipboardHistoryVisible
+        let hasChat = model.isIntelligenceChatVisible
         let bubbleHeight = ShelfLayout.bubbleHeight(
             forItemCount: model.items.count,
             topInset: model.topInset,
             mediaCount: mediaCount,
             hasTimer: hasTimer,
             hasSelection: hasSelection,
-            hasClipboard: hasClipboard
+            hasClipboard: hasClipboard,
+            hasIntelligenceChat: hasChat
         )
 
-        let leftPeekActive = !model.items.isEmpty
         let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
-        let rightPeekActive = timer.isActive || (model.showMusicWhenClosed && playingMusic)
-        // Battery/calendar never open the peek on their own; they only fill
-        // the right wing of a peek that is already active (e.g. shelf items).
-        let activityActive = activities.nextEventStart != nil || activities.batteryPercent != nil
-        let rightWingActive = rightPeekActive || (leftPeekActive && activityActive)
-        let collapsedWidth =
-            model.compactSize.width
-            + (leftPeekActive ? ShelfLayout.peekWingWidth : 0)
-            + (rightWingActive ? ShelfLayout.peekWingWidth : 0)
-        let collapsedOffsetX: CGFloat =
-            ((rightWingActive ? ShelfLayout.peekWingWidth : 0)
-                - (leftPeekActive ? ShelfLayout.peekWingWidth : 0)) / 2
+        let hasMusicWidget = model.showMusicWhenClosed && playingMusic
+        let primaryActive = model.closedPrimaryWidgetActive(
+            hasItems: !model.items.isEmpty,
+            hasTimer: hasTimer,
+            hasMusic: hasMusicWidget
+        )
+        let includeActivities = primaryActive || model.closedActivitiesCanOpenPeek
+        let leftWidgets = model.closedWidgets(
+            on: .left,
+            hasItems: !model.items.isEmpty,
+            hasTimer: hasTimer,
+            hasMusic: hasMusicWidget,
+            hasCalendar: activities.nextEventStart != nil,
+            batteryPercent: activities.batteryPercent,
+            isCharging: activities.isCharging,
+            includeActivities: includeActivities
+        )
+        let rightWidgets = model.closedWidgets(
+            on: .right,
+            hasItems: !model.items.isEmpty,
+            hasTimer: hasTimer,
+            hasMusic: hasMusicWidget,
+            hasCalendar: activities.nextEventStart != nil,
+            batteryPercent: activities.batteryPercent,
+            isCharging: activities.isCharging,
+            includeActivities: includeActivities
+        )
+        let leftWingWidth = ShelfLayout.closedWingWidth(
+            widgets: leftWidgets,
+            minimumWidth: CGFloat(model.closedWingWidth)
+        )
+        let rightWingWidth = ShelfLayout.closedWingWidth(
+            widgets: rightWidgets,
+            minimumWidth: CGFloat(model.closedWingWidth)
+        )
+        let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
+        let collapsedWidth = model.compactSize.width + leftWingWidth + rightWingWidth
+        let collapsedOffsetX: CGFloat = (rightWingWidth - leftWingWidth) / 2
 
         ZStack(alignment: .top) {
             bubbleBody(
@@ -55,15 +84,18 @@ struct ShelfView: View {
                 hasMedia: hasMedia,
                 hasTimer: hasTimer,
                 hasSelection: hasSelection,
-                hasClipboard: hasClipboard
+                hasClipboard: hasClipboard,
+                hasChat: hasChat
             )
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
 
-            if !model.isExpanded && (leftPeekActive || rightWingActive) {
+            if !model.isExpanded && peekActive {
                 collapsedPeekView(
-                    leftActive: leftPeekActive,
-                    rightActive: rightWingActive
+                    leftWidgets: leftWidgets,
+                    rightWidgets: rightWidgets,
+                    leftWingWidth: leftWingWidth,
+                    rightWingWidth: rightWingWidth
                 )
                 .frame(width: collapsedWidth, height: model.compactSize.height)
             }
@@ -95,7 +127,8 @@ struct ShelfView: View {
         hasMedia: Bool,
         hasTimer: Bool,
         hasSelection: Bool,
-        hasClipboard: Bool
+        hasClipboard: Bool,
+        hasChat: Bool
     ) -> some View {
         VStack(spacing: 0) {
             Color.clear
@@ -118,6 +151,17 @@ struct ShelfView: View {
                 hairline
             }
 
+            if hasChat {
+                IntelligenceChatView(
+                    chat: chat,
+                    strings: model.strings,
+                    onCopied: {
+                        model.showToast(model.strings.clipboardHistoryCopied, symbol: "doc.on.clipboard.fill")
+                    }
+                )
+                hairline
+            }
+
             if hasMedia {
                 NowPlayingBar(
                     nowPlaying: nowPlaying,
@@ -135,18 +179,6 @@ struct ShelfView: View {
             content
                 .frame(height: listHeight)
 
-            if !model.items.isEmpty {
-                hairline
-                SendToBar(
-                    strings: model.strings,
-                    onSendToFolder: { directory in
-                        model.copySendTargetsToDirectory(directory)
-                    },
-                    onSendByMail: sendByMail,
-                    onShare: { onShare(model.sendTargetItems) }
-                )
-            }
-
             if hasSelection {
                 hairline
                 selectionBar
@@ -159,58 +191,93 @@ struct ShelfView: View {
 
     // MARK: - Collapsed peek
 
-    private func collapsedPeekView(leftActive: Bool, rightActive: Bool) -> some View {
+    private func collapsedPeekView(
+        leftWidgets: [ClosedIslandWidget],
+        rightWidgets: [ClosedIslandWidget],
+        leftWingWidth: CGFloat,
+        rightWingWidth: CGFloat
+    ) -> some View {
         HStack(spacing: 0) {
-            if leftActive {
-                HStack(spacing: 4) {
-                    Image(systemName: "tray.full.fill")
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
-
-                    Text("\(model.items.count)")
-                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
-                }
-                .frame(width: ShelfLayout.peekWingWidth, height: model.compactSize.height)
-                .padding(.leading, 4)
-            }
+            closedWing(widgets: leftWidgets, width: leftWingWidth, alignment: .leading)
 
             Color.clear
                 .frame(width: model.compactSize.width, height: model.compactSize.height)
 
-            if rightActive {
-                Group {
-                    if timer.isActive {
-                        Text(timer.formattedRemaining)
-                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                            .foregroundStyle(Color.orange)
-                    } else if model.showMusicWhenClosed,
-                        let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying })
-                    {
-                        collapsedMediaArtwork(for: playingItem)
-                    } else if let eventTime = activities.nextEventTimeText {
-                        HStack(spacing: 2) {
-                            Image(systemName: "calendar")
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(Color.accentColor)
-                            Text(eventTime)
-                                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white)
-                        }
-                        .help(activities.nextEventTitle ?? model.strings.nextEventLabel)
-                    } else if let percent = activities.batteryPercent {
-                        HStack(spacing: 2) {
-                            Image(systemName: batterySymbol(for: percent))
-                                .font(.system(size: 10, weight: .semibold))
-                                .foregroundStyle(activities.isCharging ? Color.green : Color.white.opacity(0.75))
-                            Text("\(percent)%")
-                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white)
-                        }
+            closedWing(widgets: rightWidgets, width: rightWingWidth, alignment: .trailing)
+        }
+    }
+
+    @ViewBuilder
+    private func closedWing(
+        widgets: [ClosedIslandWidget],
+        width: CGFloat,
+        alignment: HorizontalAlignment
+    ) -> some View {
+        if !widgets.isEmpty {
+            HStack(spacing: 8) {
+                if alignment == .trailing { Spacer(minLength: 0) }
+
+                ForEach(widgets, id: \.self) { widget in
+                    closedWidgetView(widget)
+                }
+
+                if alignment == .leading { Spacer(minLength: 0) }
+            }
+            .frame(width: width, height: model.compactSize.height)
+            .padding(.horizontal, 6)
+        }
+    }
+
+    @ViewBuilder
+    private func closedWidgetView(_ widget: ClosedIslandWidget) -> some View {
+        switch widget {
+        case .items:
+            HStack(spacing: 4) {
+                Image(systemName: "tray.full.fill")
+                    .font(.system(size: 10.5, weight: .semibold))
+                    .foregroundStyle(Color.accentColor)
+
+                Text("\(model.items.count)")
+                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
+                    .foregroundStyle(.white)
+            }
+
+        case .timer:
+            Text(timer.formattedRemaining)
+                .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                .foregroundStyle(Color.orange)
+
+        case .music:
+            if let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying }) {
+                collapsedMediaArtwork(for: playingItem)
+            }
+
+        case .calendar:
+            if let eventTime = activities.nextEventTimeText {
+                HStack(spacing: 2) {
+                    Image(systemName: "calendar")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.accentColor)
+                    Text(eventTime)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white)
+                }
+                .help(activities.nextEventTitle ?? model.strings.nextEventLabel)
+            }
+
+        case .battery:
+            if let percent = activities.batteryPercent {
+                HStack(spacing: 2) {
+                    Image(systemName: batterySymbol(for: percent))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(activities.isCharging ? Color.green : Color.white.opacity(0.75))
+
+                    if model.batteryShowPercentText {
+                        Text("\(percent)%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
                     }
                 }
-                .frame(width: ShelfLayout.peekWingWidth, height: model.compactSize.height)
-                .padding(.trailing, 4)
             }
         }
     }
@@ -218,7 +285,7 @@ struct ShelfView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Image(systemName: "tray.full.fill")
                 .font(.system(size: 13, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
@@ -229,42 +296,86 @@ struct ShelfView: View {
 
             Spacer(minLength: 8)
 
-            timerMenu
+            // One uniform control cluster: every control occupies the same
+            // 28pt slot with the same 4pt gaps, so the spacing stays even
+            // whether or not the music button is present.
+            HStack(spacing: 4) {
+                timerMenu
+                intelligenceChatButton
+                clipboardButton
 
-            Button {
-                var transaction = Transaction()
-                transaction.disablesAnimations = true
-                withTransaction(transaction) {
-                    onToggleClipboardHistory()
+                if !nowPlaying.items.isEmpty {
+                    mediaToggleButton
                 }
-            } label: {
-                Image(systemName: "list.clipboard")
-                    .font(.system(size: 12.5, weight: .medium))
-                    .foregroundStyle(
-                        model.isClipboardHistoryVisible
-                            ? Color.accentColor
-                            : Color.white.opacity(0.65)
-                    )
-                    .frame(width: 24, height: 24)
-                    .contentShape(Circle())
-            }
-            .buttonStyle(.plain)
-            .help(model.strings.clipboardHistoryHelp)
 
-            if !nowPlaying.items.isEmpty {
-                mediaToggleButton
+                pasteButton
             }
-
-            ShelfTextButton(
-                title: model.strings.pasteShelfItems,
-                systemImage: "doc.on.clipboard"
-            ) {
-                model.pasteFromPasteboard()
-            }
-            .help(model.strings.pasteHelp)
         }
         .padding(.horizontal, 12)
         .frame(height: ShelfLayout.headerHeight)
+    }
+
+    private var intelligenceChatButton: some View {
+        Button {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                onToggleIntelligenceChat()
+            }
+        } label: {
+            Image(systemName: "sparkles")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(
+                    model.isIntelligenceChatVisible
+                        ? Color.accentColor
+                        : Color.white.opacity(0.65)
+                )
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.intelligenceChatHelp)
+    }
+
+    private var clipboardButton: some View {
+        Button {
+            var transaction = Transaction()
+            transaction.disablesAnimations = true
+            withTransaction(transaction) {
+                onToggleClipboardHistory()
+            }
+        } label: {
+            Image(systemName: "list.clipboard")
+                .font(.system(size: 12.5, weight: .medium))
+                .foregroundStyle(
+                    model.isClipboardHistoryVisible
+                        ? Color.accentColor
+                        : Color.white.opacity(0.65)
+                )
+                .frame(width: 28, height: 28)
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.clipboardHistoryHelp)
+    }
+
+    private var pasteButton: some View {
+        Button {
+            model.pasteFromPasteboard()
+        } label: {
+            HStack(spacing: 4) {
+                Image(systemName: "doc.on.clipboard")
+                    .font(.system(size: 11, weight: .medium))
+                Text(model.strings.pasteShelfItems)
+                    .font(.system(size: 11, weight: .medium))
+                    .lineLimit(1)
+            }
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 78, height: 28)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.pasteHelp)
     }
 
     private var timerMenu: some View {
@@ -298,12 +409,12 @@ struct ShelfView: View {
             Image(systemName: "timer")
                 .font(.system(size: 12.5, weight: .medium))
                 .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.65))
-                .frame(width: 24, height: 24)
+                .frame(width: 28, height: 28)
                 .contentShape(Circle())
         }
         .menuStyle(.borderlessButton)
         .menuIndicator(.hidden)
-        .fixedSize()
+        .frame(width: 28, height: 28)
         .help(model.strings.timerTitle)
     }
 
@@ -338,12 +449,6 @@ struct ShelfView: View {
         case 25..<50: return "battery.50"
         default: return "battery.25"
         }
-    }
-
-    private func sendByMail() {
-        let urls = model.sendTargetItems.map(\.url)
-        guard !urls.isEmpty, let service = NSSharingService(named: .composeEmail) else { return }
-        service.perform(withItems: urls)
     }
 
     private func recognizeClipboardImageText(_ entry: ClipboardEntry) {
@@ -402,7 +507,7 @@ struct ShelfView: View {
                         ? Color.accentColor
                         : Color.white.opacity(0.65)
                 )
-                .frame(width: 24, height: 24)
+                .frame(width: 28, height: 28)
                 .contentShape(Circle())
         }
         .buttonStyle(.plain)
