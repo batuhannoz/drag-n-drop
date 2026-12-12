@@ -111,20 +111,6 @@ struct ShelfView: View {
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
 
-            // The cat walks behind the wing icons so a battery/music icon
-            // is never covered while the cat passes through its wing.
-            if islandCat.isVisible {
-                islandCatOverlay(
-                    width: islandWidth,
-                    height: collapsedHeight,
-                    leftWingWidth: effectiveLeftWingWidth,
-                    rightWingWidth: effectiveRightWingWidth,
-                    notchWidth: model.compactSize.width
-                )
-                .offset(x: model.isExpanded ? containerOffsetX : 0)
-                .allowsHitTesting(false)
-            }
-
             if peekActive {
                 collapsedPeekView(
                     leftWidgets: leftWidgets,
@@ -139,6 +125,20 @@ struct ShelfView: View {
                 // When expanded the container offset is 0, so the peek layer
                 // carries the offset itself; the sum stays constant and the
                 // icons never move while the island morphs open or closed.
+                .offset(x: model.isExpanded ? containerOffsetX : 0)
+                .allowsHitTesting(false)
+            }
+
+            // The cat walks in front of the wing icons so it stays fully
+            // visible crossing a wing that holds the battery/music icon.
+            if islandCat.isVisible {
+                islandCatOverlay(
+                    width: islandWidth,
+                    height: collapsedHeight,
+                    leftWingWidth: effectiveLeftWingWidth,
+                    rightWingWidth: effectiveRightWingWidth,
+                    notchWidth: model.compactSize.width
+                )
                 .offset(x: model.isExpanded ? containerOffsetX : 0)
                 .allowsHitTesting(false)
             }
