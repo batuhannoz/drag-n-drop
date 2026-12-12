@@ -156,8 +156,14 @@ final class IslandCatController: ObservableObject {
             forcedAction == .walking
             ? nil
             : (forcedAction ?? ([.eating, .sleeping, .stretching].randomElement() ?? .eating))
-        // Pause in the middle of one of the two wings (0.25 or 0.75), never behind the notch.
-        let pauseAt: CGFloat = Bool.random() ? 0.25 : 0.75
+        // Pause in the middle of one of the two wings (0.25 or 0.75), never
+        // behind the notch. When exactly one wing holds icons, pause in the
+        // empty wing so the cat never sits on top of an existing icon.
+        let pauseProgress: CGFloat =
+            leftHasWidgets != rightHasWidgets
+            ? (leftHasWidgets ? 0.75 : 0.25)
+            : (Bool.random() ? 0.25 : 0.75)
+        let pauseAt: CGFloat = facingRight ? pauseProgress : 1 - pauseProgress
 
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }

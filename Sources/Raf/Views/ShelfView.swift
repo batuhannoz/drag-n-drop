@@ -99,8 +99,25 @@ struct ShelfView: View {
         )
         let innerWidth = model.isExpanded ? ShelfLayout.expandedWidth : canvasWidth
         let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
+        // The black island bar itself hugs the actual content (empty wings
+        // stay closed) and is centered on the notch via this offset. It is
+        // a separate layer from the icons, so animating it can never move
+        // an icon anchored inside the symmetric canvas.
+        let islandWidth =
+            effectiveLeftWingWidth + model.compactSize.width + effectiveRightWingWidth
+        let backgroundOffsetX: CGFloat = (effectiveRightWingWidth - effectiveLeftWingWidth) / 2
+        let backgroundWidth = model.isExpanded ? ShelfLayout.expandedWidth : islandWidth
+        let backgroundHeight = model.isExpanded ? bubbleHeight : collapsedHeight
 
         ZStack(alignment: .top) {
+            bubbleBackground
+                .frame(width: backgroundWidth, height: backgroundHeight)
+                .clipShape(IslandShape())
+                .overlay { border }
+                .overlay { dropHighlight }
+                .offset(x: model.isExpanded ? 0 : backgroundOffsetX)
+                .animation(.easeInOut(duration: 0.25), value: islandWidth)
+
             bubbleBody(
                 listHeight: listHeight,
                 hasMedia: hasMedia,
@@ -111,6 +128,17 @@ struct ShelfView: View {
             )
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
+
+            // The cat walks behind the wing icons so a battery/music icon
+            // is never covered while the cat passes through its wing.
+            if islandCat.isVisible {
+                islandCatOverlay(
+                    canvasWidth: canvasWidth,
+                    height: collapsedHeight,
+                    notchWidth: model.compactSize.width
+                )
+                .allowsHitTesting(false)
+            }
 
             if peekActive {
                 collapsedPeekView(
@@ -131,20 +159,7 @@ struct ShelfView: View {
             alignment: .top
         )
         .animation(.easeInOut(duration: 0.25), value: canvasWidth)
-        .background { bubbleBackground }
-        .overlay { border }
-        .overlay { dropHighlight }
-        .overlay(alignment: .top) {
-            if islandCat.isVisible {
-                islandCatOverlay(
-                    canvasWidth: canvasWidth,
-                    height: collapsedHeight,
-                    notchWidth: model.compactSize.width
-                )
-            }
-        }
         .overlay(alignment: .bottom) { toast }
-        .clipShape(IslandShape())
         .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
         .onDrop(
             of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
