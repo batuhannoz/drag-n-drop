@@ -130,7 +130,7 @@ struct ShelfView: View {
         .overlay { border }
         .overlay { dropHighlight }
         .overlay(alignment: .bottom) {
-            if !model.isExpanded, islandCat.isVisible {
+            if islandCat.isVisible {
                 islandCatOverlay(
                     width: collapsedWidth,
                     height: collapsedHeight,
@@ -138,6 +138,7 @@ struct ShelfView: View {
                     rightWingWidth: effectiveRightWingWidth,
                     notchWidth: model.compactSize.width
                 )
+                .offset(x: model.isExpanded ? collapsedOffsetX : 0)
             }
         }
         .overlay(alignment: .bottom) { toast }
@@ -155,13 +156,25 @@ struct ShelfView: View {
             islandCat.triggerNow(action: note.object as? IslandCatController.Action)
         }
         .onAppear {
-            islandCat.configure(enabled: model.closedIslandCatEnabled, hasWidgets: peekActive)
+            islandCat.configure(
+                enabled: model.closedIslandCatEnabled,
+                leftHasWidgets: !leftWidgets.isEmpty,
+                rightHasWidgets: !rightWidgets.isEmpty
+            )
         }
         .onChange(of: model.closedIslandCatEnabled) { _, enabled in
-            islandCat.configure(enabled: enabled, hasWidgets: peekActive)
+            islandCat.configure(
+                enabled: enabled,
+                leftHasWidgets: !leftWidgets.isEmpty,
+                rightHasWidgets: !rightWidgets.isEmpty
+            )
         }
-        .onChange(of: peekActive) { _, active in
-            islandCat.configure(enabled: model.closedIslandCatEnabled, hasWidgets: active)
+        .onChange(of: peekActive) { _, _ in
+            islandCat.configure(
+                enabled: model.closedIslandCatEnabled,
+                leftHasWidgets: !leftWidgets.isEmpty,
+                rightHasWidgets: !rightWidgets.isEmpty
+            )
         }
         .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
     }

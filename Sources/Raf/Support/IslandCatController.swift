@@ -28,10 +28,14 @@ final class IslandCatController: ObservableObject {
     private var lastAppearance = Date.distantPast
     private var isEnabled = true
     private var hasWidgets = false
+    private var leftHasWidgets = false
+    private var rightHasWidgets = false
 
-    func configure(enabled: Bool, hasWidgets: Bool) {
+    func configure(enabled: Bool, leftHasWidgets: Bool, rightHasWidgets: Bool) {
         self.isEnabled = enabled
-        self.hasWidgets = hasWidgets
+        self.leftHasWidgets = leftHasWidgets
+        self.rightHasWidgets = rightHasWidgets
+        self.hasWidgets = leftHasWidgets || rightHasWidgets
 
         if !enabled {
             stop()
@@ -77,6 +81,41 @@ final class IslandCatController: ObservableObject {
     private func startNapOnWing() {
         walkTask?.cancel()
         lastAppearance = Date()
+
+        // If one wing has icons and the other is empty, walk from the
+        // occupied wing across the notch into the empty wing and nap there.
+        if leftHasWidgets != rightHasWidgets {
+            let walkRight = leftHasWidgets
+            facingRight = walkRight
+            progress = walkRight ? 0.25 : 0.75
+            let targetProgress: CGFloat = walkRight ? 0.75 : 0.25
+            action = .walking
+            isVisible = true
+
+            walkTask = Task { @MainActor [weak self] in
+                guard let self else { return }
+                let walkSteps = 22
+                let start = progress
+                for step in 0...walkSteps {
+                    if Task.isCancelled { return }
+                    let t = CGFloat(step) / CGFloat(walkSteps)
+                    progress = start + (targetProgress - start) * t
+                    stepPhase.toggle()
+                    try? await Task.sleep(nanoseconds: 150_000_000)
+                }
+
+                action = .sleeping
+                for _ in 0..<18 {
+                    if Task.isCancelled { return }
+                    stepPhase.toggle()
+                    try? await Task.sleep(nanoseconds: 320_000_000)
+                }
+                isVisible = false
+                walkTask = nil
+            }
+            return
+        }
+
         facingRight = Bool.random()
         // Sit centered in the left (0.25) or right (0.75) wing.
         progress = facingRight ? 0.25 : 0.75
