@@ -522,7 +522,7 @@ struct IntelligenceChatView: View {
                             }
                             .contentShape(Rectangle())
                             .onDrop(
-                                of: [UTType.plainText],
+                                of: [Self.chatDragType],
                                 isTargeted: Binding(
                                     get: { targetedHistoryGroup == section.group },
                                     set: { targeted in
@@ -545,6 +545,9 @@ struct IntelligenceChatView: View {
         }
     }
 
+    private static let chatDragTypeIdentifier = "com.batuhanoz.raf.chat-id"
+    private static let chatDragType = UTType(exportedAs: chatDragTypeIdentifier)
+
     private func dragProvider(for conversation: ChatConversation) -> NSItemProvider {
         let exportURL = FileManager.default.temporaryDirectory
             .appendingPathComponent(ChatHistoryStore.exportFilename(conversation))
@@ -553,7 +556,7 @@ struct IntelligenceChatView: View {
 
         let provider = NSItemProvider(object: exportURL as NSURL)
         provider.registerDataRepresentation(
-            forTypeIdentifier: UTType.plainText.identifier,
+            forTypeIdentifier: Self.chatDragTypeIdentifier,
             visibility: .ownProcess
         ) { completion in
             completion(Data(conversation.id.uuidString.utf8), nil)
@@ -565,12 +568,12 @@ struct IntelligenceChatView: View {
     private func handleGroupDrop(providers: [NSItemProvider], targetGroup: String) -> Bool {
         guard
             let provider = providers.first(where: {
-                $0.hasItemConformingToTypeIdentifier(UTType.plainText.identifier)
+                $0.hasItemConformingToTypeIdentifier(Self.chatDragTypeIdentifier)
             })
         else {
             return false
         }
-        provider.loadDataRepresentation(forTypeIdentifier: UTType.plainText.identifier) { data, _ in
+        provider.loadDataRepresentation(forTypeIdentifier: Self.chatDragTypeIdentifier) { data, _ in
             guard let data,
                 let raw = String(data: data, encoding: .utf8)?
                     .trimmingCharacters(in: .whitespacesAndNewlines),
