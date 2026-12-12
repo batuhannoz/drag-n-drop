@@ -26,6 +26,7 @@ struct IntelligenceChatView: View {
     @State private var newGroupTargetID: UUID?
     @State private var newGroupText = ""
     @State private var isChatDropTargeted = false
+    @State private var targetedHistoryGroup: String?
     @FocusState private var inputFocused: Bool
 
     private var appleUnavailable: Bool {
@@ -496,10 +497,6 @@ struct IntelligenceChatView: View {
                                     .textCase(.uppercase)
                                     .frame(maxWidth: .infinity, alignment: .leading)
                                     .padding(.vertical, 2)
-                                    .contentShape(Rectangle())
-                                    .onDrop(of: [UTType.plainText], isTargeted: nil) { providers in
-                                        handleGroupDrop(providers: providers, targetGroup: section.group)
-                                    }
 
                                 ForEach(section.items) { conversation in
                                     historyRow(conversation)
@@ -507,6 +504,37 @@ struct IntelligenceChatView: View {
                                             dragProvider(for: conversation)
                                         }
                                 }
+                            }
+                            .padding(4)
+                            .background {
+                                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                    .fill(
+                                        targetedHistoryGroup == section.group
+                                            ? Color.accentColor.opacity(0.14)
+                                            : Color.clear
+                                    )
+                            }
+                            .overlay {
+                                if targetedHistoryGroup == section.group {
+                                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                                        .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1)
+                                }
+                            }
+                            .contentShape(Rectangle())
+                            .onDrop(
+                                of: [UTType.plainText],
+                                isTargeted: Binding(
+                                    get: { targetedHistoryGroup == section.group },
+                                    set: { targeted in
+                                        if targeted {
+                                            targetedHistoryGroup = section.group
+                                        } else if targetedHistoryGroup == section.group {
+                                            targetedHistoryGroup = nil
+                                        }
+                                    }
+                                )
+                            ) { providers in
+                                handleGroupDrop(providers: providers, targetGroup: section.group)
                             }
                         }
                     }
