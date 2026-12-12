@@ -70,26 +70,14 @@ struct ShelfView: View {
             widgets: leftWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
+            padding: CGFloat(model.closedWingPadding),
             widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
             itemCount: model.items.count,
-            widgetSpacing: CGFloat(model.closedWidgetSpacing)
-        )
-        let leftWingPadding = ShelfLayout.closedWingEffectivePadding(
-            widgets: leftWidgets,
-            targetWidth: CGFloat(model.closedWingWidth),
-            itemCount: model.items.count,
-            preferredPadding: CGFloat(model.closedWingPadding),
-            widgetSpacing: CGFloat(model.closedWidgetSpacing)
-        )
-        let rightWingPadding = ShelfLayout.closedWingEffectivePadding(
-            widgets: rightWidgets,
-            targetWidth: CGFloat(model.closedWingWidth),
-            itemCount: model.items.count,
-            preferredPadding: CGFloat(model.closedWingPadding),
+            padding: CGFloat(model.closedWingPadding),
             widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
@@ -114,9 +102,7 @@ struct ShelfView: View {
                     leftWidgets: leftWidgets,
                     rightWidgets: rightWidgets,
                     leftWingWidth: leftWingWidth,
-                    rightWingWidth: rightWingWidth,
-                    leftWingPadding: leftWingPadding,
-                    rightWingPadding: rightWingPadding
+                    rightWingWidth: rightWingWidth
                 )
                 .frame(width: collapsedWidth, height: collapsedHeight)
             }
@@ -216,17 +202,10 @@ struct ShelfView: View {
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
         leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat,
-        leftWingPadding: CGFloat,
-        rightWingPadding: CGFloat
+        rightWingWidth: CGFloat
     ) -> some View {
         HStack(spacing: 0) {
-            closedWing(
-                widgets: leftWidgets,
-                width: leftWingWidth,
-                padding: leftWingPadding,
-                alignment: .leading
-            )
+            closedWing(widgets: leftWidgets, width: leftWingWidth, alignment: .leading)
 
             Color.clear
                 .frame(
@@ -234,12 +213,7 @@ struct ShelfView: View {
                     height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
                 )
 
-            closedWing(
-                widgets: rightWidgets,
-                width: rightWingWidth,
-                padding: rightWingPadding,
-                alignment: .trailing
-            )
+            closedWing(widgets: rightWidgets, width: rightWingWidth, alignment: .trailing)
         }
     }
 
@@ -247,23 +221,32 @@ struct ShelfView: View {
     private func closedWing(
         widgets: [ClosedIslandWidget],
         width: CGFloat,
-        padding: CGFloat,
         alignment: HorizontalAlignment
     ) -> some View {
         if !widgets.isEmpty {
+            // Content hugs the notch side: the left wing aligns its content
+            // trailing (next to the notch), the right wing leading. The
+            // remaining slack goes to the outer spacer, so the gap next to
+            // the notch is always the fixed notch inset, while the user's
+            // inset setting controls the distance to the outer edge.
             HStack(spacing: CGFloat(model.closedWidgetSpacing)) {
-                if alignment == .trailing { Spacer(minLength: 0) }
+                if alignment == .leading { Spacer(minLength: 0) }
 
                 ForEach(widgets, id: \.self) { widget in
                     closedWidgetView(widget)
                 }
 
-                if alignment == .leading { Spacer(minLength: 0) }
+                if alignment == .trailing { Spacer(minLength: 0) }
             }
             // Padding must come BEFORE the frame: applied after, it would
-            // add 12pt outside `width` and the wing would overflow the
-            // island, getting clipped by IslandShape on both sides.
-            .padding(.horizontal, padding)
+            // add outside `width` and the wing would overflow the island,
+            // getting clipped by IslandShape on both sides.
+            .padding(
+                .leading, alignment == .leading ? CGFloat(model.closedWingPadding) : ShelfLayout.closedWingNotchInset
+            )
+            .padding(
+                .trailing, alignment == .leading ? ShelfLayout.closedWingNotchInset : CGFloat(model.closedWingPadding)
+            )
             .frame(
                 width: width,
                 height: model.closedDisplayHeight(compactHeight: model.compactSize.height)

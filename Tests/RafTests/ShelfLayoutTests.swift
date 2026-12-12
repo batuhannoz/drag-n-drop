@@ -94,77 +94,67 @@ struct ShelfLayoutTests {
 
     @Test("Multiple widgets stretch the wing beyond the target width")
     func closedWingWidthStretches() {
-        // timer (31) + battery (44) + 8 spacing + 2×4 floor padding = 91
+        // timer (31) + battery (44) + 8 spacing + 14 inset + 6 notch inset = 103
         let width = ShelfLayout.closedWingWidth(widgets: [.timer, .battery], minimumWidth: 54)
-        #expect(width == 91)
+        #expect(width == 103)
         #expect(width > 54)
     }
 
     @Test("The closed island width sums compact width and both wings")
     func closedIslandWidthSumsWings() {
-        // Left: target 54 wins over items (27) + floor padding. Right: 91.
+        // Left: target 54 wins over items (27 + 14 + 6 = 47). Right: 103.
         let width = ShelfLayout.closedIslandWidth(
             compactWidth: 220,
             leftWidgets: [.items],
             rightWidgets: [.timer, .battery],
             minimumWingWidth: 54
         )
-        #expect(width == CGFloat(220 + 54 + 91))
+        #expect(width == CGFloat(220 + 54 + 103))
     }
 
-    @Test("Wing width follows the target setting and padding adapts")
+    @Test("Wing width follows content, inset, spacing, and the target setting")
     func wingWidthFollowsTarget() {
-        // Below the target the wing really narrows (down to content + floor).
+        #expect(ShelfLayout.closedWingNotchInset == 6)
+
         let tight = ShelfLayout.closedWingWidth(
             widgets: [.timer, .battery],
             minimumWidth: 0,
+            padding: 0,
             widgetSpacing: 0
         )
-        #expect(tight == CGFloat(31 + 44 + 8))
+        #expect(tight == CGFloat(31 + 44 + 6))
 
         let spaced = ShelfLayout.closedWingWidth(
             widgets: [.timer, .battery],
             minimumWidth: 0,
+            padding: 0,
             widgetSpacing: 16
         )
-        #expect(spaced == CGFloat(31 + 44 + 16 + 8))
+        #expect(spaced == CGFloat(31 + 44 + 16 + 6))
+
+        let padded = ShelfLayout.closedWingWidth(
+            widgets: [.timer, .battery],
+            minimumWidth: 0,
+            padding: 20,
+            widgetSpacing: 16
+        )
+        #expect(padded == CGFloat(31 + 44 + 16 + 20 + 6))
 
         let targeted = ShelfLayout.closedWingWidth(
             widgets: [.timer, .battery],
             minimumWidth: 131,
+            padding: 20,
             widgetSpacing: 16
         )
         #expect(targeted == 131)
-
-        // Effective padding shrinks with the target, honoring the floor.
-        let shrunk = ShelfLayout.closedWingEffectivePadding(
-            widgets: [.items],
-            targetWidth: 36,
-            preferredPadding: 14
-        )
-        #expect(shrunk == 4.5)
-
-        let roomy = ShelfLayout.closedWingEffectivePadding(
-            widgets: [.items],
-            targetWidth: 200,
-            preferredPadding: 14
-        )
-        #expect(roomy == 14)
-
-        let floored = ShelfLayout.closedWingEffectivePadding(
-            widgets: [.items],
-            targetWidth: 0,
-            preferredPadding: 14
-        )
-        #expect(floored == ShelfLayout.closedWingMinimumPadding)
     }
 
     @Test("The items wing grows with the number of digits in the shelf count")
     func itemsWingScalesWithDigits() {
-        // items content = 20 + 7 per digit; plus 2×4 floor padding.
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 5) == 35)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 42) == 42)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 49)
+        // items content = 20 + 7 per digit; plus 14 inset + 6 notch inset.
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 5) == 47)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 42) == 54)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0, itemCount: 100) == 61)
     }
 
     @Test("The window grows horizontally when the closed island is wider than the shelf")

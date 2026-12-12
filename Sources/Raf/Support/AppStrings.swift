@@ -387,7 +387,7 @@ struct AppStrings: Sendable {
     }
 
     func wingPaddingText(_ points: Int) -> String {
-        isTurkish ? "Kanat iç boşluğu: \(points) pt" : "Wing inset: \(points) pt"
+        isTurkish ? "Kanat dış boşluğu: \(points) pt" : "Wing outer inset: \(points) pt"
     }
 
     func widgetSpacingText(_ points: Int) -> String {

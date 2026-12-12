@@ -117,51 +117,27 @@ enum ShelfLayout {
         )
     }
 
-    /// Smallest horizontal inset a wing allows on each side. The wing can
-    /// shrink down to content + spacing + 2×this floor, but never below,
-    /// so content always keeps a sliver of breathing room.
-    static let closedWingMinimumPadding: CGFloat = 4
+    /// Fixed gap between wing content and the physical notch. Wing
+    /// content hugs the notch side; the user's inset setting controls
+    /// the distance to the island's outer edge instead.
+    static let closedWingNotchInset: CGFloat = 6
 
-    /// Width of one closed-island wing. `minimumWidth` is the user's wing
-    /// width setting and acts as the target width: the wing is exactly
-    /// that wide whenever it fits the content, and only grows past it
-    /// (down to the floor padding) when the content needs more room.
+    /// Width of one closed-island wing: content + widget spacing + the
+    /// user's outer inset + the notch inset, but at least the user's
+    /// wing width setting. Lowering the inset narrows the wing (and the
+    /// whole closed island) predictably.
     static func closedWingWidth(
         widgets: [ClosedIslandWidget],
         minimumWidth: CGFloat,
         itemCount: Int = 1,
+        padding: CGFloat = 14,
         widgetSpacing: CGFloat = 8
     ) -> CGFloat {
         guard !widgets.isEmpty else { return 0 }
 
         let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
         let spacing = CGFloat(max(0, widgets.count - 1)) * widgetSpacing
-        return max(minimumWidth, content + spacing + closedWingMinimumPadding * 2)
-    }
-
-    /// Horizontal inset to actually use inside a wing. It is the user's
-    /// preferred padding, shrunk as needed so the content fits the wing's
-    /// target width — this is what lets the wing (and therefore the whole
-    /// closed island) genuinely narrow when the user lowers the setting.
-    static func closedWingEffectivePadding(
-        widgets: [ClosedIslandWidget],
-        targetWidth: CGFloat,
-        itemCount: Int = 1,
-        preferredPadding: CGFloat,
-        widgetSpacing: CGFloat = 8
-    ) -> CGFloat {
-        guard !widgets.isEmpty else { return preferredPadding }
-
-        let width = closedWingWidth(
-            widgets: widgets,
-            minimumWidth: targetWidth,
-            itemCount: itemCount,
-            widgetSpacing: widgetSpacing
-        )
-        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
-        let spacing = CGFloat(max(0, widgets.count - 1)) * widgetSpacing
-        let available = max(0, width - content - spacing)
-        return min(preferredPadding, max(closedWingMinimumPadding, available / 2))
+        return max(minimumWidth, content + spacing + padding + closedWingNotchInset)
     }
 
     /// Total closed-island width for the given left/right widget lists.
@@ -171,6 +147,7 @@ enum ShelfLayout {
         rightWidgets: [ClosedIslandWidget],
         minimumWingWidth: CGFloat,
         itemCount: Int = 1,
+        padding: CGFloat = 14,
         widgetSpacing: CGFloat = 8
     ) -> CGFloat {
         compactWidth
@@ -178,12 +155,14 @@ enum ShelfLayout {
                 widgets: leftWidgets,
                 minimumWidth: minimumWingWidth,
                 itemCount: itemCount,
+                padding: padding,
                 widgetSpacing: widgetSpacing
             )
             + closedWingWidth(
                 widgets: rightWidgets,
                 minimumWidth: minimumWingWidth,
                 itemCount: itemCount,
+                padding: padding,
                 widgetSpacing: widgetSpacing
             )
     }
