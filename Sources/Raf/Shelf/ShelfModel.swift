@@ -18,8 +18,9 @@ struct ShelfToast: Identifiable, Equatable {
 }
 
 /// What the intelligence wing indicator is doing right now: a request
-/// is in flight, or one just finished (shown briefly as a check /
-/// warning so the user notices without opening the island).
+/// is in flight, or one just finished (shown briefly through the
+/// mini cat's celebration/sleep so the user notices without opening
+/// the island).
 enum IntelligenceWingActivity: Equatable, Sendable {
     case none
     case working
@@ -112,8 +113,8 @@ final class ShelfModel: ObservableObject {
 
     /// Live intelligence request state for the closed-island wing
     /// indicator, driven by `ShelfController` from the chat's
-    /// `isResponding` transitions: spinner-ish sparkles while a
-    /// request runs, a brief check/warning right after it finishes.
+    /// `isResponding` transitions: the mini cat bats yarn while a
+    /// request runs and celebrates (or falls asleep) when it ends.
     @Published private(set) var intelligenceWingActivity: IntelligenceWingActivity = .none
 
     /// Whether a tiny completion sound plays when an intelligence
@@ -539,9 +540,9 @@ final class ShelfModel: ObservableObject {
         intelligenceWingActivity = .working
     }
 
-    /// A chat request just ended: flash the finished state briefly
-    /// (check on success, warning on failure), then clear back to
-    /// none so the indicator leaves the wing.
+    /// A chat request just ended: hold the finished state briefly
+    /// (the cat celebrates on success, falls asleep on failure), then
+    /// clear back to none so the indicator leaves the wing.
     func finishIntelligenceRequest(succeeded: Bool) {
         let finishID = UUID()
         intelligenceFinishID = finishID

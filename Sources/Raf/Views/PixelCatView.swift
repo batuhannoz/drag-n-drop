@@ -657,3 +657,90 @@ struct PixelCatView: View {
         }
     }
 }
+
+/// Mini version of the island cat used as the intelligence wing
+/// indicator: it bats a yarn ball while a request is working,
+/// celebrates with floating hearts when one finishes successfully,
+/// and curls up asleep when one fails. Uses the user's own fur
+/// color and outfit, facing the notch from whichever wing it is in.
+struct IntelligenceCatIndicatorView: View {
+    let activity: IntelligenceWingActivity
+    let facingRight: Bool
+    var fur: CatFurColor = .white
+    var outfit: CatOutfit = .none
+
+    @State private var stepPhase = false
+
+    private var isCelebrating: Bool {
+        if case .finished(true) = activity { return true }
+        return false
+    }
+
+    private var action: IslandCatController.Action {
+        switch activity {
+        case .working:
+            // Busy at work: batting the yarn ball back and forth.
+            return .playing
+        case .finished(true):
+            // The loved pose (happy face + hearts) overrides the
+            // grooming grid; no yarn, so the hearts sit right beside
+            // the cat instead of trailing the ball.
+            return .grooming
+        case .finished(false):
+            // Fell asleep on the job.
+            return .sleeping
+        case .none:
+            return .grooming
+        }
+    }
+
+    /// Stable identity per phase so the stepping task restarts (and
+    /// the pose swaps) exactly when the activity changes.
+    private var phaseID: String {
+        switch activity {
+        case .working: return "working"
+        case .finished(true): return "finished-success"
+        case .finished(false): return "finished-failure"
+        case .none: return "none"
+        }
+    }
+
+    /// Batting and hopping are quicker than the slower Zzz drift of
+    /// the sleeping cat.
+    private var stepIntervalNanoseconds: UInt64 {
+        switch activity {
+        case .finished(false): return 330_000_000
+        case .working, .finished(true), .none: return 180_000_000
+        }
+    }
+
+    var body: some View {
+        Group {
+            if activity == .none {
+                EmptyView()
+            } else {
+                PixelCatView(
+                    action: action,
+                    stepPhase: stepPhase,
+                    facingRight: facingRight,
+                    fur: fur,
+                    outfit: outfit,
+                    loved: isCelebrating,
+                    ambientEnabled: false
+                )
+                // Little celebration hops while the hearts bob.
+                .offset(y: isCelebrating && stepPhase ? -2 : 0)
+                .animation(.spring(response: 0.28, dampingFraction: 0.55), value: stepPhase)
+            }
+        }
+        .task(id: phaseID) {
+            guard activity != .none else { return }
+            stepPhase = false
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: stepIntervalNanoseconds)
+                guard !Task.isCancelled else { return }
+                stepPhase.toggle()
+            }
+        }
+    }
+}

@@ -452,7 +452,7 @@ struct ShelfView: View {
                 if alignment == .leading { Spacer(minLength: 0) }
 
                 ForEach(widgets, id: \.self) { widget in
-                    closedWidgetView(widget)
+                    closedWidgetView(widget, facingRight: alignment == .leading)
                 }
 
                 if alignment == .trailing { Spacer(minLength: 0) }
@@ -463,7 +463,7 @@ struct ShelfView: View {
         }
     }
 
-    private func closedWidgetView(_ widget: ClosedIslandWidget) -> some View {
+    private func closedWidgetView(_ widget: ClosedIslandWidget, facingRight: Bool) -> some View {
         // fixedSize keeps SwiftUI from compressing/truncating the widget's
         // text if the wing's estimated width ever falls short of the real
         // glyph widths; any small overflow eats into the wing padding
@@ -492,32 +492,18 @@ struct ShelfView: View {
                 }
 
             case .intelligence:
-                // One image whose symbol swaps with the state: while
-                // working the sparkles shimmer, and the change to
-                // the finished check/warning bounces to catch the
-                // eye. The model holds the finished state briefly
-                // before clearing it (and the widget) away.
-                let activity = model.intelligenceWingActivity
-                let symbolName: String =
-                    switch activity {
-                    case .working: "sparkles"
-                    case .finished(true): "checkmark.circle.fill"
-                    case .finished(false): "exclamationmark.circle.fill"
-                    case .none: "sparkles"
-                    }
-                let symbolColor: Color =
-                    switch activity {
-                    case .finished(true): .green
-                    case .finished(false): .orange
-                    case .working, .none: .accentColor
-                    }
-                if activity != .none {
-                    Image(systemName: symbolName)
-                        .font(.system(size: 10.5, weight: .semibold))
-                        .foregroundStyle(symbolColor)
-                        .contentTransition(.symbolEffect(.replace))
-                        .symbolEffect(.variableColor.iterative, isActive: activity == .working)
-                        .symbolEffect(.bounce, value: activity)
+                // The mini cat does the indicating: batting its yarn
+                // ball while a request works, celebrating with hearts
+                // when one finishes, asleep when one fails. It faces
+                // the notch (`facingRight` on the left wing), so the
+                // yarn ball plays in front of its paw.
+                if model.intelligenceWingActivity != .none {
+                    IntelligenceCatIndicatorView(
+                        activity: model.intelligenceWingActivity,
+                        facingRight: facingRight,
+                        fur: model.catFurColor,
+                        outfit: model.catOutfitPreference.resolvedOutfit()
+                    )
                 }
 
             case .calendar:
