@@ -744,6 +744,18 @@ struct AppStrings: Sendable {
         isTurkish ? "Yeniden üret" : "Regenerate"
     }
 
+    var chatToolArguments: String {
+        isTurkish ? "Parametreler" : "Arguments"
+    }
+
+    var chatToolResult: String {
+        isTurkish ? "Sonuç" : "Result"
+    }
+
+    var chatToolRunning: String {
+        isTurkish ? "Çalıştırılıyor…" : "Running…"
+    }
+
     var chatScrollToBottom: String {
         isTurkish ? "En alta in" : "Scroll to bottom"
     }

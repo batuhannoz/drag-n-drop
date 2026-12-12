@@ -32,6 +32,14 @@ struct ChatAttachment: Identifiable {
     var isImage: Bool {
         url.pathExtension.lowercased().isImageFileExtension
     }
+
+    /// A folder attachment: the model researches it with tools instead
+    /// of reading extracted text.
+    var isDirectory: Bool {
+        var isDirectory: ObjCBool = false
+        return FileManager.default.fileExists(atPath: url.path, isDirectory: &isDirectory)
+            && isDirectory.boolValue
+    }
 }
 
 extension String {

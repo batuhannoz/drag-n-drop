@@ -136,6 +136,13 @@ final class ChatHistoryStore {
                 lines.append("")
                 lines.append("_Attachments: \(message.attachmentNames.joined(separator: ", "))_")
             }
+            for call in message.toolCalls {
+                lines.append("")
+                lines.append("- Tool `\(call.name)` \(call.summary.isEmpty ? "" : "(\(call.summary))")")
+                if let result = call.resultDetail {
+                    lines.append("  - Result: \(String(result.prefix(300)))")
+                }
+            }
             lines.append("")
         }
         return lines.joined(separator: "\n")

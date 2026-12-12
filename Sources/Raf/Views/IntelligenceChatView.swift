@@ -50,6 +50,8 @@ struct IntelligenceChatView: View {
     @State private var isNearBottom = true
     /// Assistant message whose copy button currently shows a checkmark.
     @State private var copiedMessageID: UUID?
+    /// Tool-call records whose detail dropdown is currently expanded.
+    @State private var expandedToolCallIDs: Set<UUID> = []
     @FocusState private var inputFocused: Bool
 
     private var appleUnavailable: Bool {
@@ -861,67 +863,75 @@ struct IntelligenceChatView: View {
                 // Bubble with its action row underneath (copy, and
                 // regenerate on the last reply).
                 VStack(alignment: .leading, spacing: 5) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        ForEach(
-                            Array(Self.markdownSegments(text).enumerated()),
-                            id: \.offset
-                        ) { _, segment in
-                            switch segment {
-                            case .text(let segmentText):
-                                markdownText(segmentText)
-                                    .textSelection(.enabled)
+                    if !message.toolCalls.isEmpty {
+                        toolCallsSection(message.toolCalls)
+                    }
 
-                            case .code(let language, let code):
-                                ChatCodeBlockView(
-                                    language: language,
-                                    code: code,
-                                    copyTitle: strings.copy,
-                                    onCopied: onCopied
-                                )
+                    if !message.text.isEmpty {
+                        VStack(alignment: .leading, spacing: 6) {
+                            ForEach(
+                                Array(Self.markdownSegments(text).enumerated()),
+                                id: \.offset
+                            ) { _, segment in
+                                switch segment {
+                                case .text(let segmentText):
+                                    markdownText(segmentText)
+                                        .textSelection(.enabled)
+
+                                case .code(let language, let code):
+                                    ChatCodeBlockView(
+                                        language: language,
+                                        code: code,
+                                        copyTitle: strings.copy,
+                                        onCopied: onCopied
+                                    )
+                                }
                             }
                         }
-                    }
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(
-                        isError
-                            ? Color(red: 1.0, green: 0.5, blue: 0.5)
-                            : Color.white.opacity(0.92)
-                    )
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 7)
-                    .background {
-                        UnevenRoundedRectangle(
-                            topLeadingRadius: 16,
-                            bottomLeadingRadius: 4,
-                            bottomTrailingRadius: 16,
-                            topTrailingRadius: 16,
-                            style: .continuous
+                        .font(.system(size: 11.5))
+                        .foregroundStyle(
+                            isError
+                                ? Color(red: 1.0, green: 0.5, blue: 0.5)
+                                : Color.white.opacity(0.92)
                         )
-                        .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 7)
+                        .background {
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 16,
+                                bottomLeadingRadius: 4,
+                                bottomTrailingRadius: 16,
+                                topTrailingRadius: 16,
+                                style: .continuous
+                            )
+                            .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
+                        }
+                        .frame(maxWidth: 320, alignment: .leading)
                     }
-                    .frame(maxWidth: 320, alignment: .leading)
 
-                    HStack(spacing: 6) {
-                        if !isError {
-                            messageActionButton(
-                                systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
-                                help: copiedMessageID == message.id ? strings.copied : strings.copy
-                            ) {
-                                copyMessage(message)
+                    if !message.text.isEmpty {
+                        HStack(spacing: 6) {
+                            if !isError {
+                                messageActionButton(
+                                    systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
+                                    help: copiedMessageID == message.id ? strings.copied : strings.copy
+                                ) {
+                                    copyMessage(message)
+                                }
+                            }
+
+                            if isLastAssistant {
+                                messageActionButton(
+                                    systemImage: "arrow.clockwise",
+                                    help: strings.chatRegenerate
+                                ) {
+                                    regenerateLastReply()
+                                }
+                                .disabled(appleUnavailable || chat.isResponding)
                             }
                         }
-
-                        if isLastAssistant {
-                            messageActionButton(
-                                systemImage: "arrow.clockwise",
-                                help: strings.chatRegenerate
-                            ) {
-                                regenerateLastReply()
-                            }
-                            .disabled(appleUnavailable || chat.isResponding)
-                        }
+                        .padding(.leading, 2)
                     }
-                    .padding(.leading, 2)
                 }
 
                 Spacer(minLength: 0)
@@ -1027,6 +1037,121 @@ struct IntelligenceChatView: View {
         .accessibilityLabel(help)
     }
 
+    // MARK: - Tool calls (above the bubble)
+
+    /// Every tool invocation the model made for this reply, one
+    /// collapsible row each. Collapsed they show just the tool name,
+    /// its key argument, and status; expanding reveals the full
+    /// arguments and result in detail.
+    @ViewBuilder
+    private func toolCallsSection(_ records: [ChatToolCallRecord]) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            ForEach(records) { record in
+                toolCallRow(record)
+            }
+        }
+        .frame(maxWidth: 320, alignment: .leading)
+        .animation(.easeInOut(duration: 0.18), value: expandedToolCallIDs)
+    }
+
+    private func toolCallRow(_ record: ChatToolCallRecord) -> some View {
+        let expanded = expandedToolCallIDs.contains(record.id)
+
+        return VStack(alignment: .leading, spacing: 6) {
+            Button {
+                if expanded {
+                    expandedToolCallIDs.remove(record.id)
+                } else {
+                    expandedToolCallIDs.insert(record.id)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.7))
+
+                    Text(record.name)
+                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(0.9))
+
+                    if !record.summary.isEmpty {
+                        Text(record.summary)
+                            .font(.system(size: 9.5))
+                            .foregroundStyle(Color.white.opacity(0.5))
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                    }
+
+                    Spacer(minLength: 4)
+
+                    if record.isRunning {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(.white.opacity(0.7))
+                    } else if record.isError {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .font(.system(size: 9, weight: .semibold))
+                            .foregroundStyle(Color(red: 1.0, green: 0.55, blue: 0.5))
+                    } else {
+                        Image(systemName: "checkmark")
+                            .font(.system(size: 9, weight: .bold))
+                            .foregroundStyle(Color(red: 0.45, green: 0.85, blue: 0.5))
+                    }
+
+                    if let milliseconds = record.durationMilliseconds {
+                        Text("\(milliseconds) ms")
+                            .font(.system(size: 8.5))
+                            .foregroundStyle(Color.white.opacity(0.35))
+                    }
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.5))
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+
+            if expanded {
+                toolCallDetail(title: strings.chatToolArguments, body: record.argumentsDetail)
+                toolCallDetail(
+                    title: strings.chatToolResult,
+                    body: record.resultDetail ?? strings.chatToolRunning
+                )
+            }
+        }
+        .padding(.horizontal, 8)
+        .padding(.vertical, 6)
+        .background {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(Color.white.opacity(0.05))
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+        }
+        .frame(maxWidth: 320, alignment: .leading)
+    }
+
+    private func toolCallDetail(title: String, body: String) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Text(title)
+                .font(.system(size: 8.5, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.45))
+                .textCase(.uppercase)
+
+            ScrollView(.vertical, showsIndicators: false) {
+                Text(body)
+                    .font(.system(size: 10, design: .monospaced))
+                    .foregroundStyle(Color.white.opacity(0.8))
+                    .textSelection(.enabled)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .frame(maxHeight: 140)
+        }
+    }
+
     private func copyMessage(_ message: IntelligenceChatMessage) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(message.text, forType: .string)
@@ -1099,8 +1224,10 @@ struct IntelligenceChatView: View {
 
     private func attachmentChip(_ attachment: ChatAttachment) -> some View {
         HStack(spacing: 5) {
-            Image(systemName: attachment.isImage ? "photo" : "doc")
-                .font(.system(size: 9.5, weight: .semibold))
+            Image(
+                systemName: attachment.isDirectory ? "folder" : (attachment.isImage ? "photo" : "doc")
+            )
+            .font(.system(size: 9.5, weight: .semibold))
 
             Text(attachment.name)
                 .lineLimit(1)
@@ -1208,7 +1335,7 @@ struct IntelligenceChatView: View {
         panel.title = strings.chatAttachFile
         panel.allowsMultipleSelection = true
         panel.canChooseFiles = true
-        panel.canChooseDirectories = false
+        panel.canChooseDirectories = true
         panel.resolvesAliases = true
 
         guard panel.runModal() == .OK else { return }
@@ -1220,10 +1347,19 @@ struct IntelligenceChatView: View {
     }
 
     private func addAttachment(_ url: URL) {
+        var attachment = ChatAttachment(url: url)
+
+        if attachment.isDirectory {
+            // Folders are researched by the model with tools; there is
+            // no upfront text extraction (or spinner) for them.
+            attachment.isExtracting = false
+            attachments.append(attachment)
+            return
+        }
+
         // One shared extraction task: the chip spinner, and the send
         // queue if the user sends before it finishes, await the same work.
         let extraction = Task { await ChatAttachmentExtractor.extractText(from: url) }
-        var attachment = ChatAttachment(url: url)
         attachment.extractionTask = extraction
         attachments.append(attachment)
         let attachmentID = attachment.id

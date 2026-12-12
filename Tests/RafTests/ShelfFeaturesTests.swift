@@ -840,6 +840,134 @@ struct ShelfFeaturesTests {
         #expect(danglingController.messages.first?.text == "unanswered")
     }
 
+    @Test("Folder tools list, read, search, and info inside attached roots only")
+    @MainActor
+    func folderToolsResearch() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-tools-\(UUID().uuidString)", isDirectory: true)
+        let docsDir = tempDir.appendingPathComponent("docs", isDirectory: true)
+        try FileManager.default.createDirectory(at: docsDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+
+        let readme = tempDir.appendingPathComponent("README.md")
+        try "hello research\nsecond line with needle\n".write(
+            to: readme, atomically: true, encoding: .utf8)
+        try "another NEEDLE here\n".write(
+            to: docsDir.appendingPathComponent("guide.txt"), atomically: true, encoding: .utf8)
+
+        let roots = [tempDir.path]
+        func run(_ name: String, _ args: String) async -> (result: String, isError: Bool) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: args, allowedRoots: roots)
+        }
+
+        let list = await run("list_directory", #"{"path": "."}"#)
+        #expect(!list.isError)
+        #expect(list.result.contains("README.md"))
+        #expect(list.result.contains("docs/ (folder)"))
+
+        let read = await run("read_file", #"{"path": "README.md"}"#)
+        #expect(!read.isError)
+        #expect(read.result.contains("second line with needle"))
+
+        let byName = await run("search_files", #"{"path": ".", "query": "GUIDE"}"#)
+        #expect(!byName.isError)
+        #expect(byName.result.contains("docs/guide.txt"))
+
+        let byContent = await run("search_content", #"{"path": ".", "pattern": "needle"}"#)
+        #expect(!byContent.isError)
+        #expect(byContent.result.contains("README.md:2"))
+        #expect(byContent.result.contains("docs/guide.txt:1"))
+
+        let info = await run("file_info", #"{"path": "README.md"}"#)
+        #expect(!info.isError)
+        #expect(info.result.contains("Type: file"))
+
+        // Outside the attached folder: refused before touching disk.
+        let escape = await run("read_file", #"{"path": "../secret.txt"}"#)
+        #expect(escape.isError)
+        #expect(escape.result.contains("outside"))
+
+        let absolute = await run("read_file", #"{"path": "/etc/hosts"}"#)
+        #expect(absolute.isError)
+
+        let unknown = await run("delete_everything", "{}")
+        #expect(unknown.isError)
+
+        let record = ChatToolCallRecord(
+            name: "search_files",
+            argumentsDetail: "{\"path\": \"/tmp/x\", \"query\": \"guide\"}"
+        )
+        #expect(record.summary == "path = /tmp/x")
+        #expect(record.isRunning)
+    }
+
+    @Test("Local tool-call responses and payloads round-trip both backend shapes")
+    func localToolCallShapes() {
+        let ollama =
+            #"{"message":{"content":"","tool_calls":[{"function":{"name":"list_directory","arguments":{"path":"."}}}]}}"#
+        let ollamaStep = LocalLLMClient.parseToolStep(
+            backend: .ollama, data: Data(ollama.utf8))
+        #expect(ollamaStep?.toolCalls.first?.name == "list_directory")
+        #expect(ollamaStep?.toolCalls.first?.argumentsJSON.contains("\"path\"") == true)
+        #expect(ollamaStep?.text == nil)
+
+        let openAI =
+            #"{"choices":[{"message":{"content":null,"tool_calls":[{"id":"call_1","type":"function","function":{"name":"read_file","arguments":"{\"path\":\"a.txt\"}"}}]}}]}"#
+        let openAIStep = LocalLLMClient.parseToolStep(
+            backend: .lmStudio, data: Data(openAI.utf8))
+        #expect(openAIStep?.toolCalls.first?.id == "call_1")
+        #expect(openAIStep?.toolCalls.first?.argumentsJSON == #"{"path":"a.txt"}"#)
+
+        let payload = LocalLLMClient.toolRequestPayload(
+            backend: .ollama,
+            model: "m",
+            turns: [
+                LLMRoundMessage(role: "system", content: "sys"),
+                LLMRoundMessage(
+                    role: "assistant", content: "",
+                    toolCalls: [LLMToolCall(id: "call_1", name: "read_file", argumentsJSON: "{}")]),
+                LLMRoundMessage(role: "tool", content: "contents", toolCallID: "call_1"),
+            ])
+        #expect((payload["tools"] as? [[String: Any]])?.count == 5)
+        let messages = payload["messages"] as? [[String: Any]]
+        #expect((messages?[1]["tool_calls"] as? [[String: Any]])?.first?["id"] as? String == "call_1")
+        #expect(messages?[2]["role"] as? String == "tool")
+        #expect(messages?[2]["tool_call_id"] as? String == "call_1")
+    }
+
+    @Test("Sending with a folder attachment records the tool root and listing")
+    @MainActor
+    func chatSendWithFolderAttachment() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-folder-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tempDir) }
+        try "folder body\n".write(
+            to: tempDir.appendingPathComponent("note.txt"), atomically: true, encoding: .utf8)
+
+        let store = ChatHistoryStore(
+            fileURL: tempDir.appendingPathComponent("chat-history.json"))
+        let controller = IntelligenceChatController(store: store)
+
+        var attachment = ChatAttachment(url: tempDir)
+        attachment.isExtracting = false
+
+        // Empty base URL: the tool round fails fast with no network,
+        // but the folder root/listing must still land on the message.
+        let configuration = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "",
+            modelName: "test-model"
+        )
+        await controller.send("describe this folder", attachments: [attachment], configuration: configuration)
+
+        #expect(controller.messages.count == 2)
+        #expect(controller.messages.first?.toolRootPaths == [tempDir.standardizedFileURL.path])
+        #expect(controller.messages.first?.contextText.contains("[Attached folder:") == true)
+        #expect(controller.messages.first?.contextText.contains("note.txt") == true)
+        #expect(controller.messages.last?.text == "__chat_error__")
+    }
+
     @Test("Attachment extractor reads text files and truncates long content")
     func attachmentExtractor() async throws {
         let tempDir = FileManager.default.temporaryDirectory

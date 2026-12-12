@@ -47,6 +47,11 @@ struct IntelligenceChatMessage: Identifiable, Codable, Equatable, Sendable {
     var date: Date = Date()
     var attachmentNames: [String] = []
     var contextText: String = ""
+    /// Folders attached with this user message; the model may research
+    /// them with the file tools during this conversation.
+    var toolRootPaths: [String] = []
+    /// Tool invocations made while producing this (assistant) reply.
+    var toolCalls: [ChatToolCallRecord] = []
 
     /// What the model should read for this message (text + attachments).
     var modelText: String {
@@ -193,7 +198,10 @@ final class IntelligenceChatController: ObservableObject {
             isUser: true,
             text: displayedText,
             attachmentNames: attachments.map(\.name),
-            contextText: ""
+            contextText: "",
+            toolRootPaths: attachments.filter(\.isDirectory).map {
+                $0.url.standardizedFileURL.path
+            }
         )
         conversation.messages.append(userMessage)
         if conversation.title.isEmpty {
@@ -212,6 +220,17 @@ final class IntelligenceChatController: ObservableObject {
         let attachmentContext =
             resolvedAttachments
             .map { attachment in
+                if attachment.isDirectory {
+                    // Folders aren't read wholesale: the model gets a
+                    // top-level listing now and researches deeper with
+                    // the file tools (`toolRootPaths` on the message).
+                    let listing = ChatFolderTools.quickListing(at: attachment.url.path)
+                    return """
+                        [Attached folder: \(attachment.name)]
+                        Use the file tools to inspect this folder when the answer depends on its contents. Top-level contents:
+                        \(listing)
+                        """
+                }
                 let body =
                     attachment.extractedText.isEmpty
                     ? "(no readable text could be extracted)"
@@ -231,7 +250,7 @@ final class IntelligenceChatController: ObservableObject {
             }
         }
 
-        let reply = await respond(
+        let result = await respond(
             configuration: configuration,
             conversation: conversationWithContext,
             newUserMessage: resolvedUserMessage
@@ -240,11 +259,13 @@ final class IntelligenceChatController: ObservableObject {
         }
 
         var updated = conversationWithContext
-        if let reply {
-            updated.messages.append(IntelligenceChatMessage(isUser: false, text: reply))
+        if let reply = result.text {
+            updated.messages.append(
+                IntelligenceChatMessage(isUser: false, text: reply, toolCalls: result.toolCalls))
         } else {
             updated.messages.append(
-                IntelligenceChatMessage(isUser: false, text: "__chat_error__")
+                IntelligenceChatMessage(
+                    isUser: false, text: "__chat_error__", toolCalls: result.toolCalls)
             )
         }
         updated.updatedAt = Date()
@@ -278,7 +299,7 @@ final class IntelligenceChatController: ObservableObject {
         isResponding = true
         defer { isResponding = false }
 
-        let reply = await respond(
+        let result = await respond(
             configuration: configuration,
             conversation: conversation,
             newUserMessage: userMessage
@@ -292,11 +313,13 @@ final class IntelligenceChatController: ObservableObject {
         if let streamingIndex = updated.messages.lastIndex(where: { !$0.isUser }) {
             updated.messages.replaceSubrange(streamingIndex..., with: [])
         }
-        if let reply {
-            updated.messages.append(IntelligenceChatMessage(isUser: false, text: reply))
+        if let reply = result.text {
+            updated.messages.append(
+                IntelligenceChatMessage(isUser: false, text: reply, toolCalls: result.toolCalls))
         } else {
             updated.messages.append(
-                IntelligenceChatMessage(isUser: false, text: "__chat_error__")
+                IntelligenceChatMessage(
+                    isUser: false, text: "__chat_error__", toolCalls: result.toolCalls)
             )
         }
         updated.updatedAt = Date()
@@ -355,7 +378,8 @@ final class IntelligenceChatController: ObservableObject {
             current.messages[lastIndex] = IntelligenceChatMessage(
                 id: current.messages[lastIndex].id,
                 isUser: false,
-                text: text
+                text: text,
+                toolCalls: current.messages[lastIndex].toolCalls
             )
         } else {
             current.messages.append(IntelligenceChatMessage(isUser: false, text: text))
@@ -366,40 +390,164 @@ final class IntelligenceChatController: ObservableObject {
         }
     }
 
+    /// Live-updates the placeholder assistant message with the tool
+    /// calls recorded so far (creates the placeholder on first call).
+    private func updateStreamingToolCalls(
+        conversationID: UUID,
+        records: [ChatToolCallRecord]
+    ) {
+        guard activeConversationID == conversationID,
+            var current = conversations.first(where: { $0.id == conversationID })
+        else { return }
+
+        if let lastIndex = current.messages.indices.last, !current.messages[lastIndex].isUser {
+            current.messages[lastIndex].toolCalls = records
+        } else {
+            current.messages.append(
+                IntelligenceChatMessage(isUser: false, text: "", toolCalls: records))
+        }
+
+        if let convIndex = conversations.firstIndex(where: { $0.id == conversationID }) {
+            conversations[convIndex] = current
+        }
+    }
+
+    /// Attached folders of this conversation that still exist, in
+    /// first-seen order — the model's allowed tool territory.
+    private func toolRoots(in conversation: ChatConversation) -> [String] {
+        var roots: [String] = []
+        for path in conversation.messages.flatMap(\.toolRootPaths) {
+            let canonical = ChatFolderTools.canonical(path)
+            var isDirectory: ObjCBool = false
+            guard !roots.contains(canonical),
+                FileManager.default.fileExists(atPath: canonical, isDirectory: &isDirectory),
+                isDirectory.boolValue
+            else { continue }
+            roots.append(canonical)
+        }
+        return roots
+    }
+
     private func respond(
         configuration: LLMConfiguration,
         conversation: ChatConversation,
         newUserMessage: IntelligenceChatMessage,
         onStreamChunk: @MainActor (String) -> Void
-    ) async -> String? {
+    ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
+        let roots = toolRoots(in: conversation)
+        let recorder = ChatToolCallRecorder()
+        recorder.onRecordsChanged = { [weak self] records in
+            self?.updateStreamingToolCalls(conversationID: conversation.id, records: records)
+        }
+
         if configuration.usesAppleIntelligence {
             return await respondWithAppleIntelligence(
                 conversation: conversation,
-                newUserMessage: newUserMessage
+                newUserMessage: newUserMessage,
+                roots: roots,
+                recorder: recorder
             )
         }
 
-        let turns = conversation.messages
-            .filter { $0.text != "__chat_error__" }
-            .map { LLMChatTurn(role: $0.isUser ? "user" : "assistant", content: $0.modelText) }
-        return await LocalLLMClient.streamComplete(
+        if roots.isEmpty {
+            let turns = conversation.messages
+                .filter { $0.text != "__chat_error__" }
+                .map {
+                    LLMChatTurn(role: $0.isUser ? "user" : "assistant", content: $0.modelText)
+                }
+            let reply = await LocalLLMClient.streamComplete(
+                configuration: configuration,
+                history: turns,
+                onChunk: onStreamChunk
+            )
+            return (reply, [])
+        }
+
+        return await respondWithLocalTools(
             configuration: configuration,
-            history: turns,
-            onChunk: onStreamChunk
+            conversation: conversation,
+            roots: roots,
+            recorder: recorder,
+            onStreamChunk: onStreamChunk
+        )
+    }
+
+    /// Tool-calling loop for local backends: ask the model, run any
+    /// tool calls it requests (recording each for the UI), feed the
+    /// results back, and repeat until it answers in plain text.
+    private func respondWithLocalTools(
+        configuration: LLMConfiguration,
+        conversation: ChatConversation,
+        roots: [String],
+        recorder: ChatToolCallRecorder,
+        onStreamChunk: @MainActor (String) -> Void
+    ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
+        var rounds: [LLMRoundMessage] = conversation.messages
+            .filter { $0.text != "__chat_error__" && !($0.text.isEmpty && !$0.isUser) }
+            .map {
+                LLMRoundMessage(
+                    role: $0.isUser ? "user" : "assistant",
+                    content: $0.modelText
+                )
+            }
+
+        for _ in 0..<8 {
+            guard
+                let step = await LocalLLMClient.chatStep(
+                    configuration: configuration,
+                    history: rounds,
+                    folderRoots: roots
+                )
+            else { return (nil, recorder.records) }
+
+            if step.toolCalls.isEmpty {
+                if let text = step.text {
+                    onStreamChunk(text)
+                }
+                return (step.text, recorder.records)
+            }
+
+            rounds.append(
+                LLMRoundMessage(role: "assistant", content: step.text ?? "", toolCalls: step.toolCalls))
+
+            for call in step.toolCalls {
+                let detail = ChatFolderTools.argumentsDetail(
+                    name: call.name, argumentsJSON: call.argumentsJSON)
+                let result = await recorder.execute(name: call.name, argumentsDetail: detail) {
+                    await ChatFolderTools.execute(
+                        name: call.name,
+                        argumentsJSON: call.argumentsJSON,
+                        allowedRoots: roots
+                    )
+                }
+                rounds.append(LLMRoundMessage(role: "tool", content: result, toolCallID: call.id))
+            }
+        }
+
+        return (
+            "I stopped after several tool calls without reaching a final answer; the research so far is shown above.",
+            recorder.records
         )
     }
 
     private func respondWithAppleIntelligence(
         conversation: ChatConversation,
-        newUserMessage: IntelligenceChatMessage
-    ) async -> String? {
-        guard #available(macOS 26.0, *) else { return nil }
+        newUserMessage: IntelligenceChatMessage,
+        roots: [String],
+        recorder: ChatToolCallRecorder
+    ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
+        guard #available(macOS 26.0, *) else { return (nil, []) }
 
         // A fresh session per reply, primed below by replaying the
         // transcript when there is earlier context. This keeps reopened,
         // continued, and forked chats grounded without duplicating the
-        // history inside a long-lived session.
+        // history inside a long-lived session. With folders attached,
+        // the session also gets the file-research tools.
+        let tools: [any Tool] =
+            roots.isEmpty ? [] : ChatFolderTools.appleTools(roots: roots, recorder: recorder)
         let session = LanguageModelSession(
+            model: .default,
+            tools: tools,
             instructions: """
                 You are a helpful assistant inside Raf, a small macOS shelf app. \
                 Answer concisely in the same language as the user. \
@@ -422,10 +570,159 @@ final class IntelligenceChatController: ObservableObject {
         do {
             let response = try await session.respond(to: prompt)
             let reply = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !reply.isEmpty else { return nil }
-            return reply
+            guard !reply.isEmpty else { return (nil, recorder.records) }
+            return (reply, recorder.records)
         } catch {
-            return nil
+            return (nil, recorder.records)
+        }
+    }
+}
+
+// MARK: - Apple Intelligence tools
+
+extension ChatFolderTools {
+    /// JSON-serializes string arguments for the shared executor.
+    static func argumentsJSON(_ arguments: [String: String]) -> String {
+        guard let data = try? JSONSerialization.data(withJSONObject: arguments),
+            let json = String(data: data, encoding: .utf8)
+        else { return "{}" }
+        return json
+    }
+
+    @available(macOS 26.0, *)
+    static func appleTools(
+        roots: [String],
+        recorder: ChatToolCallRecorder
+    ) -> [any Tool] {
+        [
+            ChatFolderListDirectoryTool(roots: roots, recorder: recorder),
+            ChatFolderReadFileTool(roots: roots, recorder: recorder),
+            ChatFolderSearchFilesTool(roots: roots, recorder: recorder),
+            ChatFolderSearchContentTool(roots: roots, recorder: recorder),
+            ChatFolderFileInfoTool(roots: roots, recorder: recorder),
+        ]
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatFolderListDirectoryTool: Tool {
+    let name = "list_directory"
+    let description = ChatFolderTools.descriptions["list_directory"] ?? ""
+    let roots: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let json = ChatFolderTools.argumentsJSON(["path": arguments.path])
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatFolderReadFileTool: Tool {
+    let name = "read_file"
+    let description = ChatFolderTools.descriptions["read_file"] ?? ""
+    let roots: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let json = ChatFolderTools.argumentsJSON(["path": arguments.path])
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatFolderSearchFilesTool: Tool {
+    let name = "search_files"
+    let description = ChatFolderTools.descriptions["search_files"] ?? ""
+    let roots: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+        var query: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let json = ChatFolderTools.argumentsJSON([
+            "path": arguments.path,
+            "query": arguments.query,
+        ])
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatFolderSearchContentTool: Tool {
+    let name = "search_content"
+    let description = ChatFolderTools.descriptions["search_content"] ?? ""
+    let roots: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+        var pattern: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let json = ChatFolderTools.argumentsJSON([
+            "path": arguments.path,
+            "pattern": arguments.pattern,
+        ])
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatFolderFileInfoTool: Tool {
+    let name = "file_info"
+    let description = ChatFolderTools.descriptions["file_info"] ?? ""
+    let roots: [String]
+    let recorder: ChatToolCallRecorder
+
+    @Generable
+    struct Arguments {
+        var path: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        let json = ChatFolderTools.argumentsJSON(["path": arguments.path])
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
         }
     }
 }

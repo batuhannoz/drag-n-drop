@@ -51,6 +51,31 @@ struct LLMChatTurn: Sendable {
     let content: String
 }
 
+/// One tool invocation requested by the model in a chat round.
+struct LLMToolCall: Sendable, Equatable {
+    let id: String
+    let name: String
+    /// Raw JSON arguments (object serialized to a string).
+    let argumentsJSON: String
+}
+
+/// One round of a tool-calling exchange: either a text reply, one or
+/// more tool calls for the client to execute, or both.
+struct LLMChatStep: Sendable, Equatable {
+    var text: String?
+    var toolCalls: [LLMToolCall] = []
+}
+
+/// A message in a tool-calling exchange, richer than `LLMChatTurn`:
+/// assistant messages may carry the tool calls they requested, and
+/// tool-result messages carry the call they answer.
+struct LLMRoundMessage: Sendable {
+    var role: String  // "system" | "user" | "assistant" | "tool"
+    var content: String
+    var toolCalls: [LLMToolCall] = []
+    var toolCallID: String?
+}
+
 /// Minimal HTTP client for local LLM servers. Ollama speaks its own
 /// `/api/chat` shape; LM Studio and generic OpenAI-compatible servers
 /// share `/v1/chat/completions`. Model names may be left empty, in which
@@ -133,6 +158,143 @@ enum LocalLLMClient {
         } catch {
             return nil
         }
+    }
+
+    // MARK: - Tool calling (one non-streaming round)
+
+    /// Runs one chat round with the folder-research tools advertised.
+    /// The caller executes any returned tool calls and feeds the
+    /// results back as `tool` messages in the next round.
+    static func chatStep(
+        configuration: LLMConfiguration,
+        history: [LLMRoundMessage],
+        folderRoots: [String]
+    ) async -> LLMChatStep? {
+        guard configuration.isLocalServerBackend else { return nil }
+        guard let model = await resolvedModel(configuration: configuration) else { return nil }
+
+        var system = systemPrompt
+        if !folderRoots.isEmpty {
+            system += """
+
+                The user attached these folders for you to research: \(folderRoots.joined(separator: ", ")). \
+                Use the available tools to inspect them (list, read, search files and contents) whenever the answer depends on their contents, \
+                instead of guessing. Tool paths must stay inside the attached folders.
+                """
+        }
+        let turns = [LLMRoundMessage(role: "system", content: system)] + history
+        let payload = toolRequestPayload(
+            backend: configuration.backend, model: model, turns: turns)
+        let endpoint = endpointURL(configuration: configuration, chatPath: true)
+
+        guard let endpoint, let bodyData = try? JSONSerialization.data(withJSONObject: payload) else {
+            return nil
+        }
+
+        var request = URLRequest(url: endpoint, timeoutInterval: 180)
+        request.httpMethod = "POST"
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = bodyData
+
+        do {
+            let (data, response) = try await URLSession.shared.data(for: request)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+                return nil
+            }
+            return parseToolStep(backend: configuration.backend, data: data)
+        } catch {
+            return nil
+        }
+    }
+
+    static func toolRequestPayload(
+        backend: ChatBackend,
+        model: String,
+        turns: [LLMRoundMessage]
+    ) -> [String: Any] {
+        let messages: [[String: Any]] = turns.map { round in
+            var message: [String: Any] = ["role": round.role, "content": round.content]
+            if !round.toolCalls.isEmpty {
+                message["tool_calls"] = round.toolCalls.map { call in
+                    [
+                        "id": call.id,
+                        "type": "function",
+                        "function": [
+                            "name": call.name,
+                            "arguments": call.argumentsJSON,
+                        ] as [String: Any],
+                    ] as [String: Any]
+                }
+            }
+            if round.role == "tool", let toolCallID = round.toolCallID {
+                message["tool_call_id"] = toolCallID
+            }
+            return message
+        }
+
+        var payload: [String: Any] = [
+            "model": model,
+            "messages": messages,
+            "stream": false,
+            "tools": ChatFolderTools.definitions(),
+        ]
+        if backend == .ollama {
+            // Ollama accepts the same OpenAI-style tools shape on
+            // /api/chat; nothing backend-specific is needed.
+            payload["stream"] = false
+        }
+        return payload
+    }
+
+    /// Parses one non-streaming chat response into text and/or tool calls.
+    static func parseToolStep(backend: ChatBackend, data: Data) -> LLMChatStep? {
+        guard let root = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
+        else { return nil }
+
+        let message: [String: Any]?
+        switch backend {
+        case .ollama:
+            message = root["message"] as? [String: Any]
+        case .lmStudio, .openAICompatible, .appleIntelligence:
+            let choices = root["choices"] as? [[String: Any]]
+            message = choices?.first?["message"] as? [String: Any]
+        }
+        guard let message else { return nil }
+
+        let text = (message["content"] as? String)?
+            .trimmingCharacters(in: .whitespacesAndNewlines)
+
+        var calls: [LLMToolCall] = []
+        if let rawCalls = message["tool_calls"] as? [[String: Any]] {
+            for (index, raw) in rawCalls.enumerated() {
+                let function = raw["function"] as? [String: Any] ?? [:]
+                guard let name = function["name"] as? String, !name.isEmpty else { continue }
+
+                let argumentsJSON: String
+                if let arguments = function["arguments"] as? String {
+                    argumentsJSON = arguments.isEmpty ? "{}" : arguments
+                } else if let arguments = function["arguments"],
+                    let encoded = try? JSONSerialization.data(withJSONObject: arguments),
+                    let string = String(data: encoded, encoding: .utf8)
+                {
+                    // Ollama returns arguments as a JSON object.
+                    argumentsJSON = string
+                } else {
+                    argumentsJSON = "{}"
+                }
+
+                calls.append(
+                    LLMToolCall(
+                        id: (raw["id"] as? String) ?? "call-\(index)-\(name)",
+                        name: name,
+                        argumentsJSON: argumentsJSON
+                    ))
+            }
+        }
+
+        let trimmed = text.flatMap { $0.isEmpty ? nil : $0 }
+        guard trimmed != nil || !calls.isEmpty else { return nil }
+        return LLMChatStep(text: trimmed, toolCalls: calls)
     }
 
     static func parseStreamLine(backend: ChatBackend, line: String) -> String? {
