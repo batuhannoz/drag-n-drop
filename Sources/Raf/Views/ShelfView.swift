@@ -233,58 +233,64 @@ struct ShelfView: View {
         }
     }
 
-    @ViewBuilder
     private func closedWidgetView(_ widget: ClosedIslandWidget) -> some View {
-        switch widget {
-        case .items:
-            HStack(spacing: 4) {
-                Image(systemName: "tray.full.fill")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
-
-                Text("\(model.items.count)")
-                    .font(.system(size: 10.5, weight: .bold, design: .rounded))
-                    .foregroundStyle(.white)
-            }
-
-        case .timer:
-            Text(timer.formattedRemaining)
-                .font(.system(size: 10, weight: .semibold, design: .monospaced))
-                .foregroundStyle(Color.orange)
-
-        case .music:
-            if let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying }) {
-                collapsedMediaArtwork(for: playingItem)
-            }
-
-        case .calendar:
-            if let eventTime = activities.nextEventTimeText {
-                HStack(spacing: 2) {
-                    Image(systemName: "calendar")
-                        .font(.system(size: 10, weight: .semibold))
+        // fixedSize keeps SwiftUI from compressing/truncating the widget's
+        // text if the wing's estimated width ever falls short of the real
+        // glyph widths; any small overflow eats into the wing padding
+        // instead of making numbers disappear.
+        Group {
+            switch widget {
+            case .items:
+                HStack(spacing: 4) {
+                    Image(systemName: "tray.full.fill")
+                        .font(.system(size: 10.5, weight: .semibold))
                         .foregroundStyle(Color.accentColor)
-                    Text(eventTime)
-                        .font(.system(size: 10, weight: .semibold, design: .monospaced))
+
+                    Text("\(model.items.count)")
+                        .font(.system(size: 10.5, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                 }
-                .help(activities.nextEventTitle ?? model.strings.nextEventLabel)
-            }
 
-        case .battery:
-            if let percent = activities.batteryPercent {
-                HStack(spacing: 2) {
-                    Image(systemName: batterySymbol(for: percent))
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(activities.isCharging ? Color.green : Color.white.opacity(0.75))
+            case .timer:
+                Text(timer.formattedRemaining)
+                    .font(.system(size: 10, weight: .semibold, design: .monospaced))
+                    .foregroundStyle(Color.orange)
 
-                    if model.batteryShowPercentText {
-                        Text("\(percent)%")
-                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+            case .music:
+                if let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying }) {
+                    collapsedMediaArtwork(for: playingItem)
+                }
+
+            case .calendar:
+                if let eventTime = activities.nextEventTimeText {
+                    HStack(spacing: 2) {
+                        Image(systemName: "calendar")
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(Color.accentColor)
+                        Text(eventTime)
+                            .font(.system(size: 10, weight: .semibold, design: .monospaced))
                             .foregroundStyle(.white)
+                    }
+                    .help(activities.nextEventTitle ?? model.strings.nextEventLabel)
+                }
+
+            case .battery:
+                if let percent = activities.batteryPercent {
+                    HStack(spacing: 2) {
+                        Image(systemName: batterySymbol(for: percent))
+                            .font(.system(size: 10, weight: .semibold))
+                            .foregroundStyle(activities.isCharging ? Color.green : Color.white.opacity(0.75))
+
+                        if model.batteryShowPercentText {
+                            Text("\(percent)%")
+                                .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                                .foregroundStyle(.white)
+                        }
                     }
                 }
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     // MARK: - Header
