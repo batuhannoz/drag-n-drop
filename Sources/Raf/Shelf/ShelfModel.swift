@@ -529,6 +529,48 @@ final class ShelfModel: ObservableObject {
         }
     }
 
+    /// Balances the two wings when one side has multiple active widgets and
+    /// the other side is empty, so an island never shows a double-widget
+    /// wing opposite an empty wing.
+    func balancedClosedWidgets(
+        hasItems: Bool,
+        hasTimer: Bool,
+        hasMusic: Bool,
+        hasCalendar: Bool,
+        batteryPercent: Int?,
+        isCharging: Bool,
+        includeActivities: Bool
+    ) -> (left: [ClosedIslandWidget], right: [ClosedIslandWidget]) {
+        var left = closedWidgets(
+            on: .left,
+            hasItems: hasItems,
+            hasTimer: hasTimer,
+            hasMusic: hasMusic,
+            hasCalendar: hasCalendar,
+            batteryPercent: batteryPercent,
+            isCharging: isCharging,
+            includeActivities: includeActivities
+        )
+        var right = closedWidgets(
+            on: .right,
+            hasItems: hasItems,
+            hasTimer: hasTimer,
+            hasMusic: hasMusic,
+            hasCalendar: hasCalendar,
+            batteryPercent: batteryPercent,
+            isCharging: isCharging,
+            includeActivities: includeActivities
+        )
+
+        if left.count >= 2, right.isEmpty {
+            right.append(left.removeLast())
+        } else if right.count >= 2, left.isEmpty {
+            left.append(right.removeFirst())
+        }
+
+        return (left, right)
+    }
+
     func setGlobalHotkeyEnabled(_ enabled: Bool) {
         guard globalHotkeyEnabled != enabled else { return }
         globalHotkeyEnabled = enabled

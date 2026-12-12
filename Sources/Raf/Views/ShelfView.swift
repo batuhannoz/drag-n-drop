@@ -46,8 +46,7 @@ struct ShelfView: View {
             hasMusic: hasMusicWidget
         )
         let includeActivities = primaryActive || model.closedActivitiesCanOpenPeek
-        let leftWidgets = model.closedWidgets(
-            on: .left,
+        let balancedWings = model.balancedClosedWidgets(
             hasItems: !model.items.isEmpty,
             hasTimer: hasTimer,
             hasMusic: hasMusicWidget,
@@ -56,16 +55,8 @@ struct ShelfView: View {
             isCharging: activities.isCharging,
             includeActivities: includeActivities
         )
-        let rightWidgets = model.closedWidgets(
-            on: .right,
-            hasItems: !model.items.isEmpty,
-            hasTimer: hasTimer,
-            hasMusic: hasMusicWidget,
-            hasCalendar: activities.nextEventStart != nil,
-            batteryPercent: activities.batteryPercent,
-            isCharging: activities.isCharging,
-            includeActivities: includeActivities
-        )
+        let leftWidgets = balancedWings.left
+        let rightWidgets = balancedWings.right
         // Automatic mode derives geometry from the notch size; custom mode
         // uses the stored manual values. Everything downstream reads this.
         let geometry = model.closedIslandGeometry

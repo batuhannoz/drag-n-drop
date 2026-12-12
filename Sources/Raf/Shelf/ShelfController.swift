@@ -551,7 +551,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     }
 
     private var shouldPeekWhenCollapsed: Bool {
-        !closedWidgets(on: .left).isEmpty || !closedWidgets(on: .right).isEmpty
+        let wings = balancedClosedWidgets()
+        return !wings.left.isEmpty || !wings.right.isEmpty
     }
 
     private var shouldShowCollapsedPeek: Bool {
@@ -727,10 +728,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         )
     }
 
-    /// Enabled, available closed-island widgets for one wing, in the user's
-    /// order. Mirrors the computation in `ShelfView` so the window width
-    /// matches what the view renders.
-    private func closedWidgets(on wing: ClosedIslandWing) -> [ClosedIslandWidget] {
+    /// Enabled, available closed-island widgets for both wings, balanced so
+    /// one side never holds multiple widgets while the other is empty.
+    private func balancedClosedWidgets() -> (left: [ClosedIslandWidget], right: [ClosedIslandWidget]) {
         let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
         let hasMusicWidget = model.showMusicWhenClosed && playingMusic
         let primaryActive = model.closedPrimaryWidgetActive(
@@ -740,8 +740,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         )
         let includeActivities = primaryActive || model.closedActivitiesCanOpenPeek
 
-        return model.closedWidgets(
-            on: wing,
+        return model.balancedClosedWidgets(
             hasItems: !model.items.isEmpty,
             hasTimer: timer.isActive,
             hasMusic: playingMusic,
@@ -754,10 +753,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     private func currentClosedIslandWidth() -> CGFloat {
         let geometry = model.closedIslandGeometry
+        let wings = balancedClosedWidgets()
         return ShelfLayout.closedIslandWidth(
             compactWidth: model.compactSize.width,
-            leftWidgets: closedWidgets(on: .left),
-            rightWidgets: closedWidgets(on: .right),
+            leftWidgets: wings.left,
+            rightWidgets: wings.right,
             minimumWingWidth: geometry.wingWidth,
             itemCount: model.items.count,
             padding: geometry.outerInset,

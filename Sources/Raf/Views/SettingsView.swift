@@ -360,31 +360,19 @@ struct SettingsView: View {
 
             if model.chatBackend != .appleIntelligence {
                 Section {
-                    LabeledContent(model.strings.chatBaseURL) {
-                        TextField(
-                            model.chatBackend.defaultBaseURL,
-                            text: llmBaseURLBinding
-                        )
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled(true)
-                        .frame(width: 300)
-                    }
+                    TextField(
+                        model.strings.chatBaseURL,
+                        text: llmBaseURLBinding,
+                        prompt: Text(model.chatBackend.defaultBaseURL)
+                    )
+                    .autocorrectionDisabled(true)
 
-                    LabeledContent(model.strings.chatModelName) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            TextField(
-                                model.strings.chatModelAutoPlaceholder,
-                                text: llmModelNameBinding
-                            )
-                            .textFieldStyle(.roundedBorder)
-                            .autocorrectionDisabled(true)
-                            .frame(width: 300)
-
-                            Text(model.strings.chatModelAutoPlaceholder)
-                                .font(.system(size: 10.5))
-                                .foregroundStyle(.secondary)
-                        }
-                    }
+                    TextField(
+                        model.strings.chatModelName,
+                        text: llmModelNameBinding,
+                        prompt: Text(model.strings.chatModelAutoPlaceholder)
+                    )
+                    .autocorrectionDisabled(true)
 
                     HStack(spacing: 8) {
                         Button {

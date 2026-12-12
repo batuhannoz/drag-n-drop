@@ -221,18 +221,20 @@ final class IntelligenceChatController: ObservableObject {
             .joined(separator: "\n\n")
 
         var conversationWithContext = conversation
-        if !attachmentContext.isEmpty,
-            let userIndex = conversationWithContext.messages.firstIndex(where: {
+        var resolvedUserMessage = userMessage
+        if !attachmentContext.isEmpty {
+            resolvedUserMessage.contextText = attachmentContext
+            if let userIndex = conversationWithContext.messages.firstIndex(where: {
                 $0.id == userMessage.id
-            })
-        {
-            conversationWithContext.messages[userIndex].contextText = attachmentContext
+            }) {
+                conversationWithContext.messages[userIndex].contextText = attachmentContext
+            }
         }
 
         let reply = await respond(
             configuration: configuration,
             conversation: conversationWithContext,
-            newUserMessage: userMessage
+            newUserMessage: resolvedUserMessage
         )
 
         var updated = conversationWithContext

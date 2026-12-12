@@ -686,6 +686,32 @@ struct ShelfFeaturesTests {
         #expect(LocalLLMClient.parseModelList(backend: .openAICompatible, data: openAIModels) == "first-model")
     }
 
+    @Test("Balanced closed widgets split a double-widget wing when the other wing is empty")
+    @MainActor
+    func balancedClosedWidgets() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        model.setClosedWidgetWing(.music, wing: .left)
+        model.setClosedWidgetWing(.battery, wing: .left)
+        model.setClosedWidgetEnabled(.music, enabled: true)
+        model.setClosedWidgetEnabled(.battery, enabled: true)
+
+        let balanced = model.balancedClosedWidgets(
+            hasItems: false,
+            hasTimer: false,
+            hasMusic: true,
+            hasCalendar: false,
+            batteryPercent: 70,
+            isCharging: true,
+            includeActivities: true
+        )
+        #expect(balanced.left.count == 1)
+        #expect(balanced.right.count == 1)
+    }
+
     @Test("Model picker lists every advertised model and swaps sibling endpoints")
     func localLLMModelList() {
         let ollamaTags = Data(
