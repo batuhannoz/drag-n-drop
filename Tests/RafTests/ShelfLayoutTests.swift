@@ -88,28 +88,28 @@ struct ShelfLayoutTests {
     @Test("An empty wing has no width and a single widget is at least the minimum width")
     func closedWingWidthMinimum() {
         #expect(ShelfLayout.closedWingWidth(widgets: [], minimumWidth: 54) == 0)
-        #expect(ShelfLayout.closedWingWidth(widgets: [.music], minimumWidth: 54) == 58)
+        #expect(ShelfLayout.closedWingWidth(widgets: [.music], minimumWidth: 54) == 54)
         #expect(ShelfLayout.closedWingWidth(widgets: [.music], minimumWidth: 80) == 80)
     }
 
     @Test("Multiple widgets stretch the wing beyond the minimum width")
     func closedWingWidthStretches() {
-        // timer (52) + battery (62) + 8 spacing + 32 padding = 154
+        // timer (33) + battery (50) + 8 spacing + 32 padding = 123
         let width = ShelfLayout.closedWingWidth(widgets: [.timer, .battery], minimumWidth: 54)
-        #expect(width == 154)
+        #expect(width == 123)
         #expect(width > 54)
     }
 
     @Test("The closed island width sums compact width and both wings")
     func closedIslandWidthSumsWings() {
-        // Left: items (48) + 32 padding = 80. Right: timer + battery = 154.
+        // Left: items (32) + 32 padding = 64. Right: timer + battery = 123.
         let width = ShelfLayout.closedIslandWidth(
             compactWidth: 220,
             leftWidgets: [.items],
             rightWidgets: [.timer, .battery],
             minimumWingWidth: 54
         )
-        #expect(width == CGFloat(220 + 80 + 154))
+        #expect(width == CGFloat(220 + 64 + 123))
     }
 
     @Test("The window grows horizontally when the closed island is wider than the shelf")
