@@ -1502,7 +1502,7 @@ struct ShelfFeaturesTests {
         #expect(LocalLLMClient.parseModelList(backend: .openAICompatible, data: openAIModels) == "first-model")
     }
 
-    @Test("Balanced closed widgets split a double-widget wing when the other wing is empty")
+    @Test("Balanced closed widgets keep wing counts within one of each other")
     @MainActor
     func balancedClosedWidgets() {
         let suiteName = "raf.test.\(UUID().uuidString)"
@@ -1516,6 +1516,7 @@ struct ShelfFeaturesTests {
         model.setClosedWidgetEnabled(.music, enabled: true)
         model.setClosedWidgetEnabled(.battery, enabled: true)
 
+        // 2-vs-0 splits to 1-vs-1.
         let balanced = model.balancedClosedWidgets(
             hasItems: false,
             hasTimer: false,
@@ -1527,6 +1528,41 @@ struct ShelfFeaturesTests {
         )
         #expect(balanced.left.count == 1)
         #expect(balanced.right.count == 1)
+
+        // 1-vs-3 (items left; timer, music, battery right) rebalances
+        // to 2-vs-2 by moving the right wing's notch-adjacent widget
+        // (timer) to the left wing.
+        model.setClosedWidgetWing(.music, wing: .right)
+        model.setClosedWidgetWing(.battery, wing: .right)
+        model.setClosedWidgetWing(.items, wing: .left)
+        model.setClosedWidgetWing(.timer, wing: .right)
+        model.setClosedWidgetEnabled(.items, enabled: true)
+        model.setClosedWidgetEnabled(.timer, enabled: true)
+
+        let rebalanced = model.balancedClosedWidgets(
+            hasItems: true,
+            hasTimer: true,
+            hasMusic: true,
+            hasCalendar: false,
+            batteryPercent: 70,
+            isCharging: true,
+            includeActivities: true
+        )
+        #expect(rebalanced.left == [.items, .timer])
+        #expect(rebalanced.right == [.music, .battery])
+
+        // A one-widget difference is already balanced: nothing moves.
+        let steady = model.balancedClosedWidgets(
+            hasItems: true,
+            hasTimer: true,
+            hasMusic: true,
+            hasCalendar: false,
+            batteryPercent: 70,
+            isCharging: false,
+            includeActivities: false
+        )
+        #expect(steady.left == [.items])
+        #expect(steady.right == [.timer, .music])
     }
 
     @Test("Model picker lists every advertised model and swaps sibling endpoints")

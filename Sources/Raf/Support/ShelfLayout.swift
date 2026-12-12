@@ -211,7 +211,10 @@ enum ShelfLayout {
     /// reports 38pt, so callers fold the top inset in — see ShelfModel.)
     static let referenceNotchHeight: CGFloat = 39
     static let automaticWingWidth: CGFloat = 54
-    static let automaticOuterInset: CGFloat = 8
+    // 14pt keeps the outermost widget clear of the island's rounded
+    // bottom corners (radius 14) instead of hugging the edge; at 8pt a
+    // lone counter/timer on a wing looked glued to the corner.
+    static let automaticOuterInset: CGFloat = 14
     static let automaticWidgetSpacing: CGFloat = 8
 
     /// Automatic closed-island geometry for a given compact (notch) size:

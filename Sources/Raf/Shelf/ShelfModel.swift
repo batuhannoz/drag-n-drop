@@ -791,9 +791,10 @@ final class ShelfModel: ObservableObject {
         }
     }
 
-    /// Balances the two wings when one side has multiple active widgets and
-    /// the other side is empty, so an island never shows a double-widget
-    /// wing opposite an empty wing.
+    /// Balances the two wings so their widget counts differ by at most
+    /// one: while one wing is ahead by two or more, its notch-adjacent
+    /// widget moves to the other wing. A 1-vs-3 island therefore opens
+    /// as 2-vs-2 instead of leaving one side crowded and the other bare.
     func balancedClosedWidgets(
         hasItems: Bool,
         hasTimer: Bool,
@@ -824,9 +825,10 @@ final class ShelfModel: ObservableObject {
             includeActivities: includeActivities
         )
 
-        if left.count >= 2, right.isEmpty {
+        while left.count > right.count + 1 {
             right.append(left.removeLast())
-        } else if right.count >= 2, left.isEmpty {
+        }
+        while right.count > left.count + 1 {
             left.append(right.removeFirst())
         }
 

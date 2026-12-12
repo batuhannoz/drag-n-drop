@@ -250,15 +250,15 @@ struct ShelfLayoutTests {
     func automaticGeometry() {
         // Reference notch (39pt tall): the tuned reference values.
         let reference = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 220, height: 39))
-        #expect(reference == ClosedIslandGeometry(wingWidth: 54, outerInset: 8, widgetSpacing: 8, islandHeight: 0))
+        #expect(reference == ClosedIslandGeometry(wingWidth: 54, outerInset: 14, widgetSpacing: 8, islandHeight: 0))
 
         // Very small notch: scale clamps at 0.8 so content still fits.
         let small = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 180, height: 10))
-        #expect(small == ClosedIslandGeometry(wingWidth: 43, outerInset: 6, widgetSpacing: 6, islandHeight: 0))
+        #expect(small == ClosedIslandGeometry(wingWidth: 43, outerInset: 11, widgetSpacing: 6, islandHeight: 0))
 
         // Very large notch: scale clamps at 1.4.
         let large = ShelfLayout.autoClosedIslandGeometry(compactSize: CGSize(width: 320, height: 100))
-        #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 11, widgetSpacing: 11, islandHeight: 0))
+        #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 20, widgetSpacing: 11, islandHeight: 0))
     }
 
     @Test("The toast docks above the footer expanded and below the notch collapsed")
