@@ -238,46 +238,64 @@ struct SettingsView: View {
                 }
                 .disabled(!model.closedIslandCatEnabled)
 
-                HStack(spacing: 6) {
-                    Text(model.strings.islandCatTestButton)
-                        .font(.system(size: 12))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Button(model.language == .turkish ? "Yürü" : "Walk") {
-                        NotificationCenter.default.post(
-                            name: .rafTriggerIslandCat,
-                            object: IslandCatController.Action.walking
-                        )
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(spacing: 6) {
+                        Text(model.strings.islandCatTestButton)
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(model.language == .turkish ? "Yürü" : "Walk") {
+                            NotificationCenter.default.post(
+                                name: .rafTriggerIslandCat,
+                                object: IslandCatController.Action.walking
+                            )
+                        }
+                        Button(model.language == .turkish ? "Yemek" : "Eat") {
+                            NotificationCenter.default.post(
+                                name: .rafTriggerIslandCat,
+                                object: IslandCatController.Action.eating
+                            )
+                        }
+                        Button(model.language == .turkish ? "Uyu" : "Sleep") {
+                            NotificationCenter.default.post(
+                                name: .rafTriggerIslandCat,
+                                object: IslandCatController.Action.sleeping
+                            )
+                        }
+                        Button(model.language == .turkish ? "Esne" : "Stretch") {
+                            NotificationCenter.default.post(
+                                name: .rafTriggerIslandCat,
+                                object: IslandCatController.Action.stretching
+                            )
+                        }
+                        Button(model.language == .turkish ? "Oyna" : "Play") {
+                            NotificationCenter.default.post(
+                                name: .rafTriggerIslandCat,
+                                object: IslandCatController.Action.playing
+                            )
+                        }
+                        Button(model.language == .turkish ? "Temizlen" : "Groom") {
+                            NotificationCenter.default.post(
+                                name: .rafTriggerIslandCat,
+                                object: IslandCatController.Action.grooming
+                            )
+                        }
                     }
-                    Button(model.language == .turkish ? "Yemek" : "Eat") {
-                        NotificationCenter.default.post(
-                            name: .rafTriggerIslandCat,
-                            object: IslandCatController.Action.eating
-                        )
-                    }
-                    Button(model.language == .turkish ? "Uyu" : "Sleep") {
-                        NotificationCenter.default.post(
-                            name: .rafTriggerIslandCat,
-                            object: IslandCatController.Action.sleeping
-                        )
-                    }
-                    Button(model.language == .turkish ? "Esne" : "Stretch") {
-                        NotificationCenter.default.post(
-                            name: .rafTriggerIslandCat,
-                            object: IslandCatController.Action.stretching
-                        )
-                    }
-                    Button(model.language == .turkish ? "Oyna" : "Play") {
-                        NotificationCenter.default.post(
-                            name: .rafTriggerIslandCat,
-                            object: IslandCatController.Action.playing
-                        )
-                    }
-                    Button(model.language == .turkish ? "Temizlen" : "Groom") {
-                        NotificationCenter.default.post(
-                            name: .rafTriggerIslandCat,
-                            object: IslandCatController.Action.grooming
-                        )
+
+                    HStack(spacing: 6) {
+                        Text(model.language == .turkish ? "Yeni Özellikler (Test)" : "New Features (Test)")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                        Spacer()
+                        Button(model.language == .turkish ? "Dans" : "Dance") {
+                            NotificationCenter.default.post(name: .rafTriggerIslandCatDance)
+                        }
+                        Button(model.language == .turkish ? "Sev" : "Pet") {
+                            NotificationCenter.default.post(name: .rafTriggerIslandCatPet)
+                        }
+                        Button(model.language == .turkish ? "Hediye" : "Gift") {
+                            NotificationCenter.default.post(name: .rafTriggerIslandCatGift)
+                        }
                     }
                 }
                 .buttonStyle(.bordered)

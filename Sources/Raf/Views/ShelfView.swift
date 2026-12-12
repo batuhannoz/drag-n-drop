@@ -171,6 +171,23 @@ struct ShelfView: View {
         .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCat)) { note in
             islandCat.triggerNow(action: note.object as? IslandCatController.Action)
         }
+        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCatDance)) { _ in
+            islandCat.triggerNow(action: .walking)
+            islandCat.danceForTesting()
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCatPet)) { _ in
+            if islandCat.isVisible {
+                islandCat.pet()
+            } else {
+                islandCat.triggerNow(action: .walking)
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.7) {
+                    islandCat.pet()
+                }
+            }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCatGift)) { _ in
+            model.dropCatGift()
+        }
         .onAppear {
             islandCat.configure(
                 enabled: model.closedIslandCatEnabled,
@@ -312,7 +329,7 @@ struct ShelfView: View {
             stepPhase: islandCat.stepPhase,
             facingRight: islandCat.facingRight,
             fur: model.catFurColor,
-            dance: nowPlaying.items.contains(where: { $0.state.isPlaying }),
+            dance: islandCat.forceDance || nowPlaying.items.contains(where: { $0.state.isPlaying }),
             loved: islandCat.isLoved
         )
         .onTapGesture {

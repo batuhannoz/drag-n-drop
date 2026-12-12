@@ -6,6 +6,10 @@ import UserNotifications
 extension Notification.Name {
     static let rafTriggerIslandCat = Notification.Name("RafTriggerIslandCat")
     static let rafIslandCatVisibilityChanged = Notification.Name("RafIslandCatVisibilityChanged")
+    /// Settings test buttons for the newer cat features.
+    static let rafTriggerIslandCatDance = Notification.Name("RafTriggerIslandCatDance")
+    static let rafTriggerIslandCatPet = Notification.Name("RafTriggerIslandCatPet")
+    static let rafTriggerIslandCatGift = Notification.Name("RafTriggerIslandCatGift")
 }
 
 /// Cute closed-island cat mascot that occasionally strolls across the
@@ -42,6 +46,11 @@ final class IslandCatController: ObservableObject {
     @Published private(set) var heartBurstID = 0
     /// True briefly after the cat is petted (happy face + floating hearts).
     @Published private(set) var isLoved = false
+    /// Test override (Settings "Dance" button): pretend music is playing
+    /// so the cat bobs along even when nothing is actually playing.
+    @Published private(set) var forceDance = false
+
+    private var danceTask: Task<Void, Never>?
 
     /// Called when the cat decides to drop a gift onto the shelf.
     var onGiftDrop: (() -> Void)?
@@ -86,11 +95,27 @@ final class IslandCatController: ObservableObject {
         }
     }
 
+    /// Summons the cat and makes it dance for a few seconds (test button).
+    func danceForTesting() {
+        forceDance = true
+        danceTask?.cancel()
+        danceTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            try? await Task.sleep(nanoseconds: 6_000_000_000)
+            guard !Task.isCancelled else { return }
+            forceDance = false
+            danceTask = nil
+        }
+    }
+
     func stop() {
         walkTask?.cancel()
         walkTask = nil
         lovedTask?.cancel()
         lovedTask = nil
+        danceTask?.cancel()
+        danceTask = nil
+        forceDance = false
         scheduleTimer?.invalidate()
         scheduleTimer = nil
         isVisible = false
