@@ -704,7 +704,7 @@ struct IntelligenceChatView: View {
             let viewportFrame = viewport.frame(in: .global)
 
             ScrollViewReader { proxy in
-                ZStack(alignment: .bottomTrailing) {
+                ZStack(alignment: .bottom) {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 6) {
                             ForEach(chat.messages) { message in
@@ -784,7 +784,6 @@ struct IntelligenceChatView: View {
                         .buttonStyle(.plain)
                         .help(strings.chatScrollToBottom)
                         .accessibilityLabel(strings.chatScrollToBottom)
-                        .padding(.trailing, 10)
                         .padding(.bottom, 10)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
