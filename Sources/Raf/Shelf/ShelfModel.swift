@@ -604,9 +604,11 @@ final class ShelfModel: ObservableObject {
     }
 
     /// The island cat occasionally drops a small gift note onto the shelf.
+    /// Inserted silently (no "item added" toast, no panel pop-up) so the
+    /// gift never makes the island bounce open and shut.
     func dropCatGift() {
         guard let url = SnippetStore.saveCatGift(message: strings.catGiftNote) else { return }
-        add(urls: [url])
+        add(urls: [url], announce: false)
         showToast(strings.catGiftToast, symbol: "gift.fill")
     }
 
@@ -687,7 +689,7 @@ final class ShelfModel: ObservableObject {
 
     // MARK: - Adding, pinning, and removing
 
-    func add(urls: [URL]) {
+    func add(urls: [URL], announce: Bool = true) {
         guard !urls.isEmpty else { return }
 
         var knownPaths = Set(items.map(\.id))
@@ -706,16 +708,20 @@ final class ShelfModel: ObservableObject {
         }
 
         guard !newItems.isEmpty else {
-            showToast(strings.itemAlreadyOnShelf, symbol: "info.circle.fill")
+            if announce {
+                showToast(strings.itemAlreadyOnShelf, symbol: "info.circle.fill")
+            }
             return
         }
 
         items.insert(contentsOf: newItems, at: 0)
         persist()
-        showToast(
-            strings.itemsAddedText(newItems.count),
-            symbol: "checkmark.circle.fill"
-        )
+        if announce {
+            showToast(
+                strings.itemsAddedText(newItems.count),
+                symbol: "checkmark.circle.fill"
+            )
+        }
     }
 
     func addDroppedImage(_ image: NSImage) {
