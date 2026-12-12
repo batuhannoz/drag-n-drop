@@ -402,11 +402,7 @@ struct ShelfView: View {
 
     private var intelligenceChatButton: some View {
         Button {
-            var transaction = Transaction()
-            transaction.disablesAnimations = true
-            withTransaction(transaction) {
-                onToggleIntelligenceChat()
-            }
+            onToggleIntelligenceChat()
         } label: {
             Image(systemName: "sparkles")
                 .font(.system(size: 11.5, weight: .semibold))
