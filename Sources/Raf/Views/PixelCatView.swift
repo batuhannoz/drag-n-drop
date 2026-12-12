@@ -38,7 +38,7 @@ struct PixelCatView: View {
 
                 for (y, row) in grid.enumerated() {
                     for (x, cell) in row.enumerated() where cell != 0 {
-                        let drawX = facingRight ? CGFloat(x) * p : CGFloat(cols - 1 - x) * p
+                        let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
                         let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
                         let color: Color =
                             cell == 2 ? .black : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : .white)
@@ -49,9 +49,18 @@ struct PixelCatView: View {
             .frame(width: 20, height: 16)
 
             if action == .sleeping {
-                Text(stepPhase ? "zZ" : "Zz")
-                    .font(.system(size: 8, weight: .bold, design: .monospaced))
-                    .foregroundStyle(Color.white.opacity(0.8))
+                VStack(spacing: -2) {
+                    Text(stepPhase ? "Z" : "z")
+                        .font(.system(size: 7, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(stepPhase ? 0.9 : 0.4))
+                        .offset(x: stepPhase ? 2 : 0, y: stepPhase ? -3 : 0)
+                    Text(stepPhase ? "z" : "Z")
+                        .font(.system(size: 6, weight: .bold, design: .monospaced))
+                        .foregroundStyle(Color.white.opacity(stepPhase ? 0.5 : 0.85))
+                        .offset(x: stepPhase ? -1 : 1, y: stepPhase ? -1 : 1)
+                }
+                .animation(.easeInOut(duration: 0.35), value: stepPhase)
+                .offset(y: -4)
             }
         }
     }

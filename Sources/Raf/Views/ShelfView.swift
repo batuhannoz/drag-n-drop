@@ -137,8 +137,8 @@ struct ShelfView: View {
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
-        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCat)) { _ in
-            islandCat.triggerNow()
+        .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCat)) { note in
+            islandCat.triggerNow(action: note.object as? IslandCatController.Action)
         }
         .onAppear {
             islandCat.configure(enabled: model.closedIslandCatEnabled, hasWidgets: peekActive)

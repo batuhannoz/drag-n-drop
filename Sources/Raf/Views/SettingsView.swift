@@ -225,9 +225,38 @@ struct SettingsView: View {
                     )
                 )
 
-                Button(model.strings.islandCatTestButton) {
-                    NotificationCenter.default.post(name: .rafTriggerIslandCat, object: nil)
+                HStack(spacing: 6) {
+                    Text(model.strings.islandCatTestButton)
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button(model.language == .turkish ? "Yürü" : "Walk") {
+                        NotificationCenter.default.post(
+                            name: .rafTriggerIslandCat,
+                            object: IslandCatController.Action.walking
+                        )
+                    }
+                    Button(model.language == .turkish ? "Yemek" : "Eat") {
+                        NotificationCenter.default.post(
+                            name: .rafTriggerIslandCat,
+                            object: IslandCatController.Action.eating
+                        )
+                    }
+                    Button(model.language == .turkish ? "Uyu" : "Sleep") {
+                        NotificationCenter.default.post(
+                            name: .rafTriggerIslandCat,
+                            object: IslandCatController.Action.sleeping
+                        )
+                    }
+                    Button(model.language == .turkish ? "Esne" : "Stretch") {
+                        NotificationCenter.default.post(
+                            name: .rafTriggerIslandCat,
+                            object: IslandCatController.Action.stretching
+                        )
+                    }
                 }
+                .buttonStyle(.bordered)
+                .controlSize(.small)
                 .disabled(!model.closedIslandCatEnabled)
 
                 ForEach(Array(model.closedWidgetOrder.enumerated()), id: \.element) { index, widget in

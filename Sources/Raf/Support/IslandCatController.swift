@@ -47,10 +47,14 @@ final class IslandCatController: ObservableObject {
         }
     }
 
-    /// Immediately sends the cat out for a stroll (used by Settings test button).
-    func triggerNow() {
+    /// Immediately sends the cat out for a stroll or specific action (used by Settings test buttons).
+    func triggerNow(action forcedAction: Action? = nil) {
         guard isEnabled else { return }
-        startWalk()
+        if forcedAction == .sleeping {
+            startNapOnWing()
+        } else {
+            startWalk(forcedAction: forcedAction)
+        }
     }
 
     func stop() {
@@ -70,7 +74,27 @@ final class IslandCatController: ObservableObject {
         }
     }
 
-    private func startWalk() {
+    private func startNapOnWing() {
+        walkTask?.cancel()
+        lastAppearance = Date()
+        facingRight = Bool.random()
+        progress = facingRight ? 0.12 : 0.88
+        action = .sleeping
+        isVisible = true
+
+        walkTask = Task { @MainActor [weak self] in
+            guard let self else { return }
+            for _ in 0..<18 {
+                if Task.isCancelled { return }
+                stepPhase.toggle()
+                try? await Task.sleep(nanoseconds: 320_000_000)
+            }
+            isVisible = false
+            walkTask = nil
+        }
+    }
+
+    private func startWalk(forcedAction: Action? = nil) {
         walkTask?.cancel()
         lastAppearance = Date()
         facingRight = Bool.random()
@@ -78,7 +102,8 @@ final class IslandCatController: ObservableObject {
         action = .walking
         isVisible = true
 
-        let pauseAction: Action = [.eating, .sleeping, .stretching].randomElement() ?? .eating
+        let pauseAction: Action =
+            forcedAction ?? ([.eating, .sleeping, .stretching].randomElement() ?? .eating)
         let pauseAt = CGFloat.random(in: 0.32...0.68)
 
         walkTask = Task { @MainActor [weak self] in
