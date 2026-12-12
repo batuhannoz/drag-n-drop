@@ -68,11 +68,13 @@ struct ShelfView: View {
         )
         let leftWingWidth = ShelfLayout.closedWingWidth(
             widgets: leftWidgets,
-            minimumWidth: CGFloat(model.closedWingWidth)
+            minimumWidth: CGFloat(model.closedWingWidth),
+            itemCount: model.items.count
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
-            minimumWidth: CGFloat(model.closedWingWidth)
+            minimumWidth: CGFloat(model.closedWingWidth),
+            itemCount: model.items.count
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
         let collapsedWidth = model.compactSize.width + leftWingWidth + rightWingWidth

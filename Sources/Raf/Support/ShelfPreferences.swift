@@ -42,11 +42,20 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     var contentWidth: CGFloat {
         switch self {
         case .items: return 32
-        case .timer: return 33
-        case .music: return 22
-        case .calendar: return 45
-        case .battery: return 50
+        case .timer: return 31
+        case .music: return 20
+        case .calendar: return 43
+        case .battery: return 46
         }
+    }
+
+    /// Content width taking the shelf item count into account: the count
+    /// label grows by one digit at a time, so a one-item shelf needs a
+    /// much narrower wing than a 100-item one.
+    func contentWidth(itemCount: Int) -> CGFloat {
+        guard self == .items else { return contentWidth }
+        let digits = max(1, String(max(0, itemCount)).count)
+        return 16 + CGFloat(digits) * 7
     }
 
     func title(strings: AppStrings) -> String {

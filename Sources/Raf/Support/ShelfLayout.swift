@@ -119,10 +119,14 @@ enum ShelfLayout {
 
     /// Width of one closed-island wing. `minimumWidth` is the user's wing
     /// width setting; multiple widgets stretch the wing beyond it.
-    static func closedWingWidth(widgets: [ClosedIslandWidget], minimumWidth: CGFloat) -> CGFloat {
+    static func closedWingWidth(
+        widgets: [ClosedIslandWidget],
+        minimumWidth: CGFloat,
+        itemCount: Int = 1
+    ) -> CGFloat {
         guard !widgets.isEmpty else { return 0 }
 
-        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth }
+        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
         let spacing = CGFloat(max(0, widgets.count - 1)) * 8
         // 32 = the wing's horizontal padding (16pt on each side in ShelfView),
         // so widget content never sits flush against the island's edges.
@@ -134,11 +138,12 @@ enum ShelfLayout {
         compactWidth: CGFloat,
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
-        minimumWingWidth: CGFloat
+        minimumWingWidth: CGFloat,
+        itemCount: Int = 1
     ) -> CGFloat {
         compactWidth
-            + closedWingWidth(widgets: leftWidgets, minimumWidth: minimumWingWidth)
-            + closedWingWidth(widgets: rightWidgets, minimumWidth: minimumWingWidth)
+            + closedWingWidth(widgets: leftWidgets, minimumWidth: minimumWingWidth, itemCount: itemCount)
+            + closedWingWidth(widgets: rightWidgets, minimumWidth: minimumWingWidth, itemCount: itemCount)
     }
 
     /// The collapsed bar matches the physical notch when the display has one.
