@@ -690,13 +690,17 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     /// The collapsed panel stays on screen for peek widgets — and
     /// for an active toast, which drops below the notch in the
-    /// window's transparent space. The toast term is what keeps the
-    /// panel front (see the `$toast` sink) and stops `hidePanel`
-    /// from ordering it out mid-toast; expiry re-syncs and hides it
-    /// again when nothing else needs the peek. Presentation mode
-    /// still wins (checked first in `syncCollapsedPeekVisibility`).
+    /// window's transparent space — and for the island cat. The cat
+    /// term matters when neither wing holds an icon: without it the
+    /// panel is ordered out, so the cat (and the empty wings
+    /// `ShelfView` opens for it) would stroll invisibly. The toast
+    /// term keeps the panel front (see the `$toast` sink) and stops
+    /// `hidePanel` from ordering it out mid-toast; expiry re-syncs
+    /// and hides it again when nothing else needs the peek.
+    /// Presentation mode still wins (checked first in
+    /// `syncCollapsedPeekVisibility`).
     private var shouldShowCollapsedPeek: Bool {
-        (shouldPeekWhenCollapsed || model.toast != nil)
+        (shouldPeekWhenCollapsed || model.toast != nil || isIslandCatVisible)
             && !(model.hideWhenFullScreen && isFullScreenActive)
     }
 
@@ -751,7 +755,27 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             Task { @MainActor [weak self] in
                 guard let self, self.isIslandCatVisible != visible else { return }
                 self.isIslandCatVisible = visible
+                // `currentClosedIslandWidth` reads the flag above, so
+                // resize first: with no wing icons, the cat's open
+                // wings are what give the window its width.
                 self.updatePanelSize(animated: false)
+                if visible {
+                    // Bring the panel front so the cat and its wings
+                    // are actually seen, even with no peek widgets.
+                    // (If a hide animation or presentation mode is in
+                    // flight, its completion re-syncs and spots the
+                    // cat via `shouldShowCollapsedPeek`.)
+                    self.syncCollapsedPeekVisibility()
+                } else {
+                    // Let the empty wings morph shut (0.25s in
+                    // ShelfView) before ordering out, instead of
+                    // vanishing in one frame.
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                        MainActor.assumeIsolated {
+                            self?.syncCollapsedPeekVisibility()
+                        }
+                    }
+                }
             }
         }
 
