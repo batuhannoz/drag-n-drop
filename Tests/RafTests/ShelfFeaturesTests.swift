@@ -176,6 +176,7 @@ struct ShelfFeaturesTests {
         #expect(model.shelfSortMode == .manual)
         #expect(model.shelfGroupMode == .none)
         #expect(model.hideDuringPresentation)
+        #expect(model.catOutfitPreference == .auto)
 
         model.setShelfSortMode(.name)
         #expect(
@@ -199,6 +200,29 @@ struct ShelfFeaturesTests {
         model.setShelfGroupMode(.none)
         #expect(model.displayGroupHeaderCount == 0)
         #expect(model.displaySections.count == 1)
+    }
+
+    @Test("Seasonal cat outfit follows holidays over seasons")
+    func seasonalCatOutfits() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(secondsFromGMT: 0)!
+        func date(_ month: Int, _ day: Int) -> Date {
+            calendar.date(from: DateComponents(year: 2026, month: month, day: day))!
+        }
+
+        #expect(CatOutfit.seasonalOutfit(on: date(10, 31), calendar: calendar) == .halloween)
+        #expect(CatOutfit.seasonalOutfit(on: date(10, 24), calendar: calendar) == .halloween)
+        #expect(CatOutfit.seasonalOutfit(on: date(12, 25), calendar: calendar) == .christmas)
+        #expect(CatOutfit.seasonalOutfit(on: date(1, 1), calendar: calendar) == .christmas)
+        #expect(CatOutfit.seasonalOutfit(on: date(4, 15), calendar: calendar) == .spring)
+        #expect(CatOutfit.seasonalOutfit(on: date(7, 15), calendar: calendar) == .summer)
+        #expect(CatOutfit.seasonalOutfit(on: date(9, 15), calendar: calendar) == .autumn)
+        #expect(CatOutfit.seasonalOutfit(on: date(11, 30), calendar: calendar) == .autumn)
+        #expect(CatOutfit.seasonalOutfit(on: date(2, 10), calendar: calendar) == .winter)
+
+        #expect(CatOutfitPreference.auto.resolvedOutfit(on: date(12, 25), calendar: calendar) == .christmas)
+        #expect(CatOutfitPreference.none.resolvedOutfit(on: date(12, 25), calendar: calendar) == .none)
+        #expect(CatOutfitPreference.party.resolvedOutfit(on: date(12, 25), calendar: calendar) == .party)
     }
 
     @Test("Grid mode and group headers grow the list height")

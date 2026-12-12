@@ -245,6 +245,19 @@ struct SettingsView: View {
                 }
                 .disabled(!model.closedIslandCatEnabled)
 
+                Picker(
+                    model.strings.catOutfitTitle,
+                    selection: Binding(
+                        get: { model.catOutfitPreference },
+                        set: { model.setCatOutfitPreference($0) }
+                    )
+                ) {
+                    ForEach(CatOutfitPreference.allCases, id: \.self) { preference in
+                        Text(preference.title(strings: model.strings)).tag(preference)
+                    }
+                }
+                .disabled(!model.closedIslandCatEnabled)
+
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(model.strings.islandCatTestButton)

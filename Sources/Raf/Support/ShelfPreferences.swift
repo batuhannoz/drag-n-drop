@@ -43,6 +43,85 @@ enum ClosedIslandLayoutMode: String, CaseIterable, Sendable {
     case custom
 }
 
+/// A concrete accessory the island cat can wear.
+enum CatOutfit: String, CaseIterable, Sendable {
+    case none
+    case christmas
+    case halloween
+    case party
+    case spring
+    case autumn
+    case winter
+    case summer
+    case glasses
+
+    /// The outfit for a date: holiday events override the season —
+    /// Halloween (late Oct) and Christmas/New Year (late Dec–early Jan)
+    /// win over the autumn/winter defaults.
+    static func seasonalOutfit(
+        on date: Date = Date(),
+        calendar: Calendar = .current
+    ) -> CatOutfit {
+        let components = calendar.dateComponents([.month, .day], from: date)
+        let key = (components.month ?? 0) * 100 + (components.day ?? 0)
+
+        if (1024...1031).contains(key) { return .halloween }
+        if key >= 1220 || key <= 102 { return .christmas }
+
+        switch components.month {
+        case 3, 4, 5: return .spring
+        case 6, 7, 8: return .summer
+        case 9, 10, 11: return .autumn
+        default: return .winter
+        }
+    }
+}
+
+/// The user's outfit choice: `.auto` follows the seasonal/event outfit,
+/// `.none` bare, everything else forces that outfit year-round.
+enum CatOutfitPreference: String, CaseIterable, Sendable {
+    case auto
+    case none
+    case christmas
+    case halloween
+    case party
+    case spring
+    case autumn
+    case winter
+    case summer
+    case glasses
+
+    func resolvedOutfit(on date: Date = Date(), calendar: Calendar = .current) -> CatOutfit {
+        switch self {
+        case .auto: return CatOutfit.seasonalOutfit(on: date, calendar: calendar)
+        case .none: return .none
+        case .christmas: return .christmas
+        case .halloween: return .halloween
+        case .party: return .party
+        case .spring: return .spring
+        case .autumn: return .autumn
+        case .winter: return .winter
+        case .summer: return .summer
+        case .glasses: return .glasses
+        }
+    }
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .auto: return strings.catOutfitAuto
+        case .none: return strings.catOutfitNone
+        case .christmas: return strings.catOutfitChristmas
+        case .halloween: return strings.catOutfitHalloween
+        case .party: return strings.catOutfitParty
+        case .spring: return strings.catOutfitSpring
+        case .autumn: return strings.catOutfitAutumn
+        case .winter: return strings.catOutfitWinter
+        case .summer: return strings.catOutfitSummer
+        case .glasses: return strings.catOutfitGlasses
+        }
+    }
+}
+
 /// Fur color of the island cat mascot.
 enum CatFurColor: String, CaseIterable, Sendable {
     case white

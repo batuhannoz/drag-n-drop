@@ -339,6 +339,7 @@ struct ShelfView: View {
             stepPhase: islandCat.stepPhase,
             facingRight: islandCat.facingRight,
             fur: model.catFurColor,
+            outfit: model.catOutfitPreference.resolvedOutfit(),
             dance: islandCat.forceDance || nowPlaying.items.contains(where: { $0.state.isPlaying }),
             loved: islandCat.isLoved
         )

@@ -896,6 +896,50 @@ struct AppStrings: Sendable {
         isTurkish ? "Siyah" : "Black"
     }
 
+    var catOutfitTitle: String {
+        isTurkish ? "Kedi Kıyafeti" : "Cat Outfit"
+    }
+
+    var catOutfitAuto: String {
+        isTurkish ? "Otomatik (Mevsime Göre)" : "Automatic (Seasonal)"
+    }
+
+    var catOutfitNone: String {
+        isTurkish ? "Yok" : "None"
+    }
+
+    var catOutfitChristmas: String {
+        isTurkish ? "Yılbaşı Şapkası" : "Christmas Hat"
+    }
+
+    var catOutfitHalloween: String {
+        isTurkish ? "Cadılar Bayramı Şapkası" : "Halloween Hat"
+    }
+
+    var catOutfitParty: String {
+        isTurkish ? "Parti Şapkası" : "Party Hat"
+    }
+
+    var catOutfitSpring: String {
+        isTurkish ? "İlkbahar Çiçeği" : "Spring Flower"
+    }
+
+    var catOutfitAutumn: String {
+        isTurkish ? "Sonbahar Yaprağı" : "Autumn Leaf"
+    }
+
+    var catOutfitWinter: String {
+        isTurkish ? "Kış Beresi" : "Winter Beanie"
+    }
+
+    var catOutfitSummer: String {
+        isTurkish ? "Yaz Gözlüğü" : "Summer Sunglasses"
+    }
+
+    var catOutfitGlasses: String {
+        isTurkish ? "Gözlük" : "Glasses"
+    }
+
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }
 
     func updateAvailableBody(_ version: String) -> String {

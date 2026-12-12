@@ -9,6 +9,14 @@ struct PixelCatView: View {
     let stepPhase: Bool
     let facingRight: Bool
     var fur: CatFurColor = .white
+    /// Seasonal outfit drawn over the head (hat, flower, glasses, …).
+    var outfit: CatOutfit = .none
+
+    /// Hats come off while sleeping curled up or eating head-down.
+    private var activeOutfit: CatOutfit {
+        (action == .sleeping || action == .eating) ? .none : outfit
+    }
+
     /// Music is playing: bob along to the rhythm (unless asleep/fleeing).
     var dance: Bool = false
     /// Just petted: happy face with floating hearts.
@@ -46,21 +54,27 @@ struct PixelCatView: View {
                 yarnView
             }
 
-            Canvas { context, _ in
-                let p: CGFloat = 1.6
-                let grid = displayGrid
-                let cols = grid.first?.count ?? 12
+            ZStack {
+                Canvas { context, _ in
+                    let p: CGFloat = 1.6
+                    let grid = displayGrid
+                    let cols = grid.first?.count ?? 12
 
-                for (y, row) in grid.enumerated() {
-                    for (x, cell) in row.enumerated() where cell != 0 {
-                        let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
-                        let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
-                        let color: Color =
-                            cell == 2
-                            ? eyeColor
-                            : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : furColor)
-                        context.fill(Path(rect), with: .color(color))
+                    for (y, row) in grid.enumerated() {
+                        for (x, cell) in row.enumerated() where cell != 0 {
+                            let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
+                            let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
+                            let color: Color =
+                                cell == 2
+                                ? eyeColor
+                                : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : furColor)
+                            context.fill(Path(rect), with: .color(color))
+                        }
                     }
+                }
+
+                if activeOutfit != .none {
+                    accessoryCanvas
                 }
             }
             .frame(width: 20, height: 16)
@@ -214,6 +228,142 @@ struct PixelCatView: View {
         }
         .frame(width: 8, height: 5)
         .offset(y: 4)
+    }
+
+    /// The outfit's pixels in unmirrored cat-grid coordinates
+    /// (x, y, color-code), drawn with the same facing mirror as the cat.
+    private var accessoryCanvas: some View {
+        Canvas { context, _ in
+            let p: CGFloat = 1.6
+            let cols = 12
+
+            for (x, y, code) in accessoryPixels {
+                let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
+                let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
+                context.fill(Path(rect), with: .color(accessoryColor(code)))
+            }
+        }
+        .frame(width: 20, height: 16)
+    }
+
+    private var accessoryPixels: [(Int, Int, Int)] {
+        switch activeOutfit {
+        case .none:
+            return []
+
+        case .christmas:
+            // Floppy Santa hat: red cone, white brim and pompom.
+            return [
+                (3, 0, 1), (4, 0, 1), (5, 0, 3),
+                (1, 1, 1), (2, 1, 1), (3, 1, 1), (4, 1, 1), (5, 1, 1),
+                (0, 2, 3), (1, 2, 3), (2, 2, 3), (3, 2, 3), (4, 2, 3), (5, 2, 3),
+            ]
+
+        case .halloween:
+            // Pointy witch hat bent at the tip; orange band sits in the
+            // middle of the wide brim row (row 2, above the eye row).
+            return [
+                (5, 0, 1), (6, 0, 1),
+                (3, 1, 1), (4, 1, 1), (5, 1, 1),
+                (0, 2, 1), (1, 2, 1), (2, 2, 2), (3, 2, 2), (4, 2, 2), (5, 2, 1), (6, 2, 1), (7, 2, 1),
+            ]
+
+        case .party:
+            // Striped cone party hat with a pompom.
+            return [
+                (3, 0, 3),
+                (2, 1, 1), (3, 1, 1),
+                (0, 2, 2), (1, 2, 1), (2, 2, 2), (3, 2, 1), (4, 2, 2), (5, 2, 2),
+            ]
+
+        case .spring:
+            // Flower tucked by the left ear, with a leaf.
+            return [
+                (1, 0, 1),
+                (0, 1, 1), (1, 1, 2), (2, 1, 1),
+                (1, 2, 1), (2, 2, 3),
+            ]
+
+        case .autumn:
+            // A single autumn leaf resting between the ears, stem up.
+            return [
+                (3, 0, 3),
+                (1, 1, 1), (2, 1, 1), (3, 1, 1),
+                (1, 2, 1), (2, 2, 2), (3, 2, 1),
+            ]
+
+        case .winter:
+            // Knit beanie: blue dome, white band and pompom.
+            return [
+                (3, 0, 3),
+                (1, 1, 1), (2, 1, 1), (3, 1, 1), (4, 1, 1),
+                (0, 2, 3), (1, 2, 3), (2, 2, 3), (3, 2, 3), (4, 2, 3), (5, 2, 3),
+            ]
+
+        case .summer:
+            // Sunglasses with a shine streak (eye sits at x=2, row 4).
+            return [
+                (0, 3, 1), (1, 3, 1), (2, 3, 1), (3, 3, 1), (4, 3, 1),
+                (0, 4, 1), (1, 4, 3), (2, 4, 1), (3, 4, 1), (4, 4, 1),
+                (0, 5, 1), (1, 5, 1), (2, 5, 1), (3, 5, 1),
+            ]
+
+        case .glasses:
+            // Round specs around the eye, temple arm toward the ear.
+            return [
+                (1, 3, 1), (2, 3, 1), (3, 3, 1),
+                (1, 4, 1), (3, 4, 1), (4, 4, 1),
+                (1, 5, 1), (2, 5, 1), (3, 5, 1),
+            ]
+        }
+    }
+
+    private func accessoryColor(_ code: Int) -> Color {
+        switch activeOutfit {
+        case .christmas:
+            switch code {
+            case 1: return Color(red: 0.85, green: 0.18, blue: 0.22)
+            default: return .white
+            }
+        case .halloween:
+            switch code {
+            case 1: return Color(red: 0.42, green: 0.28, blue: 0.85)
+            case 2: return Color(red: 1.0, green: 0.55, blue: 0.15)
+            default: return .black
+            }
+        case .party:
+            switch code {
+            case 1: return Color(red: 1.0, green: 0.45, blue: 0.65)
+            case 2: return Color(red: 1.0, green: 0.8, blue: 0.3)
+            default: return .white
+            }
+        case .spring:
+            switch code {
+            case 1: return Color(red: 1.0, green: 0.65, blue: 0.8)
+            case 2: return Color(red: 1.0, green: 0.85, blue: 0.3)
+            default: return Color(red: 0.4, green: 0.8, blue: 0.35)
+            }
+        case .autumn:
+            switch code {
+            case 1: return Color(red: 0.95, green: 0.55, blue: 0.2)
+            case 2: return Color(red: 1.0, green: 0.7, blue: 0.25)
+            default: return Color(red: 0.55, green: 0.3, blue: 0.12)
+            }
+        case .winter:
+            switch code {
+            case 1: return Color(red: 0.35, green: 0.6, blue: 1.0)
+            default: return .white
+            }
+        case .summer:
+            switch code {
+            case 3: return .white
+            default: return Color(white: 0.22)
+            }
+        case .glasses:
+            return Color(white: 0.8)
+        case .none:
+            return .white
+        }
     }
 
     /// Grid actually drawn: petted/dancing poses override the base action
