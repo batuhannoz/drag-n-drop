@@ -792,6 +792,14 @@ struct AppStrings: Sendable {
 
     var checkForUpdates: String { isTurkish ? "Güncellemeleri Denetle" : "Check for Updates" }
 
+    var pickColorHelp: String {
+        isTurkish ? "Ekrandan renk kodu kopyala" : "Pick color from screen"
+    }
+
+    var screenshotHelp: String {
+        isTurkish ? "Ekran görüntüsü alıp rafa ekle" : "Capture screenshot to shelf"
+    }
+
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }
 
     func updateAvailableBody(_ version: String) -> String {

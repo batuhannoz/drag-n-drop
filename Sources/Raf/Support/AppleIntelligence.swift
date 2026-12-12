@@ -235,7 +235,9 @@ final class IntelligenceChatController: ObservableObject {
             configuration: configuration,
             conversation: conversationWithContext,
             newUserMessage: resolvedUserMessage
-        )
+        ) { partial in
+            self.updateStreamingReply(conversationID: conversationWithContext.id, text: partial)
+        }
 
         var updated = conversationWithContext
         if let reply {
@@ -294,10 +296,31 @@ final class IntelligenceChatController: ObservableObject {
 
     // MARK: - Backends
 
+    private func updateStreamingReply(conversationID: UUID, text: String) {
+        guard activeConversationID == conversationID,
+            var current = conversations.first(where: { $0.id == conversationID })
+        else { return }
+
+        if let lastIndex = current.messages.indices.last, !current.messages[lastIndex].isUser {
+            current.messages[lastIndex] = IntelligenceChatMessage(
+                id: current.messages[lastIndex].id,
+                isUser: false,
+                text: text
+            )
+        } else {
+            current.messages.append(IntelligenceChatMessage(isUser: false, text: text))
+        }
+
+        if let convIndex = conversations.firstIndex(where: { $0.id == conversationID }) {
+            conversations[convIndex] = current
+        }
+    }
+
     private func respond(
         configuration: LLMConfiguration,
         conversation: ChatConversation,
-        newUserMessage: IntelligenceChatMessage
+        newUserMessage: IntelligenceChatMessage,
+        onStreamChunk: @MainActor (String) -> Void
     ) async -> String? {
         if configuration.usesAppleIntelligence {
             return await respondWithAppleIntelligence(
@@ -309,7 +332,11 @@ final class IntelligenceChatController: ObservableObject {
         let turns = conversation.messages
             .filter { $0.text != "__chat_error__" }
             .map { LLMChatTurn(role: $0.isUser ? "user" : "assistant", content: $0.modelText) }
-        return await LocalLLMClient.complete(configuration: configuration, history: turns)
+        return await LocalLLMClient.streamComplete(
+            configuration: configuration,
+            history: turns,
+            onChunk: onStreamChunk
+        )
     }
 
     private func respondWithAppleIntelligence(

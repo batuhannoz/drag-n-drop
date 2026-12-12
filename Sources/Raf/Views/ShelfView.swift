@@ -113,7 +113,8 @@ struct ShelfView: View {
             }
         }
         .frame(
-            width: model.isExpanded ? ShelfLayout.expandedWidth : collapsedWidth,
+            width: model.isExpanded
+                ? ShelfLayout.expandedWidth(hasIntelligenceChat: hasChat) : collapsedWidth,
             height: model.isExpanded ? bubbleHeight : collapsedHeight,
             alignment: .top
         )
@@ -131,7 +132,11 @@ struct ShelfView: View {
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
-        .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
+        .frame(
+            width: ShelfLayout.expandedWidth(hasIntelligenceChat: hasChat),
+            height: bubbleHeight,
+            alignment: .top
+        )
     }
 
     private func bubbleBody(
@@ -303,7 +308,10 @@ struct ShelfView: View {
 
             case .music:
                 if let playingItem = nowPlaying.items.first(where: { $0.state.isPlaying }) {
-                    collapsedMediaArtwork(for: playingItem)
+                    HStack(spacing: 4) {
+                        collapsedMediaArtwork(for: playingItem)
+                        MiniEqualizerView(animate: model.animateMusicVisualizer)
+                    }
                 }
 
             case .calendar:
@@ -321,17 +329,23 @@ struct ShelfView: View {
 
             case .battery:
                 if let percent = activities.batteryPercent {
+                    let isLow = !activities.isCharging && percent <= model.closedBatteryLowThreshold
                     HStack(spacing: 2) {
                         Image(systemName: batterySymbol(for: percent))
                             .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(activities.isCharging ? Color.green : Color.white.opacity(0.75))
+                            .foregroundStyle(
+                                activities.isCharging
+                                    ? Color.green
+                                    : (isLow ? Color.orange : Color.white.opacity(0.75))
+                            )
 
                         if model.batteryShowPercentText {
                             Text("\(percent)%")
                                 .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
-                                .foregroundStyle(.white)
+                                .foregroundStyle(isLow ? Color.orange : Color.white)
                         }
                     }
+                    .animation(.easeInOut(duration: 0.35), value: isLow)
                 }
             }
         }
@@ -356,6 +370,8 @@ struct ShelfView: View {
             // 28pt slot with the same 4pt gaps, so the spacing stays even
             // whether or not the music button is present.
             HStack(spacing: 4) {
+                screenshotButton
+                eyedropperButton
                 timerMenu
                 intelligenceChatButton
                 clipboardButton
@@ -432,6 +448,71 @@ struct ShelfView: View {
         }
         .buttonStyle(.plain)
         .help(model.strings.pasteHelp)
+    }
+
+    private var screenshotButton: some View {
+        Button(action: captureScreenshotToShelf) {
+            Image(systemName: "camera.viewfinder")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.75))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.screenshotHelp)
+        .accessibilityLabel(model.strings.screenshotHelp)
+    }
+
+    private var eyedropperButton: some View {
+        Button(action: pickColorFromScreen) {
+            Image(systemName: "eyedropper")
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.75))
+                .frame(width: 28, height: 28)
+                .background(Circle().fill(Color.white.opacity(0.08)))
+                .contentShape(Circle())
+        }
+        .buttonStyle(.plain)
+        .help(model.strings.pickColorHelp)
+        .accessibilityLabel(model.strings.pickColorHelp)
+    }
+
+    private func captureScreenshotToShelf() {
+        let formatter = DateFormatter()
+        formatter.dateFormat = "yyyy-MM-dd-HHmmss"
+        let filename = "Raf-Screenshot-\(formatter.string(from: Date())).png"
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(filename)
+
+        Task.detached(priority: .userInitiated) {
+            let process = Process()
+            process.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+            process.arguments = ["-i", url.path]
+            try? process.run()
+            process.waitUntilExit()
+
+            guard process.terminationStatus == 0,
+                FileManager.default.fileExists(atPath: url.path)
+            else { return }
+
+            await MainActor.run {
+                model.addFiles([url])
+            }
+        }
+    }
+
+    private func pickColorFromScreen() {
+        NSColorSampler().show { color in
+            guard let srgb = color?.usingColorSpace(.sRGB) else { return }
+            let r = Int((srgb.redComponent * 255).rounded())
+            let g = Int((srgb.greenComponent * 255).rounded())
+            let b = Int((srgb.blueComponent * 255).rounded())
+            let hex = String(format: "#%02X%02X%02X", r, g, b)
+
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(hex, forType: .string)
+            model.showToast(hex, symbol: "eyedropper")
+        }
     }
 
     private var timerMenu: some View {
@@ -891,5 +972,40 @@ private final class DroppedURLColector: @unchecked Sendable {
         lock.lock()
         defer { lock.unlock() }
         return storage.keys.sorted().compactMap { storage[$0] }
+    }
+}
+
+private struct MiniEqualizerView: View {
+    let animate: Bool
+    @State private var phase = false
+
+    var body: some View {
+        HStack(alignment: .bottom, spacing: 1.5) {
+            bar(height: animate && phase ? 9 : 4)
+            bar(height: animate && phase ? 5 : 10)
+            bar(height: animate && phase ? 10 : 6)
+        }
+        .frame(height: 11)
+        .onAppear {
+            guard animate else { return }
+            withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
+                phase = true
+            }
+        }
+        .onChange(of: animate) { _, isAnimating in
+            if isAnimating {
+                withAnimation(.easeInOut(duration: 0.45).repeatForever(autoreverses: true)) {
+                    phase = true
+                }
+            } else {
+                phase = false
+            }
+        }
+    }
+
+    private func bar(height: CGFloat) -> some View {
+        Capsule()
+            .fill(Color.accentColor)
+            .frame(width: 2, height: height)
     }
 }
