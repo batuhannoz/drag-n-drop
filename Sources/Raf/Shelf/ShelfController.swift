@@ -50,6 +50,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private var isFullScreenActive = false
     private var lastFullScreenCheck = Date.distantPast
     private var isIslandCatVisible = false
+    private var wasChatResponding = false
     private var presentationTimer: Timer?
     private var lastPresentationCheck = Date.distantPast
 
@@ -351,6 +352,55 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                     guard let self else { return }
                     DispatchQueue.main.async { [weak self] in
                         MainActor.assumeIsolated {
+                            self?.syncCollapsedPeekVisibility()
+                        }
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // Drive the intelligence wing indicator from the chat's
+        // responding transitions: working while a request runs, a
+        // brief finished flash when it ends (plus the optional
+        // completion sound, success only).
+        chat.$isResponding
+            .dropFirst()
+            .sink { [weak self] responding in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if responding && !self.wasChatResponding {
+                        self.wasChatResponding = true
+                        self.model.beginIntelligenceRequest()
+                    } else if !responding && self.wasChatResponding {
+                        self.wasChatResponding = false
+                        let succeeded = self.chat.lastRequestSucceeded ?? false
+                        self.model.finishIntelligenceRequest(succeeded: succeeded)
+                        if succeeded && self.model.intelligenceCompletionSoundEnabled {
+                            self.playIntelligenceCompletionSound()
+                        }
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
+        // The indicator entering/leaving a wing changes the closed
+        // island's width and peek visibility. Deferred like the
+        // other height sinks (emit-before-store), and the final
+        // clear waits a beat so the wings can morph shut before
+        // the panel orders out.
+        model.$intelligenceWingActivity
+            .dropFirst()
+            .sink { [weak self] activity in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    if activity == .none {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                            MainActor.assumeIsolated {
+                                self?.syncCollapsedPeekVisibility()
+                            }
+                        }
+                    } else {
+                        self.resizePanelSoon(animated: false) { [weak self] in
                             self?.syncCollapsedPeekVisibility()
                         }
                     }
@@ -729,6 +779,14 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         } else if panel.isVisible {
             panel.orderOut(nil)
         }
+    }
+
+    /// The tiny "done" pop for a finished intelligence response.
+    /// Only called when the user enabled it in Settings.
+    private func playIntelligenceCompletionSound() {
+        let sound = NSSound(named: "Pop")
+        sound?.volume = 0.7
+        sound?.play()
     }
 
     /// Keeps the island visible for a moment after a new item is added, even

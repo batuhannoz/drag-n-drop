@@ -493,6 +493,16 @@ struct SettingsView: View {
                 Text(model.strings.chatBackend)
             }
 
+            Section(model.strings.intelligenceNotificationsSectionTitle) {
+                Toggle(
+                    model.strings.intelligenceCompletionSound,
+                    isOn: Binding(
+                        get: { model.intelligenceCompletionSoundEnabled },
+                        set: { model.setIntelligenceCompletionSoundEnabled($0) }
+                    )
+                )
+            }
+
             if model.chatBackend != .appleIntelligence {
                 Section {
                     TextField(

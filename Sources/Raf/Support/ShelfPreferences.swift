@@ -181,20 +181,21 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     case items
     case timer
     case music
+    case intelligence
     case calendar
     case battery
 
     /// Default wing when the user has not customized placement.
     var defaultWing: ClosedIslandWing {
         switch self {
-        case .items: return .left
+        case .items, .intelligence: return .left
         case .timer, .music, .calendar, .battery: return .right
         }
     }
 
     /// Default priority before any saved customization.
     static var defaultOrder: [ClosedIslandWidget] {
-        [.timer, .music, .calendar, .battery, .items]
+        [.timer, .music, .intelligence, .calendar, .battery, .items]
     }
 
     /// Approximate rendered width of this widget's content inside a wing.
@@ -207,6 +208,7 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .items: return 27
         case .timer: return 31
         case .music: return 20
+        case .intelligence: return 18
         case .calendar: return 46
         case .battery: return 44
         }
@@ -229,6 +231,7 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .items: return strings.showClosedShelfCount
         case .timer: return strings.showClosedTimer
         case .music: return strings.showClosedMusic
+        case .intelligence: return strings.showClosedIntelligence
         case .calendar: return strings.showClosedCalendar
         case .battery: return strings.showClosedBattery
         }

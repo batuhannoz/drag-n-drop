@@ -528,6 +528,10 @@ struct ShelfFeaturesTests {
         #expect(model.closedWing(for: .music) == .right)
         #expect(model.closedWing(for: .calendar) == .right)
         #expect(model.closedWing(for: .battery) == .right)
+        #expect(model.closedWing(for: .intelligence) == .left)
+        #expect(model.isClosedWidgetEnabled(.intelligence))
+        #expect(model.intelligenceWingActivity == .none)
+        #expect(!model.intelligenceCompletionSoundEnabled)
     }
 
     @Test("Battery only shows while charging or at/below the threshold by default")
@@ -610,6 +614,77 @@ struct ShelfFeaturesTests {
         )
         #expect(disabled == [.calendar, .battery])
         #expect(!model.isClosedWidgetEnabled(.timer))
+    }
+
+    @Test("Intelligence wing activity tracks requests, flashes, clears, and persists its sound toggle")
+    @MainActor
+    func intelligenceWingActivity() async throws {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        // Pre-widget install: only items was enabled. The one-time
+        // migration gains the intelligence widget without enabling
+        // the others it had off.
+        defaults.set(["items"], forKey: "raf.closedWidgets.enabled.v1")
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.isClosedWidgetEnabled(.items))
+        #expect(model.isClosedWidgetEnabled(.intelligence))
+        #expect(!model.isClosedWidgetEnabled(.timer))
+
+        func leftWidgets() -> [ClosedIslandWidget] {
+            model.closedWidgets(
+                on: .left,
+                hasItems: false,
+                hasTimer: false,
+                hasMusic: false,
+                hasCalendar: false,
+                batteryPercent: nil,
+                isCharging: false,
+                includeActivities: false
+            )
+        }
+
+        #expect(leftWidgets().isEmpty)
+
+        // Working opens the peek on its own (includeActivities off),
+        // on the intelligence widget's wing.
+        model.beginIntelligenceRequest()
+        #expect(model.intelligenceWingActivity == .working)
+        #expect(leftWidgets() == [.intelligence])
+
+        // Finished flashes, success and failure alike...
+        model.finishIntelligenceRequest(succeeded: true)
+        #expect(model.intelligenceWingActivity == .finished(succeeded: true))
+        #expect(leftWidgets() == [.intelligence])
+
+        model.finishIntelligenceRequest(succeeded: false)
+        #expect(model.intelligenceWingActivity == .finished(succeeded: false))
+
+        // ...then clears so the indicator leaves the wing. Poll in
+        // short turns so the main-queue expiry gets to run.
+        for _ in 0..<30 where model.intelligenceWingActivity != .none {
+            try await Task.sleep(for: .milliseconds(100))
+        }
+        #expect(model.intelligenceWingActivity == .none)
+        #expect(leftWidgets().isEmpty)
+
+        // A new request cancels a pending flash.
+        model.finishIntelligenceRequest(succeeded: true)
+        model.beginIntelligenceRequest()
+        #expect(model.intelligenceWingActivity == .working)
+
+        // Disabling the widget hides the indicator even mid-request.
+        model.setClosedWidgetEnabled(.intelligence, enabled: false)
+        #expect(leftWidgets().isEmpty)
+        let reloadedDisabled = ShelfModel(defaults: defaults)
+        #expect(!reloadedDisabled.isClosedWidgetEnabled(.intelligence))
+
+        // The completion-sound setting persists (and stays off by
+        // default, asserted in the defaults test above).
+        model.setIntelligenceCompletionSoundEnabled(true)
+        let reloaded = ShelfModel(defaults: defaults)
+        #expect(reloaded.intelligenceCompletionSoundEnabled)
     }
 
     @Test("Closed widget order and wing can be customized and settings are clamped")

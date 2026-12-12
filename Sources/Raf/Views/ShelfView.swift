@@ -491,6 +491,35 @@ struct ShelfView: View {
                     collapsedMediaArtwork(for: playingItem)
                 }
 
+            case .intelligence:
+                // One image whose symbol swaps with the state: while
+                // working the sparkles shimmer, and the change to
+                // the finished check/warning bounces to catch the
+                // eye. The model holds the finished state briefly
+                // before clearing it (and the widget) away.
+                let activity = model.intelligenceWingActivity
+                let symbolName: String =
+                    switch activity {
+                    case .working: "sparkles"
+                    case .finished(true): "checkmark.circle.fill"
+                    case .finished(false): "exclamationmark.circle.fill"
+                    case .none: "sparkles"
+                    }
+                let symbolColor: Color =
+                    switch activity {
+                    case .finished(true): .green
+                    case .finished(false): .orange
+                    case .working, .none: .accentColor
+                    }
+                if activity != .none {
+                    Image(systemName: symbolName)
+                        .font(.system(size: 10.5, weight: .semibold))
+                        .foregroundStyle(symbolColor)
+                        .contentTransition(.symbolEffect(.replace))
+                        .symbolEffect(.variableColor.iterative, isActive: activity == .working)
+                        .symbolEffect(.bounce, value: activity)
+                }
+
             case .calendar:
                 if let eventTime = activities.nextEventTimeText {
                     HStack(spacing: 2) {

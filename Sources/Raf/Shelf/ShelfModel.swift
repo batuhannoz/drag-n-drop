@@ -17,6 +17,15 @@ struct ShelfToast: Identifiable, Equatable {
     let symbol: String
 }
 
+/// What the intelligence wing indicator is doing right now: a request
+/// is in flight, or one just finished (shown briefly as a check /
+/// warning so the user notices without opening the island).
+enum IntelligenceWingActivity: Equatable, Sendable {
+    case none
+    case working
+    case finished(succeeded: Bool)
+}
+
 /// The data model behind the shelf.
 ///
 /// All mutations happen on the main actor because they build AppKit icons and
@@ -101,6 +110,16 @@ final class ShelfModel: ObservableObject {
     /// start out available instead of silently off.
     @Published private(set) var disabledChatTools: Set<String>
 
+    /// Live intelligence request state for the closed-island wing
+    /// indicator, driven by `ShelfController` from the chat's
+    /// `isResponding` transitions: spinner-ish sparkles while a
+    /// request runs, a brief check/warning right after it finishes.
+    @Published private(set) var intelligenceWingActivity: IntelligenceWingActivity = .none
+
+    /// Whether a tiny completion sound plays when an intelligence
+    /// response finishes. Persisted, off by default.
+    @Published private(set) var intelligenceCompletionSoundEnabled: Bool
+
     // MARK: Closed-island personalization
 
     /// Auto (derived from the notch size) or custom (manual fields) layout.
@@ -156,6 +175,11 @@ final class ShelfModel: ObservableObject {
     private static let dropAreaVisibleKey = "raf.dropAreaVisible.v1"
     private static let intelligenceChatHeightKey = "raf.intelligenceChatHeight.v1"
     private static let disabledChatToolsKey = "raf.chatTools.disabled.v1"
+    private static let intelligenceCompletionSoundKey = "raf.intelligenceCompletionSound.v1"
+    /// One-time migration so existing installs gain the intelligence
+    /// wing widget without losing the widgets they already chose.
+    private static let closedWidgetsIntelligenceMigrationKey =
+        "raf.closedWidgets.intelligenceMigrated.v1"
     /// One-time migration so existing users gain the newer header tools
     /// (drop area / notepad) without losing their other tool choices.
     private static let headerToolsV2MigrationKey = "raf.headerTools.v2Migrated.v1"
@@ -175,6 +199,7 @@ final class ShelfModel: ObservableObject {
     private let defaults: UserDefaults
     private var lastSelectedID: String?
     private var toastTask: Task<Void, Never>?
+    private var intelligenceFinishID = UUID()
 
     /// One removed item together with where it used to sit, so undo can
     /// restore the exact previous order.
@@ -254,11 +279,21 @@ final class ShelfModel: ObservableObject {
         self.disabledChatTools = Set(
             (defaults.stringArray(forKey: Self.disabledChatToolsKey) ?? [])
                 .filter { ChatFolderTools.allToolNames.contains($0) })
+        self.intelligenceCompletionSoundEnabled =
+            defaults.object(forKey: Self.intelligenceCompletionSoundKey) == nil
+            ? false : defaults.bool(forKey: Self.intelligenceCompletionSoundKey)
 
         let storedClosedWidgets = (defaults.stringArray(forKey: Self.closedWidgetsEnabledKey) ?? [])
             .compactMap(ClosedIslandWidget.init(rawValue:))
-        self.closedWidgetsEnabled =
+        var enabledClosedWidgets =
             storedClosedWidgets.isEmpty ? Set(ClosedIslandWidget.allCases) : Set(storedClosedWidgets)
+        if defaults.object(forKey: Self.closedWidgetsIntelligenceMigrationKey) == nil {
+            enabledClosedWidgets.insert(.intelligence)
+            defaults.set(
+                enabledClosedWidgets.map(\.rawValue), forKey: Self.closedWidgetsEnabledKey)
+            defaults.set(true, forKey: Self.closedWidgetsIntelligenceMigrationKey)
+        }
+        self.closedWidgetsEnabled = enabledClosedWidgets
 
         var wings: [ClosedIslandWidget: ClosedIslandWing] = [:]
         for widget in ClosedIslandWidget.allCases {
@@ -487,6 +522,39 @@ final class ShelfModel: ObservableObject {
         defaults.set(next.sorted(), forKey: Self.disabledChatToolsKey)
     }
 
+    func setIntelligenceCompletionSoundEnabled(_ enabled: Bool) {
+        guard intelligenceCompletionSoundEnabled != enabled else { return }
+        intelligenceCompletionSoundEnabled = enabled
+        defaults.set(enabled, forKey: Self.intelligenceCompletionSoundKey)
+    }
+
+    /// A chat request just started processing: the wing indicator
+    /// switches to its working state. Cancels any pending "finished"
+    /// flash from the previous request.
+    func beginIntelligenceRequest() {
+        // Rotating the ID invalidates any pending finished-flash
+        // expiry scheduled by `finishIntelligenceRequest`.
+        intelligenceFinishID = UUID()
+        guard intelligenceWingActivity != .working else { return }
+        intelligenceWingActivity = .working
+    }
+
+    /// A chat request just ended: flash the finished state briefly
+    /// (check on success, warning on failure), then clear back to
+    /// none so the indicator leaves the wing.
+    func finishIntelligenceRequest(succeeded: Bool) {
+        let finishID = UUID()
+        intelligenceFinishID = finishID
+        intelligenceWingActivity = .finished(succeeded: succeeded)
+
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, self.intelligenceFinishID == finishID else { return }
+                self.intelligenceWingActivity = .none
+            }
+        }
+    }
+
     /// Switches the chat backend, loading that backend's stored server
     /// address/model (or its preset) — each backend keeps its own values.
     func setChatBackend(_ newBackend: ChatBackend) {
@@ -690,6 +758,7 @@ final class ShelfModel: ObservableObject {
         (isClosedWidgetEnabled(.items) && hasItems)
             || (isClosedWidgetEnabled(.timer) && hasTimer)
             || (isClosedWidgetEnabled(.music) && hasMusic)
+            || (isClosedWidgetEnabled(.intelligence) && intelligenceWingActivity != .none)
     }
 
     /// Enabled, available widgets for one wing, in the user's order.
@@ -710,6 +779,10 @@ final class ShelfModel: ObservableObject {
             case .items: return hasItems
             case .timer: return hasTimer
             case .music: return hasMusic && showMusicWhenClosed
+            // A request the user just sent is a primary activity: it
+            // opens the peek on its own (like timer/music), unlike
+            // the passive calendar/battery activities below.
+            case .intelligence: return intelligenceWingActivity != .none
             case .calendar: return includeActivities && hasCalendar
             case .battery:
                 return includeActivities && shouldShowClosedBattery(percent: batteryPercent, isCharging: isCharging)

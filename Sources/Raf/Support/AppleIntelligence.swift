@@ -71,6 +71,11 @@ final class IntelligenceChatController: ObservableObject {
     @Published private(set) var conversations: [ChatConversation] = []
     @Published private(set) var activeConversationID: UUID?
     @Published private(set) var isResponding = false
+    /// Outcome of the most recently completed request, recorded
+    /// before `isResponding` flips back to false so observers of the
+    /// transition (the wing indicator, completion sound) can tell a
+    /// real answer from an error bubble.
+    @Published private(set) var lastRequestSucceeded: Bool?
 
     private let store: ChatHistoryStore
     private var sessionStorage: Any?
@@ -269,6 +274,7 @@ final class IntelligenceChatController: ObservableObject {
                     isUser: false, text: "__chat_error__", toolCalls: result.toolCalls)
             )
         }
+        lastRequestSucceeded = result.text != nil
         updated.updatedAt = Date()
         // The user may have switched conversations while waiting; only
         // persist into the same conversation we started from.
@@ -323,6 +329,7 @@ final class IntelligenceChatController: ObservableObject {
                     isUser: false, text: "__chat_error__", toolCalls: result.toolCalls)
             )
         }
+        lastRequestSucceeded = result.text != nil
         updated.updatedAt = Date()
         if activeConversationID == updated.id {
             persist(updated)

@@ -445,6 +445,22 @@ struct AppStrings: Sendable {
 
     var showClosedMusic: String { isTurkish ? "Müziği göster" : "Show music" }
 
+    var showClosedIntelligence: String {
+        isTurkish
+            ? "Intelligence isteğini kanatta göster"
+            : "Show intelligence requests in a wing"
+    }
+
+    var intelligenceCompletionSound: String {
+        isTurkish
+            ? "Yanıt bitince küçük bir ses çal"
+            : "Play a small sound when a response finishes"
+    }
+
+    var intelligenceNotificationsSectionTitle: String {
+        isTurkish ? "Bildirimler" : "Notifications"
+    }
+
     var showClosedCalendar: String {
         isTurkish ? "Sıradaki takvimi göster" : "Show next calendar event"
     }
