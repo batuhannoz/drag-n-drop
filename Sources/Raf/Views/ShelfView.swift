@@ -132,6 +132,8 @@ struct ShelfView: View {
                 islandCatOverlay(
                     width: collapsedWidth,
                     height: collapsedHeight,
+                    leftWingWidth: effectiveLeftWingWidth,
+                    rightWingWidth: effectiveRightWingWidth,
                     notchWidth: model.compactSize.width
                 )
             }
@@ -234,24 +236,31 @@ struct ShelfView: View {
     // MARK: - Collapsed peek
 
     @ViewBuilder
-    private func islandCatOverlay(width: CGFloat, height: CGFloat, notchWidth: CGFloat) -> some View {
-        let wingSpan = max(24, (width - notchWidth) / 2)
+    private func islandCatOverlay(
+        width: CGFloat,
+        height: CGFloat,
+        leftWingWidth: CGFloat,
+        rightWingWidth: CGFloat,
+        notchWidth: CGFloat
+    ) -> some View {
         let catWidth: CGFloat = 22
-        let halfNotch = notchWidth / 2
-        // Map progress 0...1 across the two visible wings, skipping the
-        // physical notch in the middle so the cat enters one side of the
-        // notch and immediately emerges on the other side.
+        let leftSpan = max(20, leftWingWidth)
+        let rightSpan = max(20, rightWingWidth)
+        // Compute xOffset relative to the view center (width / 2), aligned
+        // with the actual leftWingWidth and rightWingWidth around the notch.
+        let notchStartX = leftWingWidth - width / 2
+        let notchEndX = leftWingWidth + notchWidth - width / 2
         let xOffset: CGFloat = {
             let p = islandCat.progress
             if p <= 0.5 {
-                let t = p / 0.5  // 0 -> 1 across left wing
-                let start = -(halfNotch + wingSpan - catWidth / 2)
-                let end = -(halfNotch - catWidth / 2)
+                let t = p / 0.5
+                let start = notchStartX - leftSpan + catWidth / 2
+                let end = notchStartX + catWidth / 2
                 return start + (end - start) * t
             } else {
-                let t = (p - 0.5) / 0.5  // 0 -> 1 across right wing
-                let start = (halfNotch - catWidth / 2)
-                let end = (halfNotch + wingSpan - catWidth / 2)
+                let t = (p - 0.5) / 0.5
+                let start = notchEndX - catWidth / 2
+                let end = notchEndX + rightSpan - catWidth / 2
                 return start + (end - start) * t
             }
         }()
@@ -264,11 +273,11 @@ struct ShelfView: View {
         .offset(x: xOffset)
         .frame(width: width, height: height, alignment: .center)
         .mask {
-            // Hide the cat while behind the physical notch.
+            // Hide the cat while behind the exact physical notch region.
             HStack(spacing: 0) {
-                Rectangle().frame(width: max(0, (width - notchWidth) / 2))
+                Rectangle().frame(width: max(0, leftWingWidth))
                 Color.clear.frame(width: notchWidth)
-                Rectangle().frame(width: max(0, (width - notchWidth) / 2))
+                Rectangle().frame(width: max(0, rightWingWidth))
             }
         }
         .animation(.linear(duration: 0.16), value: islandCat.progress)
