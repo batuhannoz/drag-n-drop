@@ -108,8 +108,8 @@ struct ShelfView: View {
                 collapsedPeekView(
                     leftWidgets: leftWidgets,
                     rightWidgets: rightWidgets,
-                    leftWingWidth: leftWingWidth,
-                    rightWingWidth: rightWingWidth,
+                    leftWingWidth: effectiveLeftWingWidth,
+                    rightWingWidth: effectiveRightWingWidth,
                     leftNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.left,
                     rightNotchInset: ShelfLayout.closedWingNotchInset + mirrorExtras.right,
                     geometry: geometry
