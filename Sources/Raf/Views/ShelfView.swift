@@ -329,7 +329,7 @@ struct ShelfView: View {
 
             case .battery:
                 if let percent = activities.batteryPercent {
-                    let isLow = !activities.isCharging && percent <= model.closedBatteryLowThreshold
+                    let isLow = !activities.isCharging && percent <= model.batteryLowThreshold
                     HStack(spacing: 2) {
                         Image(systemName: batterySymbol(for: percent))
                             .font(.system(size: 10, weight: .semibold))
@@ -496,7 +496,7 @@ struct ShelfView: View {
             else { return }
 
             await MainActor.run {
-                model.addFiles([url])
+                model.add(urls: [url])
             }
         }
     }
