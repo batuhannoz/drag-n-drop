@@ -339,7 +339,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updatePanelSize(animated: true)
+                    // Deferred like the item changes below: the sink
+                    // fires before `selectedIDs` is stored, so a
+                    // synchronous resize would target the previous
+                    // selection-bar height and clip the bar.
+                    self?.resizePanelSoon(animated: true)
                 }
             }
             .store(in: &cancellables)
@@ -641,8 +645,19 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             extendKeepAlive(for: Self.addedItemKeepAlive)
         }
 
-        updatePanelSize(animated: true)
-        syncCollapsedPeekVisibility()
+        // Deferred, like the other height-changing sinks: this sink
+        // fires while `items` still holds the *previous* array, so a
+        // synchronous `updatePanelSize` resized the window to the old
+        // item count. Adding a file (paste button, drop, screenshot,
+        // …) then left the window at the old height while the SwiftUI
+        // island animated taller inside it — the bottom (footer/toast)
+        // was clipped by the window edge until some later resize.
+        // Reading the model one runloop turn later sees the new count
+        // (plus any drop-area reopen from the same `add`), and the
+        // window animation lands in step with the content.
+        resizePanelSoon(animated: true) { [weak self] in
+            self?.syncCollapsedPeekVisibility()
+        }
     }
 
     private var shouldPeekWhenCollapsed: Bool {
@@ -1286,15 +1301,23 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// `@Published` emits before the new value is stored, so reading
     /// the model synchronously inside a sink resizes to the *previous*
     /// height — during a chat-height drag that kept the window one
-    /// step behind the content (visible trembling), and when the drop
+    /// step behind the content (visible trembling), when the drop
     /// area reopened on a drop it left the window short while the
-    /// content expanded (broken animation). One turn later the
-    /// property holds the new value and the resize lands together
+    /// content expanded (broken animation), and when an item was
+    /// added/removed it kept the old item count entirely (the grown
+    /// island clipped at the window's bottom edge). One turn later
+    /// the property holds the new value and the resize lands together
     /// with the SwiftUI layout, before the next frame displays.
-    private func resizePanelSoon(animated: Bool) {
+    /// `afterResize` runs right after, still in that same turn, for
+    /// follow-ups that also read the just-changed model state.
+    private func resizePanelSoon(
+        animated: Bool, afterResize: @escaping @MainActor () -> Void = {}
+    ) {
         DispatchQueue.main.async { [weak self] in
             MainActor.assumeIsolated {
-                self?.updatePanelSize(animated: animated)
+                guard let self else { return }
+                self.updatePanelSize(animated: animated)
+                afterResize()
             }
         }
     }
