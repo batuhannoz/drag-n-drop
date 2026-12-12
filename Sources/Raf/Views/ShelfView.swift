@@ -54,7 +54,21 @@ struct ShelfView: View {
         )
 
         // Presentation mode hides the cat along with the island.
-        let catEnabled = model.closedIslandCatEnabled && !model.isPresentationActive
+        // The intelligence indicator is also a cat, so the roaming
+        // island cat is disabled while it shows: the two must never
+        // be on the island at the same time. (The widget-enabled
+        // half of the check matters: with the indicator widget off,
+        // no indicator cat is rendered and the roamer may stay.)
+        let intelligenceCatActive =
+            model.isClosedWidgetEnabled(.intelligence) && model.intelligenceWingActivity != .none
+        let catEnabled =
+            model.closedIslandCatEnabled && !model.isPresentationActive && !intelligenceCatActive
+        // Render-side twin of the `catEnabled` gate above: `onChange`
+        // only stops the roamer a beat after the activity flips, so
+        // gating the overlay (and the empty-wing width it opens) on
+        // the activity directly in this pass makes two cats in one
+        // frame impossible by construction.
+        let roamingCatVisible = islandCat.isVisible && !intelligenceCatActive
 
         let playingMusic = nowPlaying.items.contains(where: \.state.isPlaying)
         let hasMusicWidget = model.showMusicWhenClosed && playingMusic
@@ -100,16 +114,16 @@ struct ShelfView: View {
             widgetSpacing: geometry.widgetSpacing,
             mirrorExtra: mirrorExtras.right
         )
-        let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty || islandCat.isVisible
+        let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty || roamingCatVisible
         // Identity of the wing icons; a change means a new icon appeared,
         // which wakes a sleeping cat.
         let wingSignature = "\(leftWidgets)|\(rightWidgets)"
         let musicWidgetPresent =
             leftWidgets.contains(.music) || rightWidgets.contains(.music)
         let effectiveLeftWingWidth =
-            leftWingWidth > 0 ? leftWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
+            leftWingWidth > 0 ? leftWingWidth : (roamingCatVisible ? geometry.wingWidth : 0)
         let effectiveRightWingWidth =
-            rightWingWidth > 0 ? rightWingWidth : (islandCat.isVisible ? geometry.wingWidth : 0)
+            rightWingWidth > 0 ? rightWingWidth : (roamingCatVisible ? geometry.wingWidth : 0)
         let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
         // Single island container hugging the actual wings. Its width and
         // offset are both derived from the same effective wing widths in
@@ -155,7 +169,9 @@ struct ShelfView: View {
 
             // The cat walks in front of the wing icons so it stays fully
             // visible crossing a wing that holds the battery/music icon.
-            if islandCat.isVisible {
+            // Never rendered together with the intelligence indicator
+            // cat — see `roamingCatVisible`.
+            if roamingCatVisible {
                 islandCatOverlay(
                     width: islandWidth,
                     height: collapsedHeight,
@@ -210,7 +226,7 @@ struct ShelfView: View {
             islandCat.danceForTesting()
         }
         .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCatPet)) { _ in
-            if islandCat.isVisible {
+            if roamingCatVisible {
                 islandCat.pet()
             } else {
                 islandCat.triggerNow(action: .walking)
