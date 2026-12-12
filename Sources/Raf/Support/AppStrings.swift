@@ -386,6 +386,21 @@ struct AppStrings: Sendable {
         isTurkish ? "Kanat genişliği: \(points) pt" : "Wing width: \(points) pt"
     }
 
+    func wingPaddingText(_ points: Int) -> String {
+        isTurkish ? "Kanat iç boşluğu: \(points) pt" : "Wing inset: \(points) pt"
+    }
+
+    func widgetSpacingText(_ points: Int) -> String {
+        isTurkish ? "Widget aralığı: \(points) pt" : "Widget spacing: \(points) pt"
+    }
+
+    func closedIslandHeightText(_ points: Int) -> String {
+        if points <= 0 {
+            return isTurkish ? "Kapalı ada yüksekliği: Otomatik" : "Closed island height: Auto"
+        }
+        return isTurkish ? "Kapalı ada yüksekliği: \(points) pt" : "Closed island height: \(points) pt"
+    }
+
     var closedActivitiesCanOpenPeek: String {
         isTurkish
             ? "Takvim/pil adayı tek başına açabilsin"

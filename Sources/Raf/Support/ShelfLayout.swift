@@ -122,15 +122,17 @@ enum ShelfLayout {
     static func closedWingWidth(
         widgets: [ClosedIslandWidget],
         minimumWidth: CGFloat,
-        itemCount: Int = 1
+        itemCount: Int = 1,
+        padding: CGFloat = 14,
+        widgetSpacing: CGFloat = 8
     ) -> CGFloat {
         guard !widgets.isEmpty else { return 0 }
 
         let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
-        let spacing = CGFloat(max(0, widgets.count - 1)) * 8
-        // 28 = the wing's horizontal padding (14pt on each side in ShelfView),
-        // so widget content never sits flush against the island's edges.
-        return max(minimumWidth, content + spacing + 28)
+        let spacing = CGFloat(max(0, widgets.count - 1)) * widgetSpacing
+        // `padding` is the wing's horizontal inset on each side, so widget
+        // content never sits flush against the island's edges.
+        return max(minimumWidth, content + spacing + padding * 2)
     }
 
     /// Total closed-island width for the given left/right widget lists.
@@ -139,11 +141,25 @@ enum ShelfLayout {
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
         minimumWingWidth: CGFloat,
-        itemCount: Int = 1
+        itemCount: Int = 1,
+        padding: CGFloat = 14,
+        widgetSpacing: CGFloat = 8
     ) -> CGFloat {
         compactWidth
-            + closedWingWidth(widgets: leftWidgets, minimumWidth: minimumWingWidth, itemCount: itemCount)
-            + closedWingWidth(widgets: rightWidgets, minimumWidth: minimumWingWidth, itemCount: itemCount)
+            + closedWingWidth(
+                widgets: leftWidgets,
+                minimumWidth: minimumWingWidth,
+                itemCount: itemCount,
+                padding: padding,
+                widgetSpacing: widgetSpacing
+            )
+            + closedWingWidth(
+                widgets: rightWidgets,
+                minimumWidth: minimumWingWidth,
+                itemCount: itemCount,
+                padding: padding,
+                widgetSpacing: widgetSpacing
+            )
     }
 
     /// The collapsed bar matches the physical notch when the display has one.

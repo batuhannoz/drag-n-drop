@@ -69,16 +69,21 @@ struct ShelfView: View {
         let leftWingWidth = ShelfLayout.closedWingWidth(
             widgets: leftWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
-            itemCount: model.items.count
+            itemCount: model.items.count,
+            padding: CGFloat(model.closedWingPadding),
+            widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
             minimumWidth: CGFloat(model.closedWingWidth),
-            itemCount: model.items.count
+            itemCount: model.items.count,
+            padding: CGFloat(model.closedWingPadding),
+            widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty
         let collapsedWidth = model.compactSize.width + leftWingWidth + rightWingWidth
         let collapsedOffsetX: CGFloat = (rightWingWidth - leftWingWidth) / 2
+        let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
 
         ZStack(alignment: .top) {
             bubbleBody(
@@ -99,12 +104,12 @@ struct ShelfView: View {
                     leftWingWidth: leftWingWidth,
                     rightWingWidth: rightWingWidth
                 )
-                .frame(width: collapsedWidth, height: model.compactSize.height)
+                .frame(width: collapsedWidth, height: collapsedHeight)
             }
         }
         .frame(
             width: model.isExpanded ? ShelfLayout.expandedWidth : collapsedWidth,
-            height: model.isExpanded ? bubbleHeight : model.compactSize.height,
+            height: model.isExpanded ? bubbleHeight : collapsedHeight,
             alignment: .top
         )
         .background { bubbleBackground }
@@ -203,7 +208,10 @@ struct ShelfView: View {
             closedWing(widgets: leftWidgets, width: leftWingWidth, alignment: .leading)
 
             Color.clear
-                .frame(width: model.compactSize.width, height: model.compactSize.height)
+                .frame(
+                    width: model.compactSize.width,
+                    height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
+                )
 
             closedWing(widgets: rightWidgets, width: rightWingWidth, alignment: .trailing)
         }
@@ -216,7 +224,7 @@ struct ShelfView: View {
         alignment: HorizontalAlignment
     ) -> some View {
         if !widgets.isEmpty {
-            HStack(spacing: 8) {
+            HStack(spacing: CGFloat(model.closedWidgetSpacing)) {
                 if alignment == .trailing { Spacer(minLength: 0) }
 
                 ForEach(widgets, id: \.self) { widget in
@@ -228,8 +236,11 @@ struct ShelfView: View {
             // Padding must come BEFORE the frame: applied after, it would
             // add 12pt outside `width` and the wing would overflow the
             // island, getting clipped by IslandShape on both sides.
-            .padding(.horizontal, 14)
-            .frame(width: width, height: model.compactSize.height)
+            .padding(.horizontal, CGFloat(model.closedWingPadding))
+            .frame(
+                width: width,
+                height: model.closedDisplayHeight(compactHeight: model.compactSize.height)
+            )
         }
     }
 

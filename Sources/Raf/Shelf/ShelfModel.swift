@@ -49,6 +49,9 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var closedWidgetWings: [ClosedIslandWidget: ClosedIslandWing]
     @Published private(set) var closedWidgetOrder: [ClosedIslandWidget]
     @Published private(set) var closedWingWidth: Int
+    @Published private(set) var closedWingPadding: Int
+    @Published private(set) var closedWidgetSpacing: Int
+    @Published private(set) var closedIslandHeight: Int
     @Published private(set) var batteryLowThreshold: Int
     @Published private(set) var batteryOnlyWhenChargingOrLow: Bool
     @Published private(set) var batteryShowPercentText: Bool
@@ -68,6 +71,9 @@ final class ShelfModel: ObservableObject {
     private static let closedWidgetsEnabledKey = "raf.closedWidgets.enabled.v1"
     private static let closedWidgetOrderKey = "raf.closedWidgets.order.v1"
     private static let closedWingWidthKey = "raf.closedWingWidth.v1"
+    private static let closedWingPaddingKey = "raf.closedWingPadding.v1"
+    private static let closedWidgetSpacingKey = "raf.closedWidgetSpacing.v1"
+    private static let closedIslandHeightKey = "raf.closedIslandHeight.v1"
     private static let batteryLowThresholdKey = "raf.batteryThreshold.v1"
     private static let batteryOnlyWhenChargingOrLowKey = "raf.batteryOnlyWhenChargingOrLow.v1"
     private static let batteryShowPercentTextKey = "raf.batteryShowPercentText.v1"
@@ -144,7 +150,16 @@ final class ShelfModel: ObservableObject {
 
         self.closedWingWidth =
             defaults.object(forKey: Self.closedWingWidthKey) == nil
-            ? 54 : min(160, max(36, defaults.integer(forKey: Self.closedWingWidthKey)))
+            ? 54 : min(160, max(0, defaults.integer(forKey: Self.closedWingWidthKey)))
+        self.closedWingPadding =
+            defaults.object(forKey: Self.closedWingPaddingKey) == nil
+            ? 14 : min(28, max(0, defaults.integer(forKey: Self.closedWingPaddingKey)))
+        self.closedWidgetSpacing =
+            defaults.object(forKey: Self.closedWidgetSpacingKey) == nil
+            ? 8 : min(24, max(0, defaults.integer(forKey: Self.closedWidgetSpacingKey)))
+        self.closedIslandHeight =
+            defaults.object(forKey: Self.closedIslandHeightKey) == nil
+            ? 0 : min(96, max(0, defaults.integer(forKey: Self.closedIslandHeightKey)))
         self.batteryLowThreshold =
             defaults.object(forKey: Self.batteryLowThresholdKey) == nil
             ? 20 : min(90, max(5, defaults.integer(forKey: Self.batteryLowThresholdKey)))
@@ -255,10 +270,39 @@ final class ShelfModel: ObservableObject {
     }
 
     func setClosedWingWidth(_ value: Int) {
-        let clamped = min(160, max(36, value))
+        let clamped = min(160, max(0, value))
         guard closedWingWidth != clamped else { return }
         closedWingWidth = clamped
         defaults.set(clamped, forKey: Self.closedWingWidthKey)
+    }
+
+    func setClosedWingPadding(_ value: Int) {
+        let clamped = min(28, max(0, value))
+        guard closedWingPadding != clamped else { return }
+        closedWingPadding = clamped
+        defaults.set(clamped, forKey: Self.closedWingPaddingKey)
+    }
+
+    func setClosedWidgetSpacing(_ value: Int) {
+        let clamped = min(24, max(0, value))
+        guard closedWidgetSpacing != clamped else { return }
+        closedWidgetSpacing = clamped
+        defaults.set(clamped, forKey: Self.closedWidgetSpacingKey)
+    }
+
+    /// 0 means automatic: match the physical notch height.
+    func setClosedIslandHeight(_ value: Int) {
+        let clamped = min(96, max(0, value))
+        guard closedIslandHeight != clamped else { return }
+        closedIslandHeight = clamped
+        defaults.set(clamped, forKey: Self.closedIslandHeightKey)
+    }
+
+    /// Effective height of the collapsed island. A custom height can grow
+    /// the island below the notch but never shrinks it under the notch,
+    /// which would misalign with the physical hardware.
+    func closedDisplayHeight(compactHeight: CGFloat) -> CGFloat {
+        closedIslandHeight > 0 ? max(compactHeight, CGFloat(closedIslandHeight)) : compactHeight
     }
 
     func setBatteryLowThreshold(_ value: Int) {

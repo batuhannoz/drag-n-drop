@@ -229,7 +229,37 @@ struct SettingsView: View {
                         get: { model.closedWingWidth },
                         set: { model.setClosedWingWidth($0) }
                     ),
-                    in: 36...160,
+                    in: 0...160,
+                    step: 2
+                )
+
+                Stepper(
+                    model.strings.wingPaddingText(model.closedWingPadding),
+                    value: Binding(
+                        get: { model.closedWingPadding },
+                        set: { model.setClosedWingPadding($0) }
+                    ),
+                    in: 0...28,
+                    step: 2
+                )
+
+                Stepper(
+                    model.strings.widgetSpacingText(model.closedWidgetSpacing),
+                    value: Binding(
+                        get: { model.closedWidgetSpacing },
+                        set: { model.setClosedWidgetSpacing($0) }
+                    ),
+                    in: 0...24,
+                    step: 2
+                )
+
+                Stepper(
+                    model.strings.closedIslandHeightText(model.closedIslandHeight),
+                    value: Binding(
+                        get: { model.closedIslandHeight },
+                        set: { model.setClosedIslandHeight($0) }
+                    ),
+                    in: 0...96,
                     step: 2
                 )
 

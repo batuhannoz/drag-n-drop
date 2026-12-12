@@ -112,6 +112,25 @@ struct ShelfLayoutTests {
         #expect(width == CGFloat(220 + 55 + 111))
     }
 
+    @Test("Wing padding and widget spacing widen the wing")
+    func wingPaddingAndSpacing() {
+        let tight = ShelfLayout.closedWingWidth(
+            widgets: [.timer, .battery],
+            minimumWidth: 0,
+            padding: 0,
+            widgetSpacing: 0
+        )
+        #expect(tight == CGFloat(31 + 44))
+
+        let roomy = ShelfLayout.closedWingWidth(
+            widgets: [.timer, .battery],
+            minimumWidth: 0,
+            padding: 20,
+            widgetSpacing: 16
+        )
+        #expect(roomy == CGFloat(31 + 44 + 16 + 40))
+    }
+
     @Test("The items wing grows with the number of digits in the shelf count")
     func itemsWingScalesWithDigits() {
         // items content = 20 + 7 per digit; plus 28 padding.

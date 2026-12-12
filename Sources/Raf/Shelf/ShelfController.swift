@@ -374,6 +374,36 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             }
             .store(in: &cancellables)
 
+        model.$closedWingPadding
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedWidgetSpacing
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        model.$closedIslandHeight
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.updatePanelSize(animated: false)
+                    self?.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
         model.$batteryLowThreshold
             .dropFirst()
             .sink { [weak self] _ in
@@ -681,7 +711,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             leftWidgets: closedWidgets(on: .left),
             rightWidgets: closedWidgets(on: .right),
             minimumWingWidth: CGFloat(model.closedWingWidth),
-            itemCount: model.items.count
+            itemCount: model.items.count,
+            padding: CGFloat(model.closedWingPadding),
+            widgetSpacing: CGFloat(model.closedWidgetSpacing)
         )
     }
 

@@ -237,6 +237,9 @@ struct ShelfFeaturesTests {
 
         let model = ShelfModel(defaults: defaults)
         #expect(model.closedWingWidth == 54)
+        #expect(model.closedWingPadding == 14)
+        #expect(model.closedWidgetSpacing == 8)
+        #expect(model.closedIslandHeight == 0)
         #expect(model.batteryLowThreshold == 20)
         #expect(model.batteryOnlyWhenChargingOrLow)
         #expect(model.batteryShowPercentText)
@@ -350,7 +353,9 @@ struct ShelfFeaturesTests {
         #expect(model.closedWing(for: .battery) == .left)
 
         model.setClosedWingWidth(10)
-        #expect(model.closedWingWidth == 36)
+        #expect(model.closedWingWidth == 10)
+        model.setClosedWingWidth(-5)
+        #expect(model.closedWingWidth == 0)
         model.setClosedWingWidth(500)
         #expect(model.closedWingWidth == 160)
 
@@ -359,6 +364,18 @@ struct ShelfFeaturesTests {
 
         model.setCalendarLookaheadMinutes(5)
         #expect(model.calendarLookaheadMinutes == 15)
+
+        model.setClosedWingPadding(100)
+        #expect(model.closedWingPadding == 28)
+        model.setClosedWidgetSpacing(-1)
+        #expect(model.closedWidgetSpacing == 0)
+        model.setClosedIslandHeight(200)
+        #expect(model.closedIslandHeight == 96)
+        #expect(model.closedDisplayHeight(compactHeight: 37) == 96)
+        model.setClosedIslandHeight(20)
+        #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
+        model.setClosedIslandHeight(0)
+        #expect(model.closedDisplayHeight(compactHeight: 37) == 37)
     }
 
     @Test("Update versions compare component by component")
