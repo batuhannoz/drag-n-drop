@@ -703,8 +703,8 @@ struct IntelligenceChatView: View {
         GeometryReader { viewport in
             let viewportFrame = viewport.frame(in: .global)
 
-            ZStack(alignment: .bottomTrailing) {
-                ScrollViewReader { proxy in
+            ScrollViewReader { proxy in
+                ZStack(alignment: .bottomTrailing) {
                     ScrollView {
                         LazyVStack(alignment: .leading, spacing: 6) {
                             ForEach(chat.messages) { message in
@@ -773,25 +773,27 @@ struct IntelligenceChatView: View {
                                 .font(.system(size: 10, weight: .bold))
                                 .foregroundStyle(.white)
                                 .frame(width: 26, height: 26)
-                                .background(Circle().fill(Color.white.opacity(0.14)))
+                                .background(Circle().fill(.ultraThinMaterial))
                                 .overlay {
                                     Circle().strokeBorder(
-                                        Color.white.opacity(0.22), lineWidth: 1)
+                                        Color.white.opacity(0.28), lineWidth: 1)
                                 }
-                                .shadow(color: .black.opacity(0.4), radius: 4, y: 2)
+                                .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
                                 .contentShape(Circle())
                         }
                         .buttonStyle(.plain)
                         .help(strings.chatScrollToBottom)
                         .accessibilityLabel(strings.chatScrollToBottom)
-                        .padding(8)
+                        .padding(.trailing, 10)
+                        .padding(.bottom, 10)
                         .transition(.opacity.combined(with: .move(edge: .bottom)))
                     }
                 }
-            }
-            .animation(.easeInOut(duration: 0.18), value: isNearBottom)
-            .onPreferenceChange(ChatBottomSentinelKey.self) { visible in
-                isNearBottom = visible
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .animation(.easeInOut(duration: 0.18), value: isNearBottom)
+                .onPreferenceChange(ChatBottomSentinelKey.self) { visible in
+                    isNearBottom = visible
+                }
             }
         }
         .frame(maxHeight: .infinity)
