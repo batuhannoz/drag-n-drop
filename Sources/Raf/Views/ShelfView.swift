@@ -223,8 +223,11 @@ struct ShelfView: View {
 
                 if alignment == .leading { Spacer(minLength: 0) }
             }
+            // Padding must come BEFORE the frame: applied after, it would
+            // add 12pt outside `width` and the wing would overflow the
+            // island, getting clipped by IslandShape on both sides.
+            .padding(.horizontal, 8)
             .frame(width: width, height: model.compactSize.height)
-            .padding(.horizontal, 6)
         }
     }
 

@@ -94,22 +94,22 @@ struct ShelfLayoutTests {
 
     @Test("Multiple widgets stretch the wing beyond the minimum width")
     func closedWingWidthStretches() {
-        // timer (52) + battery (62) + 8 spacing + 12 padding = 134
+        // timer (52) + battery (62) + 8 spacing + 16 padding = 138
         let width = ShelfLayout.closedWingWidth(widgets: [.timer, .battery], minimumWidth: 54)
-        #expect(width == 134)
+        #expect(width == 138)
         #expect(width > 54)
     }
 
     @Test("The closed island width sums compact width and both wings")
     func closedIslandWidthSumsWings() {
-        // Left: items (48) + 12 padding = 60. Right: timer + battery = 134.
+        // Left: items (48) + 16 padding = 64. Right: timer + battery = 138.
         let width = ShelfLayout.closedIslandWidth(
             compactWidth: 220,
             leftWidgets: [.items],
             rightWidgets: [.timer, .battery],
             minimumWingWidth: 54
         )
-        #expect(width == CGFloat(220 + 60 + 134))
+        #expect(width == CGFloat(220 + 64 + 138))
     }
 
     @Test("The window grows horizontally when the closed island is wider than the shelf")

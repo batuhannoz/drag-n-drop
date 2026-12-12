@@ -464,6 +464,18 @@ struct AppStrings: Sendable {
         isTurkish ? "Apple Intelligence sohbeti" : "Apple Intelligence chat"
     }
 
+    var intelligenceChatEmptyHint: String {
+        isTurkish
+            ? "Bir şey sor — yanıtlar bu Mac'teki cihaz içi modelden gelir."
+            : "Ask anything — answers come from the on-device model on this Mac."
+    }
+
+    var intelligenceChatSuggestions: [String] {
+        isTurkish
+            ? ["Merhaba!", "Bana bir fikir ver", "Kısa bir özet yaz"]
+            : ["Say hello", "Give me an idea", "Write a short summary"]
+    }
+
     var checkForUpdates: String { isTurkish ? "Güncellemeleri Denetle" : "Check for Updates" }
 
     var updateAvailableTitle: String { isTurkish ? "Yeni Raf sürümü var" : "A new Raf version is available" }

@@ -124,7 +124,8 @@ enum ShelfLayout {
 
         let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth }
         let spacing = CGFloat(max(0, widgets.count - 1)) * 8
-        return max(minimumWidth, content + spacing + 12)
+        // 16 = the wing's horizontal padding (8pt on each side in ShelfView).
+        return max(minimumWidth, content + spacing + 16)
     }
 
     /// Total closed-island width for the given left/right widget lists.
