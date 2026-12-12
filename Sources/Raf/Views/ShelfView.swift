@@ -128,7 +128,7 @@ struct ShelfView: View {
         .background { bubbleBackground }
         .overlay { border }
         .overlay { dropHighlight }
-        .overlay(alignment: .bottom) {
+        .overlay(alignment: .top) {
             if islandCat.isVisible {
                 islandCatOverlay(
                     width: collapsedWidth,

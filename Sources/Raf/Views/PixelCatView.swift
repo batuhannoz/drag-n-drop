@@ -10,25 +10,8 @@ struct PixelCatView: View {
 
     var body: some View {
         HStack(spacing: 3) {
-            if action == .eating {
-                Canvas { context, _ in
-                    let p: CGFloat = 1.5
-                    let fish: [[Int]] = [
-                        [0, 1, 1, 0, 1],
-                        [1, 1, 1, 1, 1],
-                        [0, 1, 1, 0, 1],
-                    ]
-                    for (y, row) in fish.enumerated() {
-                        for (x, cell) in row.enumerated() where cell == 1 {
-                            context.fill(
-                                Path(CGRect(x: CGFloat(x) * p, y: CGFloat(y) * p, width: p, height: p)),
-                                with: .color(.orange)
-                            )
-                        }
-                    }
-                }
-                .frame(width: 8, height: 5)
-                .offset(y: 4)
+            if action == .eating, !facingRight {
+                fishView
             }
 
             Canvas { context, _ in
@@ -48,6 +31,10 @@ struct PixelCatView: View {
             }
             .frame(width: 20, height: 16)
 
+            if action == .eating, facingRight {
+                fishView
+            }
+
             if action == .sleeping {
                 VStack(spacing: -2) {
                     Text(stepPhase ? "Z" : "z")
@@ -63,6 +50,27 @@ struct PixelCatView: View {
                 .offset(y: -4)
             }
         }
+    }
+
+    private var fishView: some View {
+        Canvas { context, _ in
+            let p: CGFloat = 1.5
+            let fish: [[Int]] = [
+                [0, 1, 1, 0, 1],
+                [1, 1, 1, 1, 1],
+                [0, 1, 1, 0, 1],
+            ]
+            for (y, row) in fish.enumerated() {
+                for (x, cell) in row.enumerated() where cell == 1 {
+                    context.fill(
+                        Path(CGRect(x: CGFloat(x) * p, y: CGFloat(y) * p, width: p, height: p)),
+                        with: .color(.orange)
+                    )
+                }
+            }
+        }
+        .frame(width: 8, height: 5)
+        .offset(y: 4)
     }
 
     // 0 = empty, 1 = white fur, 2 = dark eye, 3 = pink nose/ear
