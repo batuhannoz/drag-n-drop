@@ -187,14 +187,14 @@ struct SettingsView: View {
                 )
                 .disabled(!model.isClosedWidgetEnabled(.battery))
 
-                Stepper(
-                    model.strings.batteryThresholdText(model.batteryLowThreshold),
+                NumericFieldRow(
+                    title: model.strings.batteryThresholdTitle,
+                    unit: "%",
+                    range: 5...90,
                     value: Binding(
                         get: { model.batteryLowThreshold },
                         set: { model.setBatteryLowThreshold($0) }
-                    ),
-                    in: 5...90,
-                    step: 5
+                    )
                 )
                 .disabled(
                     !model.isClosedWidgetEnabled(.battery)
@@ -223,44 +223,44 @@ struct SettingsView: View {
                 }
                 .disabled(!model.isClosedWidgetEnabled(.calendar))
 
-                Stepper(
-                    model.strings.wingWidthText(model.closedWingWidth),
+                NumericFieldRow(
+                    title: model.strings.wingWidthTitle,
+                    unit: "pt",
+                    range: 0...160,
                     value: Binding(
                         get: { model.closedWingWidth },
                         set: { model.setClosedWingWidth($0) }
-                    ),
-                    in: 0...160,
-                    step: 2
+                    )
                 )
 
-                Stepper(
-                    model.strings.wingPaddingText(model.closedWingPadding),
+                NumericFieldRow(
+                    title: model.strings.wingOuterInsetTitle,
+                    unit: "pt",
+                    range: 0...28,
                     value: Binding(
                         get: { model.closedWingPadding },
                         set: { model.setClosedWingPadding($0) }
-                    ),
-                    in: 0...28,
-                    step: 2
+                    )
                 )
 
-                Stepper(
-                    model.strings.widgetSpacingText(model.closedWidgetSpacing),
+                NumericFieldRow(
+                    title: model.strings.widgetSpacingTitle,
+                    unit: "pt",
+                    range: 0...24,
                     value: Binding(
                         get: { model.closedWidgetSpacing },
                         set: { model.setClosedWidgetSpacing($0) }
-                    ),
-                    in: 0...24,
-                    step: 2
+                    )
                 )
 
-                Stepper(
-                    model.strings.closedIslandHeightText(model.closedIslandHeight),
+                NumericFieldRow(
+                    title: model.strings.closedIslandHeightTitle,
+                    unit: "pt",
+                    range: 0...96,
                     value: Binding(
                         get: { model.closedIslandHeight },
                         set: { model.setClosedIslandHeight($0) }
-                    ),
-                    in: 0...96,
-                    step: 2
+                    )
                 )
 
                 Text(model.strings.closedIslandNeedsPeekHint)
@@ -345,5 +345,51 @@ struct SettingsView: View {
 
     private var multiMonitorBinding: Binding<MultiMonitorBehavior> {
         Binding(get: { model.multiMonitorBehavior }, set: { model.setMultiMonitorBehavior($0) })
+    }
+}
+
+/// Numeric setting you type a value into (negatives accepted and clamped
+/// to the allowed range) instead of using stepper arrows.
+private struct NumericFieldRow: View {
+    let title: String
+    let unit: String
+    let range: ClosedRange<Int>
+    @Binding var value: Int
+
+    @State private var text = ""
+    @FocusState private var focused: Bool
+
+    var body: some View {
+        HStack {
+            Text(title)
+
+            Spacer(minLength: 12)
+
+            TextField("", text: $text)
+                .textFieldStyle(.roundedBorder)
+                .multilineTextAlignment(.trailing)
+                .font(.system(size: 12))
+                .frame(width: 76)
+                .focused($focused)
+                .onSubmit(commit)
+                .onChange(of: focused) { _, isFocused in
+                    if !isFocused { commit() }
+                }
+
+            Text(unit)
+                .font(.system(size: 11))
+                .foregroundStyle(.secondary)
+        }
+        .onAppear { text = String(value) }
+        .onChange(of: value) { _, newValue in
+            if !focused { text = String(newValue) }
+        }
+    }
+
+    private func commit() {
+        let parsed = Int(text.trimmingCharacters(in: .whitespaces)) ?? value
+        let clamped = min(range.upperBound, max(range.lowerBound, parsed))
+        value = clamped
+        text = String(clamped)
     }
 }

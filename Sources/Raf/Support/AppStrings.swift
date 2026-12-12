@@ -386,6 +386,26 @@ struct AppStrings: Sendable {
         isTurkish ? "Kanat genişliği: \(points) pt" : "Wing width: \(points) pt"
     }
 
+    var batteryThresholdTitle: String {
+        isTurkish ? "Pil eşiği" : "Battery threshold"
+    }
+
+    var wingWidthTitle: String {
+        isTurkish ? "Kanat genişliği" : "Wing width"
+    }
+
+    var wingOuterInsetTitle: String {
+        isTurkish ? "Kanat dış boşluğu" : "Wing outer inset"
+    }
+
+    var widgetSpacingTitle: String {
+        isTurkish ? "Widget aralığı" : "Widget spacing"
+    }
+
+    var closedIslandHeightTitle: String {
+        isTurkish ? "Kapalı ada yüksekliği (0 = Otomatik)" : "Closed island height (0 = Auto)"
+    }
+
     func wingPaddingText(_ points: Int) -> String {
         isTurkish ? "Kanat dış boşluğu: \(points) pt" : "Wing outer inset: \(points) pt"
     }
