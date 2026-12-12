@@ -1062,7 +1062,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// Same synchronous-resize pattern as `toggleClipboardHistory`.
     private func toggleIntelligenceChat() {
         model.isIntelligenceChatVisible.toggle()
-        updatePanelSize(animated: true)
+        updatePanelSize(animated: false)
     }
 
     private func toggleMediaBar() {
