@@ -532,10 +532,15 @@ struct ShelfFeaturesTests {
         #expect(model.isClosedWidgetEnabled(.intelligence))
         #expect(model.intelligenceWingActivity == .none)
         #expect(!model.intelligenceCompletionSoundEnabled)
-        // Wide enough for the indicator cat at its widest (the
-        // celebrating hearts plus outcome badge), so the wing never
-        // clips them.
-        #expect(ClosedIslandWidget.intelligence.contentWidth == 56)
+        // Sized to the cat form actually drawn: yarn-only while
+        // working, hearts when celebrating, asleep when failed.
+        #expect(ClosedIslandWidget.intelligence.contentWidth(itemCount: 0, intelligenceActivity: .working) == 29)
+        #expect(
+            ClosedIslandWidget.intelligence.contentWidth(itemCount: 0, intelligenceActivity: .finished(succeeded: true))
+                == 44)
+        #expect(
+            ClosedIslandWidget.intelligence.contentWidth(
+                itemCount: 0, intelligenceActivity: .finished(succeeded: false)) == 30)
     }
 
     @Test("Battery only shows while charging or at/below the threshold by default")
@@ -620,7 +625,7 @@ struct ShelfFeaturesTests {
         #expect(!model.isClosedWidgetEnabled(.timer))
     }
 
-    @Test("Intelligence wing activity tracks requests, holds finished until opened, and persists its sound toggle")
+    @Test("Intelligence wing activity tracks requests, flashes, clears, and persists its sound toggle")
     @MainActor
     func intelligenceWingActivity() async throws {
         let suiteName = "raf.test.\(UUID().uuidString)"
@@ -657,7 +662,7 @@ struct ShelfFeaturesTests {
         #expect(model.intelligenceWingActivity == .working)
         #expect(leftWidgets() == [.intelligence])
 
-        // Finished is held in the wing, success and failure alike...
+        // Finished flashes, success and failure alike...
         model.finishIntelligenceRequest(succeeded: true)
         #expect(model.intelligenceWingActivity == .finished(succeeded: true))
         #expect(leftWidgets() == [.intelligence])
@@ -665,22 +670,15 @@ struct ShelfFeaturesTests {
         model.finishIntelligenceRequest(succeeded: false)
         #expect(model.intelligenceWingActivity == .finished(succeeded: false))
 
-        // ...indefinitely: no timed expiry clears it...
-        try await Task.sleep(for: .milliseconds(1_600))
-        #expect(model.intelligenceWingActivity == .finished(succeeded: false))
-        #expect(leftWidgets() == [.intelligence])
-
-        // ...until the popup is opened (clearing is a no-op while
-        // working, so an in-flight request is never interrupted).
-        model.clearFinishedIntelligenceActivity()
+        // ...then clears so the indicator leaves the wing. Poll in
+        // short turns so the main-queue expiry gets to run.
+        for _ in 0..<30 where model.intelligenceWingActivity != .none {
+            try await Task.sleep(for: .milliseconds(100))
+        }
         #expect(model.intelligenceWingActivity == .none)
         #expect(leftWidgets().isEmpty)
 
-        model.beginIntelligenceRequest()
-        model.clearFinishedIntelligenceActivity()
-        #expect(model.intelligenceWingActivity == .working)
-
-        // A new request replaces a held finished state.
+        // A new request cancels a pending flash.
         model.finishIntelligenceRequest(succeeded: true)
         model.beginIntelligenceRequest()
         #expect(model.intelligenceWingActivity == .working)

@@ -237,11 +237,19 @@ enum ShelfLayout {
         itemCount: Int = 1,
         padding: CGFloat = 0,
         widgetSpacing: CGFloat = 8,
-        mirrorExtra: CGFloat = 0
+        mirrorExtra: CGFloat = 0,
+        intelligenceActivity: IntelligenceWingActivity = .none,
+        batteryShowsPercent: Bool = true
     ) -> CGFloat {
         guard !widgets.isEmpty else { return 0 }
 
-        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
+        let content = widgets.reduce(CGFloat(0)) {
+            $0
+                + $1.contentWidth(
+                    itemCount: itemCount,
+                    intelligenceActivity: intelligenceActivity,
+                    batteryShowsPercent: batteryShowsPercent)
+        }
         let spacing = CGFloat(max(0, widgets.count - 1)) * widgetSpacing
         return max(minimumWidth, content + spacing + padding + closedWingNotchInset + mirrorExtra)
     }
@@ -250,11 +258,19 @@ enum ShelfLayout {
     static func closedWingGroupWidth(
         widgets: [ClosedIslandWidget],
         itemCount: Int = 1,
-        widgetSpacing: CGFloat = 8
+        widgetSpacing: CGFloat = 8,
+        intelligenceActivity: IntelligenceWingActivity = .none,
+        batteryShowsPercent: Bool = true
     ) -> CGFloat {
         guard !widgets.isEmpty else { return 0 }
 
-        let content = widgets.reduce(CGFloat(0)) { $0 + $1.contentWidth(itemCount: itemCount) }
+        let content = widgets.reduce(CGFloat(0)) {
+            $0
+                + $1.contentWidth(
+                    itemCount: itemCount,
+                    intelligenceActivity: intelligenceActivity,
+                    batteryShowsPercent: batteryShowsPercent)
+        }
         return content + CGFloat(widgets.count - 1) * widgetSpacing
     }
 
@@ -266,20 +282,24 @@ enum ShelfLayout {
         leftWidgets: [ClosedIslandWidget],
         rightWidgets: [ClosedIslandWidget],
         itemCount: Int = 1,
-        widgetSpacing: CGFloat = 8
+        widgetSpacing: CGFloat = 8,
+        intelligenceActivity: IntelligenceWingActivity = .none,
+        batteryShowsPercent: Bool = true
     ) -> (left: CGFloat, right: CGFloat) {
         guard !leftWidgets.isEmpty, !rightWidgets.isEmpty else { return (0, 0) }
 
         let left = closedWingGroupWidth(
             widgets: leftWidgets,
             itemCount: itemCount,
-            widgetSpacing: widgetSpacing
-        )
+            widgetSpacing: widgetSpacing,
+            intelligenceActivity: intelligenceActivity,
+            batteryShowsPercent: batteryShowsPercent)
         let right = closedWingGroupWidth(
             widgets: rightWidgets,
             itemCount: itemCount,
-            widgetSpacing: widgetSpacing
-        )
+            widgetSpacing: widgetSpacing,
+            intelligenceActivity: intelligenceActivity,
+            batteryShowsPercent: batteryShowsPercent)
         return (max(0, (right - left) / 2), max(0, (left - right) / 2))
     }
 
@@ -298,14 +318,17 @@ enum ShelfLayout {
         minimumWingWidth: CGFloat,
         itemCount: Int = 1,
         padding: CGFloat = 0,
-        widgetSpacing: CGFloat = 8
+        widgetSpacing: CGFloat = 8,
+        intelligenceActivity: IntelligenceWingActivity = .none,
+        batteryShowsPercent: Bool = true
     ) -> CGFloat {
         let mirror = closedWingMirrorExtras(
             leftWidgets: leftWidgets,
             rightWidgets: rightWidgets,
             itemCount: itemCount,
-            widgetSpacing: widgetSpacing
-        )
+            widgetSpacing: widgetSpacing,
+            intelligenceActivity: intelligenceActivity,
+            batteryShowsPercent: batteryShowsPercent)
         return compactWidth
             + closedWingWidth(
                 widgets: leftWidgets,
@@ -313,16 +336,18 @@ enum ShelfLayout {
                 itemCount: itemCount,
                 padding: padding,
                 widgetSpacing: widgetSpacing,
-                mirrorExtra: mirror.left
-            )
+                mirrorExtra: mirror.left,
+                intelligenceActivity: intelligenceActivity,
+                batteryShowsPercent: batteryShowsPercent)
             + closedWingWidth(
                 widgets: rightWidgets,
                 minimumWidth: minimumWingWidth,
                 itemCount: itemCount,
                 padding: padding,
                 widgetSpacing: widgetSpacing,
-                mirrorExtra: mirror.right
-            )
+                mirrorExtra: mirror.right,
+                intelligenceActivity: intelligenceActivity,
+                batteryShowsPercent: batteryShowsPercent)
     }
 
     /// The collapsed bar matches the physical notch when the display has one.

@@ -201,16 +201,17 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     /// Approximate rendered width of this widget's content inside a wing.
     /// Kept close to the actual glyph widths (plus a small safety margin)
     /// so the closed island extends only as far beyond the notch as the
-    /// content really needs; the wing adds its 16pt-per-side padding and
-    /// the user's minimum wing width on top of this.
+    /// content really needs; the wing adds the outer inset and the notch
+    /// inset (and the user's minimum wing width) on top of this.
     var contentWidth: CGFloat {
         switch self {
         case .items: return 27
         case .timer: return 31
         case .music: return 20
-        // The mini indicator cat plus, at their widest, its floating
-        // hearts and outcome badge when a finished request is held.
-        case .intelligence: return 56
+        // The widest form of the mini indicator cat: its floating
+        // hearts while celebrating a finished request. The narrower
+        // working/sleeping forms are sized per activity below.
+        case .intelligence: return 44
         case .calendar: return 46
         case .battery: return 44
         }
@@ -218,14 +219,41 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
 
     /// Content width taking the shelf item count into account: the count
     /// label grows by one digit at a time, so a one-item shelf needs a
-    /// much narrower wing than a 100-item one.
-    func contentWidth(itemCount: Int) -> CGFloat {
-        guard self == .items else { return contentWidth }
-        // Measured: tray icon 16pt + 4pt spacing + ~7pt per digit.
-        // Widget content uses fixedSize, so a small underestimate cannot
-        // truncate the count — it only eats into the wing padding.
-        let digits = max(1, String(max(0, itemCount)).count)
-        return 20 + CGFloat(digits) * 7
+    /// much narrower wing than a 100-item one. The intelligence cat and
+    /// the battery icon also size per their current form (yarn-only
+    /// while working, hearts when celebrating, asleep when failed; the
+    /// battery percent label only when the user shows it), so the wings
+    /// never reserve space for content that is not being drawn — extra
+    /// reserved width would shift the mirror centering of both wings.
+    func contentWidth(
+        itemCount: Int,
+        intelligenceActivity: IntelligenceWingActivity = .none,
+        batteryShowsPercent: Bool = true
+    ) -> CGFloat {
+        switch self {
+        case .items:
+            // Measured: tray icon 16pt + 4pt spacing + ~7pt per digit.
+            // Widget content uses fixedSize, so a small underestimate cannot
+            // truncate the count — it only eats into the wing padding.
+            let digits = max(1, String(max(0, itemCount)).count)
+            return 20 + CGFloat(digits) * 7
+        case .intelligence:
+            switch intelligenceActivity {
+            case .working:
+                // Cat (20) + spacing (3) + yarn ball (6).
+                return 29
+            case .finished(false):
+                // Cat (20) + spacing (3) + Zzz (~7).
+                return 30
+            case .finished(true), .none:
+                return contentWidth
+            }
+        case .battery:
+            // Icon + "100%" with the label; the icon alone without it.
+            return batteryShowsPercent ? contentWidth : 22
+        default:
+            return contentWidth
+        }
     }
 
     func title(strings: AppStrings) -> String {

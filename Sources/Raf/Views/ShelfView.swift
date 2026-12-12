@@ -96,7 +96,9 @@ struct ShelfView: View {
             leftWidgets: leftWidgets,
             rightWidgets: rightWidgets,
             itemCount: model.items.count,
-            widgetSpacing: geometry.widgetSpacing
+            widgetSpacing: geometry.widgetSpacing,
+            intelligenceActivity: model.intelligenceWingActivity,
+            batteryShowsPercent: model.batteryShowPercentText
         )
         let leftWingWidth = ShelfLayout.closedWingWidth(
             widgets: leftWidgets,
@@ -104,7 +106,9 @@ struct ShelfView: View {
             itemCount: model.items.count,
             padding: geometry.outerInset,
             widgetSpacing: geometry.widgetSpacing,
-            mirrorExtra: mirrorExtras.left
+            mirrorExtra: mirrorExtras.left,
+            intelligenceActivity: model.intelligenceWingActivity,
+            batteryShowsPercent: model.batteryShowPercentText
         )
         let rightWingWidth = ShelfLayout.closedWingWidth(
             widgets: rightWidgets,
@@ -112,7 +116,9 @@ struct ShelfView: View {
             itemCount: model.items.count,
             padding: geometry.outerInset,
             widgetSpacing: geometry.widgetSpacing,
-            mirrorExtra: mirrorExtras.right
+            mirrorExtra: mirrorExtras.right,
+            intelligenceActivity: model.intelligenceWingActivity,
+            batteryShowsPercent: model.batteryShowPercentText
         )
         let peekActive = !leftWidgets.isEmpty || !rightWidgets.isEmpty || roamingCatVisible
         // Identity of the wing icons; a change means a new icon appeared,

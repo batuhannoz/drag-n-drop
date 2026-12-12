@@ -660,11 +660,10 @@ struct PixelCatView: View {
 
 /// Mini version of the island cat used as the intelligence wing
 /// indicator. While a request works it does nothing but bat its
-/// yarn ball. When one finishes it celebrates with hearts, happy
-/// hops, and a green check badge (success) or curls up asleep with
-/// an orange warning badge (failure) — held until the user next
-/// opens the popup. Uses the user's own fur color and outfit,
-/// facing the notch from whichever wing it is in.
+/// yarn ball. When one finishes it celebrates briefly with hearts
+/// and happy face, or curls up asleep when a request fails. Uses
+/// the user's own fur color and outfit, facing the notch from
+/// whichever wing it is in.
 struct IntelligenceCatIndicatorView: View {
     let activity: IntelligenceWingActivity
     let facingRight: Bool
@@ -678,11 +677,6 @@ struct IntelligenceCatIndicatorView: View {
         return false
     }
 
-    private var isFailed: Bool {
-        if case .finished(false) = activity { return true }
-        return false
-    }
-
     private var action: IslandCatController.Action {
         switch activity {
         case .working:
@@ -690,8 +684,7 @@ struct IntelligenceCatIndicatorView: View {
             return .playing
         case .finished(true):
             // The loved pose (happy face + hearts) overrides the
-            // grooming grid; the green check badge beside it makes
-            // the success unmistakable.
+            // grooming grid, so the cat beams for a moment.
             return .grooming
         case .finished(false):
             // Fell asleep on the job.
@@ -721,42 +714,20 @@ struct IntelligenceCatIndicatorView: View {
         }
     }
 
-    /// Green check / orange warning badge beside the finished cat.
-    private func finishedBadge(symbol: String, color: Color) -> some View {
-        Image(systemName: symbol)
-            .font(.system(size: 11, weight: .semibold))
-            .foregroundStyle(color)
-            .symbolEffect(.bounce, value: activity)
-            .symbolEffect(.pulse, options: .repeating)
-    }
-
     var body: some View {
         Group {
             if activity == .none {
                 EmptyView()
             } else {
-                HStack(spacing: 3) {
-                    PixelCatView(
-                        action: action,
-                        stepPhase: stepPhase,
-                        facingRight: facingRight,
-                        fur: fur,
-                        outfit: outfit,
-                        loved: isCelebrating,
-                        ambientEnabled: false
-                    )
-
-                    // The outcome badge: a green check the moment a
-                    // request succeeds (no guesswork from the hearts
-                    // alone), an orange warning when one fails. It
-                    // bounces in on arrival and keeps a gentle
-                    // pulse while the finished state is held.
-                    if isCelebrating {
-                        finishedBadge(symbol: "checkmark.circle.fill", color: .green)
-                    } else if isFailed {
-                        finishedBadge(symbol: "exclamationmark.circle.fill", color: .orange)
-                    }
-                }
+                PixelCatView(
+                    action: action,
+                    stepPhase: stepPhase,
+                    facingRight: facingRight,
+                    fur: fur,
+                    outfit: outfit,
+                    loved: isCelebrating,
+                    ambientEnabled: false
+                )
                 // Little celebration hops while the hearts bob.
                 .offset(y: isCelebrating && stepPhase ? -3 : 0)
                 .animation(.spring(response: 0.28, dampingFraction: 0.55), value: stepPhase)
