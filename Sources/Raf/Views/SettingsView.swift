@@ -120,6 +120,46 @@ struct SettingsView: View {
                 Text(model.strings.layoutCustomDescription)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)
+
+                NumericFieldRow(
+                    title: model.strings.wingWidthTitle,
+                    unit: "pt",
+                    range: 0...160,
+                    value: Binding(
+                        get: { model.closedWingWidth },
+                        set: { model.setClosedWingWidth($0) }
+                    )
+                )
+
+                NumericFieldRow(
+                    title: model.strings.wingOuterInsetTitle,
+                    unit: "pt",
+                    range: 0...28,
+                    value: Binding(
+                        get: { model.closedWingPadding },
+                        set: { model.setClosedWingPadding($0) }
+                    )
+                )
+
+                NumericFieldRow(
+                    title: model.strings.widgetSpacingTitle,
+                    unit: "pt",
+                    range: 0...24,
+                    value: Binding(
+                        get: { model.closedWidgetSpacing },
+                        set: { model.setClosedWidgetSpacing($0) }
+                    )
+                )
+
+                NumericFieldRow(
+                    title: model.strings.closedIslandHeightTitle,
+                    unit: "pt",
+                    range: 0...96,
+                    value: Binding(
+                        get: { model.closedIslandHeight },
+                        set: { model.setClosedIslandHeight($0) }
+                    )
+                )
             }
         }
         .formStyle(.grouped)
@@ -150,18 +190,6 @@ struct SettingsView: View {
             )
 
             Section(model.strings.closedIslandSettingsTitle) {
-                Picker(model.strings.layoutModeTitle, selection: layoutModeBinding) {
-                    Text(model.strings.layoutAuto).tag(ClosedIslandLayoutMode.auto)
-                    Text(model.strings.layoutCustom).tag(ClosedIslandLayoutMode.custom)
-                }
-                .pickerStyle(.segmented)
-
-                if model.closedIslandLayoutMode == .auto {
-                    Text(model.strings.layoutAutoLockedHint)
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                }
-
                 ForEach(Array(model.closedWidgetOrder.enumerated()), id: \.element) { index, widget in
                     let isEnabled = model.isClosedWidgetEnabled(widget)
 
@@ -261,50 +289,6 @@ struct SettingsView: View {
                     }
                 }
                 .disabled(!model.isClosedWidgetEnabled(.calendar))
-
-                NumericFieldRow(
-                    title: model.strings.wingWidthTitle,
-                    unit: "pt",
-                    range: 0...160,
-                    value: Binding(
-                        get: { model.closedWingWidth },
-                        set: { model.setClosedWingWidth($0) }
-                    )
-                )
-                .disabled(model.closedIslandLayoutMode == .auto)
-
-                NumericFieldRow(
-                    title: model.strings.wingOuterInsetTitle,
-                    unit: "pt",
-                    range: 0...28,
-                    value: Binding(
-                        get: { model.closedWingPadding },
-                        set: { model.setClosedWingPadding($0) }
-                    )
-                )
-                .disabled(model.closedIslandLayoutMode == .auto)
-
-                NumericFieldRow(
-                    title: model.strings.widgetSpacingTitle,
-                    unit: "pt",
-                    range: 0...24,
-                    value: Binding(
-                        get: { model.closedWidgetSpacing },
-                        set: { model.setClosedWidgetSpacing($0) }
-                    )
-                )
-                .disabled(model.closedIslandLayoutMode == .auto)
-
-                NumericFieldRow(
-                    title: model.strings.closedIslandHeightTitle,
-                    unit: "pt",
-                    range: 0...96,
-                    value: Binding(
-                        get: { model.closedIslandHeight },
-                        set: { model.setClosedIslandHeight($0) }
-                    )
-                )
-                .disabled(model.closedIslandLayoutMode == .auto)
 
                 Text(model.strings.closedIslandNeedsPeekHint)
                     .font(.system(size: 11))
