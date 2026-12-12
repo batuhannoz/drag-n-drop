@@ -23,7 +23,7 @@ struct ChatToolCallRecord: Identifiable, Codable, Equatable, Sendable {
             let object = try? JSONSerialization.jsonObject(with: data) as? [String: Any]
         else { return "" }
 
-        for key in ["path", "query", "pattern"] {
+        for key in ["path", "query", "pattern", "name", "url", "title"] {
             if let value = object[key] as? String, !value.isEmpty {
                 return "\(key) = \(value)"
             }
@@ -88,9 +88,11 @@ enum ChatFolderTools {
 
     // MARK: - Definitions (for local/OpenAI-compatible backends)
 
+    /// Every tool the model can call: the folder-research set above
+    /// plus the computer set (`ChatComputerTools`).
     static func definitions() -> [[String: Any]] {
         let allSchemas = schemas()
-        return toolNames.map { name in
+        let folderDefinitions = toolNames.map { name in
             [
                 "type": "function",
                 "function": [
@@ -100,6 +102,7 @@ enum ChatFolderTools {
                 ] as [String: Any],
             ]
         }
+        return folderDefinitions + ChatComputerTools.definitions()
     }
 
     static let descriptions: [String: String] = [
@@ -151,6 +154,12 @@ enum ChatFolderTools {
         argumentsJSON: String,
         allowedRoots: [String]
     ) async -> (result: String, isError: Bool) {
+        // Computer tools need no attached folder; route them to their
+        // own executor (same recorder bookkeeping in the caller).
+        if ChatComputerTools.toolNames.contains(name) {
+            return await ChatComputerTools.execute(name: name, argumentsJSON: argumentsJSON)
+        }
+
         let arguments = parseArguments(argumentsJSON)
 
         switch name {

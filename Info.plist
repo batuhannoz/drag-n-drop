@@ -32,6 +32,10 @@
 	<string>Raf, kapalı adada sıradaki etkinliği göstermek için takvimine bakar.</string>
 	<key>NSCalendarsUsageDescription</key>
 	<string>Raf, kapalı adada sıradaki etkinliği göstermek için takvimine bakar.</string>
+	<key>NSRemindersFullAccessUsageDescription</key>
+	<string>Raf, sohbetteki modelin hatırlatmalarını listeleyebilmesi için hatırlatmalarına bakar.</string>
+	<key>NSRemindersUsageDescription</key>
+	<string>Raf, sohbetteki modelin hatırlatmalarını listeleyebilmesi için hatırlatmalarına bakar.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

@@ -174,6 +174,10 @@ enum LocalLLMClient {
         guard let model = await resolvedModel(configuration: configuration) else { return nil }
 
         var system = systemPrompt
+        system += """
+
+            You also have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing.
+            """
         if !folderRoots.isEmpty {
             system += """
 

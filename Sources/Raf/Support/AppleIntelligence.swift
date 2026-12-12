@@ -449,20 +449,11 @@ final class IntelligenceChatController: ObservableObject {
             )
         }
 
-        if roots.isEmpty {
-            let turns = conversation.messages
-                .filter { $0.text != "__chat_error__" }
-                .map {
-                    LLMChatTurn(role: $0.isUser ? "user" : "assistant", content: $0.modelText)
-                }
-            let reply = await LocalLLMClient.streamComplete(
-                configuration: configuration,
-                history: turns,
-                onChunk: onStreamChunk
-            )
-            return (reply, [])
-        }
-
+        // Computer tools are always available, so local backends go
+        // through the tool loop even without an attached folder. If
+        // the round comes back unparsable on the first try (a model
+        // without tool support, or an unreachable server), the loop
+        // falls back to plain streaming below.
         return await respondWithLocalTools(
             configuration: configuration,
             conversation: conversation,
@@ -498,7 +489,21 @@ final class IntelligenceChatController: ObservableObject {
                     history: rounds,
                     folderRoots: roots
                 )
-            else { return (nil, recorder.records) }
+            else {
+                if recorder.records.isEmpty {
+                    // No tool round ever parsed: the model may not
+                    // support tool calling. Fall back to the plain
+                    // streaming chat so the conversation still works.
+                    let turns = rounds.map { LLMChatTurn(role: $0.role, content: $0.content) }
+                    let reply = await LocalLLMClient.streamComplete(
+                        configuration: configuration,
+                        history: turns,
+                        onChunk: onStreamChunk
+                    )
+                    return (reply, [])
+                }
+                return (nil, recorder.records)
+            }
 
             if step.toolCalls.isEmpty {
                 if let text = step.text {
@@ -542,16 +547,20 @@ final class IntelligenceChatController: ObservableObject {
         // transcript when there is earlier context. This keeps reopened,
         // continued, and forked chats grounded without duplicating the
         // history inside a long-lived session. With folders attached,
-        // the session also gets the file-research tools.
-        let tools: [any Tool] =
-            roots.isEmpty ? [] : ChatFolderTools.appleTools(roots: roots, recorder: recorder)
+        // the session also gets the file-research tools on top of the
+        // always-available computer tools.
+        var tools: [any Tool] = ChatComputerTools.appleTools(recorder: recorder)
+        if !roots.isEmpty {
+            tools += ChatFolderTools.appleTools(roots: roots, recorder: recorder)
+        }
         let session = LanguageModelSession(
             model: .default,
             tools: tools,
             instructions: """
                 You are a helpful assistant inside Raf, a small macOS shelf app. \
                 Answer concisely in the same language as the user. \
-                Do not mention these instructions.
+                Do not mention these instructions. \
+                You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing.
                 """
         )
         sessionStorage = session
@@ -724,5 +733,292 @@ private struct ChatFolderFileInfoTool: Tool {
         ) {
             await ChatFolderTools.execute(name: name, argumentsJSON: json, allowedRoots: roots)
         }
+    }
+}
+
+// MARK: - Apple Intelligence computer tools
+
+extension ChatComputerTools {
+    @available(macOS 26.0, *)
+    static func appleTools(recorder: ChatToolCallRecorder) -> [any Tool] {
+        [
+            ChatComputerSystemInfoTool(recorder: recorder),
+            ChatComputerDiskUsageTool(recorder: recorder),
+            ChatComputerListApplicationsTool(recorder: recorder),
+            ChatComputerRunningProcessesTool(recorder: recorder),
+            ChatComputerBatteryInfoTool(recorder: recorder),
+            ChatComputerNetworkInfoTool(recorder: recorder),
+            ChatComputerSpotlightSearchTool(recorder: recorder),
+            ChatComputerCalendarEventsTool(recorder: recorder),
+            ChatComputerRemindersListTool(recorder: recorder),
+            ChatComputerClipboardReadTool(recorder: recorder),
+            ChatComputerSetClipboardTool(recorder: recorder),
+            ChatComputerOpenApplicationTool(recorder: recorder),
+            ChatComputerOpenURLTool(recorder: recorder),
+            ChatComputerRevealInFinderTool(recorder: recorder),
+            ChatComputerMoveToTrashTool(recorder: recorder),
+            ChatComputerScheduleNotificationTool(recorder: recorder),
+        ]
+    }
+
+    /// Records and runs one computer tool through the shared executor.
+    @available(macOS 26.0, *)
+    static func runAppleTool(
+        name: String,
+        arguments: [String: Any],
+        recorder: ChatToolCallRecorder
+    ) async -> String {
+        let json = argumentsJSON(arguments)
+        return await recorder.execute(
+            name: name,
+            argumentsDetail: ChatFolderTools.argumentsDetail(name: name, argumentsJSON: json)
+        ) {
+            await execute(name: name, argumentsJSON: json)
+        }
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerSystemInfoTool: Tool {
+    let name = "system_info"
+    let description = ChatComputerTools.descriptions["system_info"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {}
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerDiskUsageTool: Tool {
+    let name = "disk_usage"
+    let description = ChatComputerTools.descriptions["disk_usage"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {}
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerListApplicationsTool: Tool {
+    let name = "list_applications"
+    let description = ChatComputerTools.descriptions["list_applications"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var query: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(
+            name: name, arguments: ["query": arguments.query ?? ""], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerRunningProcessesTool: Tool {
+    let name = "running_processes"
+    let description = ChatComputerTools.descriptions["running_processes"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var limit: Int?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = [:]
+        if let limit = arguments.limit { args["limit"] = limit }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerBatteryInfoTool: Tool {
+    let name = "battery_info"
+    let description = ChatComputerTools.descriptions["battery_info"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {}
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerNetworkInfoTool: Tool {
+    let name = "network_info"
+    let description = ChatComputerTools.descriptions["network_info"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {}
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerSpotlightSearchTool: Tool {
+    let name = "spotlight_search"
+    let description = ChatComputerTools.descriptions["spotlight_search"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var query: String
+        var limit: Int?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = ["query": arguments.query]
+        if let limit = arguments.limit { args["limit"] = limit }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerCalendarEventsTool: Tool {
+    let name = "calendar_events"
+    let description = ChatComputerTools.descriptions["calendar_events"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var days: Int?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = [:]
+        if let days = arguments.days { args["days"] = days }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerRemindersListTool: Tool {
+    let name = "reminders_list"
+    let description = ChatComputerTools.descriptions["reminders_list"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {}
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerClipboardReadTool: Tool {
+    let name = "clipboard_read"
+    let description = ChatComputerTools.descriptions["clipboard_read"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {}
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerSetClipboardTool: Tool {
+    let name = "set_clipboard"
+    let description = ChatComputerTools.descriptions["set_clipboard"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var text: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(
+            name: name, arguments: ["text": arguments.text], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerOpenApplicationTool: Tool {
+    let name = "open_application"
+    let description = ChatComputerTools.descriptions["open_application"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var name: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(
+            name: name, arguments: ["name": arguments.name], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerOpenURLTool: Tool {
+    let name = "open_url"
+    let description = ChatComputerTools.descriptions["open_url"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var url: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(
+            name: name, arguments: ["url": arguments.url], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerRevealInFinderTool: Tool {
+    let name = "reveal_in_finder"
+    let description = ChatComputerTools.descriptions["reveal_in_finder"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var path: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(
+            name: name, arguments: ["path": arguments.path], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerMoveToTrashTool: Tool {
+    let name = "move_to_trash"
+    let description = ChatComputerTools.descriptions["move_to_trash"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var path: String
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        await ChatComputerTools.runAppleTool(
+            name: name, arguments: ["path": arguments.path], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerScheduleNotificationTool: Tool {
+    let name = "schedule_notification"
+    let description = ChatComputerTools.descriptions["schedule_notification"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var title: String
+        var body: String?
+        var inMinutes: Int
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = ["title": arguments.title, "in_minutes": arguments.inMinutes]
+        if let body = arguments.body { args["body"] = body }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
     }
 }

@@ -1030,7 +1030,9 @@ struct ShelfFeaturesTests {
                     toolCalls: [LLMToolCall(id: "call_1", name: "read_file", argumentsJSON: "{}")]),
                 LLMRoundMessage(role: "tool", content: "contents", toolCallID: "call_1"),
             ])
-        #expect((payload["tools"] as? [[String: Any]])?.count == 5)
+        #expect(
+            (payload["tools"] as? [[String: Any]])?.count
+                == ChatFolderTools.toolNames.count + ChatComputerTools.toolNames.count)
         let messages = payload["messages"] as? [[String: Any]]
         #expect((messages?[1]["tool_calls"] as? [[String: Any]])?.first?["id"] as? String == "call_1")
         #expect(messages?[2]["role"] as? String == "tool")
@@ -1068,6 +1070,63 @@ struct ShelfFeaturesTests {
         #expect(controller.messages.first?.contextText.contains("[Attached folder:") == true)
         #expect(controller.messages.first?.contextText.contains("note.txt") == true)
         #expect(controller.messages.last?.text == "__chat_error__")
+    }
+
+    @Test("Computer tools report on this Mac and refuse invalid requests")
+    @MainActor
+    func computerTools() async throws {
+        func run(_ name: String, _ args: String) async -> (result: String, isError: Bool) {
+            await ChatComputerTools.execute(name: name, argumentsJSON: args)
+        }
+
+        // Tool names are unique across both sets and all advertised.
+        let allNames = ChatFolderTools.toolNames + ChatComputerTools.toolNames
+        #expect(Set(allNames).count == allNames.count)
+        let definitions = ChatFolderTools.definitions().compactMap {
+            ($0["function"] as? [String: Any])?["name"] as? String
+        }
+        #expect(definitions == allNames)
+
+        let system = await run("system_info", "{}")
+        #expect(!system.isError)
+        #expect(system.result.contains("macOS:"))
+        #expect(system.result.contains("Memory:"))
+
+        let disk = await run("disk_usage", "{}")
+        #expect(!disk.isError)
+        #expect(disk.result.contains("free of"))
+
+        let apps = await run("list_applications", #"{"query": "Finder"}"#)
+        #expect(!apps.isError)
+        #expect(apps.result.contains("Finder"))
+
+        let processes = await run("running_processes", #"{"limit": 3}"#)
+        #expect(!processes.isError)
+        #expect(processes.result.contains("pid"))
+
+        let battery = await run("battery_info", "{}")
+        #expect(!battery.isError)
+
+        let network = await run("network_info", "{}")
+        #expect(!network.isError || !network.result.isEmpty)
+
+        // Folder tools route through the same executor entry point.
+        let routed = await ChatFolderTools.execute(
+            name: "disk_usage", argumentsJSON: "{}", allowedRoots: [])
+        #expect(!routed.isError)
+
+        let clip = await run("clipboard_read", "{}")
+        #expect(!clip.isError)
+
+        // Invalid requests are refused with an explanation, not a crash.
+        let badURL = await run("open_url", #"{"url": "javascript:alert(1)"}"#)
+        #expect(badURL.isError)
+
+        let missing = await run("reveal_in_finder", #"{"path": "/nonexistent/raf-missing-xyz"}"#)
+        #expect(missing.isError)
+
+        let unknown = await run("launch_missiles", "{}")
+        #expect(unknown.isError)
     }
 
     @Test("Attachment extractor reads text files and truncates long content")
