@@ -113,7 +113,7 @@ struct ShelfFeaturesTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let model = ShelfModel(defaults: defaults)
-        #expect(model.showMusicWhenClosed)
+        #expect(!model.showMusicWhenClosed)
         #expect(model.hideWhenFullScreen)
         #expect(model.quickPasteEnabled)
         #expect(!model.isClipboardHistoryVisible)
@@ -694,6 +694,7 @@ struct ShelfFeaturesTests {
         defer { defaults.removePersistentDomain(forName: suiteName) }
 
         let model = ShelfModel(defaults: defaults)
+        model.setShowMusicWhenClosed(true)
         model.setClosedWidgetWing(.music, wing: .left)
         model.setClosedWidgetWing(.battery, wing: .left)
         model.setClosedWidgetEnabled(.music, enabled: true)
