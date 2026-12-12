@@ -123,7 +123,11 @@ struct ShelfView: View {
         .overlay { dropHighlight }
         .overlay(alignment: .bottom) {
             if !model.isExpanded, islandCat.isVisible {
-                islandCatOverlay(width: collapsedWidth, height: collapsedHeight)
+                islandCatOverlay(
+                    width: collapsedWidth,
+                    height: collapsedHeight,
+                    notchWidth: model.compactSize.width
+                )
             }
         }
         .overlay(alignment: .bottom) { toast }
@@ -224,9 +228,27 @@ struct ShelfView: View {
     // MARK: - Collapsed peek
 
     @ViewBuilder
-    private func islandCatOverlay(width: CGFloat, height: CGFloat) -> some View {
-        let travelWidth = max(40, width - 32)
-        let xOffset = (islandCat.progress - 0.5) * travelWidth
+    private func islandCatOverlay(width: CGFloat, height: CGFloat, notchWidth: CGFloat) -> some View {
+        let wingSpan = max(24, (width - notchWidth) / 2)
+        let catWidth: CGFloat = 22
+        let halfNotch = notchWidth / 2
+        // Map progress 0...1 across the two visible wings, skipping the
+        // physical notch in the middle so the cat enters one side of the
+        // notch and immediately emerges on the other side.
+        let xOffset: CGFloat = {
+            let p = islandCat.progress
+            if p <= 0.5 {
+                let t = p / 0.5  // 0 -> 1 across left wing
+                let start = -(halfNotch + wingSpan - catWidth / 2)
+                let end = -(halfNotch - catWidth / 2)
+                return start + (end - start) * t
+            } else {
+                let t = (p - 0.5) / 0.5  // 0 -> 1 across right wing
+                let start = (halfNotch - catWidth / 2)
+                let end = (halfNotch + wingSpan - catWidth / 2)
+                return start + (end - start) * t
+            }
+        }()
 
         PixelCatView(
             action: islandCat.action,
@@ -236,6 +258,14 @@ struct ShelfView: View {
         .offset(x: xOffset)
         .frame(width: width, height: height, alignment: .bottom)
         .padding(.bottom, 3)
+        .mask {
+            // Hide the cat while behind the physical notch.
+            HStack(spacing: 0) {
+                Rectangle().frame(width: max(0, (width - notchWidth) / 2))
+                Color.clear.frame(width: notchWidth)
+                Rectangle().frame(width: max(0, (width - notchWidth) / 2))
+            }
+        }
         .animation(.linear(duration: 0.16), value: islandCat.progress)
         .allowsHitTesting(false)
     }
