@@ -269,11 +269,11 @@ struct ShelfView: View {
             if p <= 0.5 {
                 let t = p / 0.5
                 let start = notchStartX - leftSpan + catWidth / 2
-                let end = notchStartX + catWidth / 2
+                let end = notchStartX + 4
                 return start + (end - start) * t
             } else {
                 let t = (p - 0.5) / 0.5
-                let start = notchEndX - catWidth / 2
+                let start = notchEndX - 4
                 let end = notchEndX + rightSpan - catWidth / 2
                 return start + (end - start) * t
             }
