@@ -686,6 +686,66 @@ struct ShelfFeaturesTests {
         #expect(LocalLLMClient.parseModelList(backend: .openAICompatible, data: openAIModels) == "first-model")
     }
 
+    @Test("Model picker lists every advertised model and swaps sibling endpoints")
+    func localLLMModelList() {
+        let ollamaTags = Data(
+            #"{"models":[{"name":"llama3.1"},{"name":""},{"name":"  "},{"name":"phi3:latest"}]}"#.utf8
+        )
+        #expect(
+            LocalLLMClient.parseModelNames(backend: .ollama, data: ollamaTags)
+                == ["llama3.1", "phi3:latest"]
+        )
+
+        let openAIModels = Data(#"{"data":[{"id":"first-model"},{"id":"second"},{"id":""}]}"#.utf8)
+        #expect(
+            LocalLLMClient.parseModelNames(backend: .openAICompatible, data: openAIModels)
+                == ["first-model", "second"]
+        )
+        #expect(LocalLLMClient.parseModelNames(backend: .lmStudio, data: Data("nope".utf8)).isEmpty)
+
+        // Base URL pasted with the full chat endpoint: the model-list
+        // request swaps to the sibling endpoint, and vice versa.
+        let lmStudioChatBase = LLMConfiguration(
+            backend: .lmStudio,
+            baseURL: "http://localhost:1234/v1/chat/completions",
+            modelName: ""
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: lmStudioChatBase, chatPath: false)?.absoluteString
+                == "http://localhost:1234/v1/models"
+        )
+
+        let lmStudioListBase = LLMConfiguration(
+            backend: .lmStudio,
+            baseURL: "http://localhost:1234/v1/models",
+            modelName: ""
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: lmStudioListBase, chatPath: true)?.absoluteString
+                == "http://localhost:1234/v1/chat/completions"
+        )
+
+        let ollamaChatBase = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "http://localhost:11434/api/chat",
+            modelName: ""
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: ollamaChatBase, chatPath: false)?.absoluteString
+                == "http://localhost:11434/api/tags"
+        )
+
+        let ollamaListBase = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "http://localhost:11434/api/tags/",
+            modelName: ""
+        )
+        #expect(
+            LocalLLMClient.endpointURL(configuration: ollamaListBase, chatPath: true)?.absoluteString
+                == "http://localhost:11434/api/chat"
+        )
+    }
+
     @Test("Chat backend and per-backend LLM settings persist")
     @MainActor
     func chatBackendPersistence() {

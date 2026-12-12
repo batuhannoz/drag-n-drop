@@ -11,9 +11,15 @@ struct IntelligenceChatView: View {
     let strings: AppStrings
     let configuration: LLMConfiguration
     let onCopied: () -> Void
+    let onSelectModel: (String) -> Void
 
     @State private var draft = ""
     @State private var attachments: [ChatAttachment] = []
+    @State private var availableModels: [String] = []
+    @State private var isLoadingModels = false
+    @State private var modelsLoadFailed = false
+    @State private var modelsRefreshCounter = 0
+    @State private var modelsFetchGeneration = 0
     @State private var showingHistory = false
     @State private var renameTargetID: UUID?
     @State private var renameText = ""
@@ -24,6 +30,23 @@ struct IntelligenceChatView: View {
 
     private var appleUnavailable: Bool {
         configuration.usesAppleIntelligence && !AppleIntelligence.isAvailable
+    }
+
+    /// The model persisted for the active backend ("" = auto: first
+    /// model the server advertises).
+    private var configuredModelName: String {
+        configuration.modelName.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
+    private var currentModelLabel: String {
+        configuredModelName.isEmpty ? strings.chatModelAuto : configuredModelName
+    }
+
+    /// Refetch key for the model list: backend + server identity plus a
+    /// manual-refresh counter. Deliberately excludes the selected model
+    /// name so picking a model doesn't trigger a refetch.
+    private var modelListFetchID: String {
+        "\(configuration.backend.rawValue)|\(configuration.normalizedBaseURL)|\(modelsRefreshCounter)"
     }
 
     private var canSend: Bool {
@@ -61,6 +84,10 @@ struct IntelligenceChatView: View {
             if showingHistory {
                 historyList
             } else {
+                if !configuration.usesAppleIntelligence {
+                    modelPickerRow
+                }
+
                 if appleUnavailable {
                     unavailableState
                 } else if chat.messages.isEmpty {
@@ -89,6 +116,9 @@ struct IntelligenceChatView: View {
             if !appleUnavailable {
                 inputFocused = true
             }
+        }
+        .task(id: modelListFetchID) {
+            await loadAvailableModels()
         }
         .alert(strings.chatRename, isPresented: renameAlertBinding) {
             TextField(strings.chatRenamePrompt, text: $renameText)
@@ -215,6 +245,155 @@ struct IntelligenceChatView: View {
         )
     }
 
+    // MARK: - Model picker (local backends)
+
+    /// Lets the user pick any model the local server advertises, right
+    /// from the chat screen. Hidden for Apple Intelligence (nothing to
+    /// pick there) and in history mode.
+    private var modelPickerRow: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "cpu")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.55))
+
+            Text(strings.chatModelName)
+                .font(.system(size: 10.5, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.55))
+
+            Menu {
+                modelMenuContent
+            } label: {
+                HStack(spacing: 4) {
+                    Text(currentModelLabel)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(.white)
+                        .lineLimit(1)
+                        .truncationMode(.middle)
+                        .frame(maxWidth: 170, alignment: .leading)
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.6))
+                }
+                .padding(.horizontal, 8)
+                .padding(.vertical, 3)
+                .background(Capsule().fill(Color.white.opacity(0.09)))
+                .overlay {
+                    Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                }
+                .contentShape(Capsule())
+            }
+            .menuStyle(.borderlessButton)
+            .help(strings.chatModelName)
+            .accessibilityLabel(strings.chatModelName)
+
+            if isLoadingModels {
+                ProgressView()
+                    .controlSize(.mini)
+                    .tint(.white.opacity(0.7))
+            } else {
+                Button {
+                    modelsRefreshCounter += 1
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 9.5, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.6))
+                        .frame(width: 20, height: 20)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(strings.chatRefreshModels)
+                .accessibilityLabel(strings.chatRefreshModels)
+            }
+
+            Spacer(minLength: 4)
+
+            Text(strings.chatBackendTitle(configuration.backend))
+                .font(.system(size: 10, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.45))
+                .lineLimit(1)
+        }
+    }
+
+    @ViewBuilder
+    private var modelMenuContent: some View {
+        let configured = configuredModelName
+
+        Button {
+            selectModel("")
+        } label: {
+            if configured.isEmpty {
+                Label(strings.chatModelAuto, systemImage: "checkmark")
+            } else {
+                Text(strings.chatModelAuto)
+            }
+        }
+
+        // A manually typed model that the server doesn't (currently)
+        // list — e.g. while it's offline — still shows as selected.
+        if !configured.isEmpty, !availableModels.contains(configured) {
+            Button {
+                selectModel(configured)
+            } label: {
+                Label(configured, systemImage: "checkmark")
+            }
+        }
+
+        if !availableModels.isEmpty {
+            Divider()
+
+            ForEach(availableModels, id: \.self) { name in
+                Button {
+                    selectModel(name)
+                } label: {
+                    if name == configured {
+                        Label(name, systemImage: "checkmark")
+                    } else {
+                        Text(name)
+                    }
+                }
+            }
+        } else if isLoadingModels {
+            Divider()
+
+            Text(strings.chatModelsLoading)
+                .disabled(true)
+        } else if modelsLoadFailed {
+            Divider()
+
+            Text(strings.chatModelsUnavailable)
+                .disabled(true)
+        }
+    }
+
+    private func selectModel(_ name: String) {
+        onSelectModel(name)
+        inputFocused = true
+    }
+
+    @MainActor
+    private func loadAvailableModels() async {
+        guard !configuration.usesAppleIntelligence else { return }
+
+        let snapshot = configuration
+        modelsFetchGeneration += 1
+        let generation = modelsFetchGeneration
+
+        availableModels = []
+        modelsLoadFailed = false
+        isLoadingModels = true
+
+        let models = await LocalLLMClient.availableModels(configuration: snapshot)
+
+        // A newer fetch (backend/server change or manual refresh) owns
+        // the state now; cancelled tasks must not clear its spinner.
+        guard !Task.isCancelled, generation == modelsFetchGeneration else { return }
+
+        availableModels = models
+        modelsLoadFailed = models.isEmpty
+        isLoadingModels = false
+    }
+
     // MARK: - States
 
     private var unavailableState: some View {
@@ -236,15 +415,19 @@ struct IntelligenceChatView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
+        // Local backends also show the model picker row, so the empty
+        // state compacts to fit the fixed chat height without clipping.
+        let compact = !configuration.usesAppleIntelligence
+
+        return VStack(spacing: compact ? 4 : 8) {
             Image(systemName: "sparkles")
-                .font(.system(size: 17, weight: .semibold))
+                .font(.system(size: compact ? 12 : 17, weight: .semibold))
                 .foregroundStyle(.white)
-                .frame(width: 42, height: 42)
+                .frame(width: compact ? 30 : 42, height: compact ? 30 : 42)
                 .background(Circle().fill(intelligenceGradient))
 
             Text(configuration.usesAppleIntelligence ? strings.intelligenceChatTitle : strings.chatTitle)
-                .font(.system(size: 12.5, weight: .semibold))
+                .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
                 .foregroundStyle(.white)
 
             Text(
@@ -275,7 +458,7 @@ struct IntelligenceChatView: View {
                     .disabled(chat.isResponding || appleUnavailable)
                 }
             }
-            .padding(.top, 2)
+            .padding(.top, compact ? 0 : 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }

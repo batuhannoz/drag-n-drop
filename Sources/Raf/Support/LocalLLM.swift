@@ -97,6 +97,23 @@ enum LocalLLMClient {
         return await resolvedModel(configuration: configuration) != nil
     }
 
+    /// Every model the server currently advertises (for the chat model
+    /// picker). Empty when the server is unreachable or lists none.
+    static func availableModels(configuration: LLMConfiguration) async -> [String] {
+        guard configuration.isLocalServerBackend,
+            let url = endpointURL(configuration: configuration, chatPath: false)
+        else { return [] }
+
+        do {
+            let (data, response) = try await URLSession.shared.data(from: url)
+            guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode)
+            else { return [] }
+            return parseModelNames(backend: configuration.backend, data: data)
+        } catch {
+            return []
+        }
+    }
+
     /// The configured model, or the first model the server advertises.
     static func resolvedModel(configuration: LLMConfiguration) async -> String? {
         let configured = configuration.modelName.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -130,23 +147,27 @@ enum LocalLLMClient {
         let base = configuration.normalizedBaseURL
         guard !base.isEmpty else { return nil }
 
-        let suffix: String
+        let chatSuffix: String
+        let listSuffix: String
         switch configuration.backend {
         case .ollama:
-            suffix = chatPath ? "/api/chat" : "/api/tags"
+            chatSuffix = "/api/chat"
+            listSuffix = "/api/tags"
         case .lmStudio, .openAICompatible, .appleIntelligence:
-            suffix = chatPath ? "/v1/chat/completions" : "/v1/models"
+            chatSuffix = "/v1/chat/completions"
+            listSuffix = "/v1/models"
         }
 
-        if base.hasSuffix(chatPath ? "/api/chat" : "/api/tags"),
-            configuration.backend == .ollama
-        {
+        let suffix = chatPath ? chatSuffix : listSuffix
+        let otherSuffix = chatPath ? listSuffix : chatSuffix
+
+        // Tolerate a base URL pasted with the full endpoint: reuse it,
+        // or swap the sibling endpoint (chat <-> model list).
+        if base.hasSuffix(suffix) {
             return URL(string: base)
         }
-        if base.hasSuffix(chatPath ? "/v1/chat/completions" : "/v1/models"),
-            configuration.backend != .ollama
-        {
-            return URL(string: base)
+        if base.hasSuffix(otherSuffix) {
+            return URL(string: String(base.dropLast(otherSuffix.count)) + suffix)
         }
         return URL(string: base + suffix)
     }
@@ -178,24 +199,27 @@ enum LocalLLMClient {
     }
 
     static func parseModelList(backend: ChatBackend, data: Data) -> String? {
-        let name: String?
+        parseModelNames(backend: backend, data: data).first
+    }
+
+    /// All model names in a model-list response, in server order.
+    static func parseModelNames(backend: ChatBackend, data: Data) -> [String] {
+        let names: [String]
         switch backend {
         case .ollama:
             struct Tags: Decodable {
                 struct Model: Decodable { let name: String }
                 let models: [Model]?
             }
-            name = (try? JSONDecoder().decode(Tags.self, from: data))?.models?.first?.name
+            names = (try? JSONDecoder().decode(Tags.self, from: data))?.models?.map(\.name) ?? []
         case .lmStudio, .openAICompatible, .appleIntelligence:
             struct Models: Decodable {
                 struct Model: Decodable { let id: String }
                 let data: [Model]?
             }
-            name = (try? JSONDecoder().decode(Models.self, from: data))?.data?.first?.id
+            names = (try? JSONDecoder().decode(Models.self, from: data))?.data?.map(\.id) ?? []
         }
-
-        guard let name, !name.isEmpty else { return nil }
-        return name
+        return names.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }
     }
 }
 

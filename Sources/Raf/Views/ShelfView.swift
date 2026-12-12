@@ -179,7 +179,8 @@ struct ShelfView: View {
                     configuration: model.llmConfiguration,
                     onCopied: {
                         model.showToast(model.strings.clipboardHistoryCopied, symbol: "doc.on.clipboard.fill")
-                    }
+                    },
+                    onSelectModel: { model.setLLMModelName($0) }
                 )
                 hairline
             }

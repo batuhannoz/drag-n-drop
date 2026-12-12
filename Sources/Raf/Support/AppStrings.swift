@@ -716,6 +716,22 @@ struct AppStrings: Sendable {
             : "Auto (first available model)"
     }
 
+    var chatModelAuto: String { isTurkish ? "Otomatik" : "Auto" }
+
+    var chatModelsLoading: String {
+        isTurkish ? "Modeller yükleniyor…" : "Loading models…"
+    }
+
+    var chatModelsUnavailable: String {
+        isTurkish
+            ? "Model listesi alınamadı (sunucu kapalı olabilir)"
+            : "Couldn't load the model list (server may be off)"
+    }
+
+    var chatRefreshModels: String {
+        isTurkish ? "Model listesini yenile" : "Refresh model list"
+    }
+
     var chatLocalLLMDescription: String {
         isTurkish
             ? "Yerel bir LLM sunucusuna bağlan (Ollama, LM Studio veya OpenAI uyumlu). Model adı boş bırakılırsa sunucunun bulduğu ilk model kullanılır."
