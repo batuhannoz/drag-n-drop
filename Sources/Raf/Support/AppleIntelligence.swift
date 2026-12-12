@@ -28,7 +28,8 @@ enum AppleIntelligence {
 
         do {
             let response = try await session.respond(to: trimmed)
-            let summary = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            let summary = LocalLLMClient.cleanModelOutput(response.content)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return summary.isEmpty ? nil : summary
         } catch {
             return nil
@@ -578,7 +579,8 @@ final class IntelligenceChatController: ObservableObject {
 
         do {
             let response = try await session.respond(to: prompt)
-            let reply = response.content.trimmingCharacters(in: .whitespacesAndNewlines)
+            let reply = LocalLLMClient.cleanModelOutput(response.content)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             guard !reply.isEmpty else { return (nil, recorder.records) }
             return (reply, recorder.records)
         } catch {

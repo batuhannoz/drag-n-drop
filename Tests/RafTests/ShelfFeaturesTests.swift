@@ -1072,6 +1072,35 @@ struct ShelfFeaturesTests {
         #expect(controller.messages.last?.text == "__chat_error__")
     }
 
+    @Test("Model output cleanup removes leaked thought channels and think blocks")
+    func modelOutputCleanup() {
+        // The exact leak shape: a thought block before the answer.
+        let leaked = """
+            <|channel>thought
+            The user asked about the folder. I should list it.
+            <channel|>The folder contains 2 items.
+            """
+        #expect(LocalLLMClient.cleanModelOutput(leaked) == "The folder contains 2 items.")
+
+        // Unterminated thought (still streaming): nothing after the
+        // marker is shown yet.
+        let partial = "Working on it<|channel>thought\nstill thinking"
+        #expect(LocalLLMClient.cleanModelOutput(partial) == "Working on it")
+
+        // Classic <think> blocks are reasoning too.
+        #expect(LocalLLMClient.cleanModelOutput("<think>hidden</think>Visible") == "Visible")
+        #expect(LocalLLMClient.cleanModelOutput("Shown<think>partial") == "Shown")
+
+        // A final channel unwraps: markers gone, content kept.
+        let fin = LocalLLMClient.cleanModelOutput("<|channel>final\nHello there<channel|>")
+        #expect(fin.contains("Hello there"))
+        #expect(!fin.contains("channel"))
+
+        // Ordinary answers pass through untouched.
+        let plain = "Here is **bold** text with <angles> and code `x < y`."
+        #expect(LocalLLMClient.cleanModelOutput(plain) == plain)
+    }
+
     @Test("Computer tools report on this Mac and refuse invalid requests")
     @MainActor
     func computerTools() async throws {

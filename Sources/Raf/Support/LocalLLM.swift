@@ -116,6 +116,81 @@ enum LocalLLMClient {
         }
     }
 
+    // MARK: - Model output cleanup
+
+    /// Channel names whose content is reasoning, never the answer.
+    private static let hiddenChannelNames: Set<String> = [
+        "thought", "analysis", "thinking", "reasoning", "cot",
+    ]
+
+    /// Removes reasoning-channel blocks some local models leak into
+    /// their reply text: Gemma-style `<|channel>thought … <channel|>`
+    /// and `<think>…</think>`. Other channels (e.g. `final`) are
+    /// unwrapped — markers dropped, content kept. An unterminated
+    /// hidden block truncates the rest, which also keeps partial
+    /// thoughts out of the streaming UI (the cleaner runs on the
+    /// accumulated text for every chunk).
+    static func cleanModelOutput(_ raw: String) -> String {
+        var text = stripChannelBlocks(raw)
+        text = stripDelimitedBlocks(text, open: "<think>", close: "</think>")
+        return text
+    }
+
+    private static func stripChannelBlocks(_ raw: String) -> String {
+        var text = raw
+        let openMarker = "<|channel>"
+        let closeMarker = "<channel|>"
+
+        while let openRange = text.range(of: openMarker) {
+            let nameStart = openRange.upperBound
+            var nameEnd = nameStart
+            while nameEnd < text.endIndex {
+                let character = text[nameEnd]
+                if character.isWhitespace || character == "<" { break }
+                nameEnd = text.index(after: nameEnd)
+            }
+            let name = text[nameStart..<nameEnd].lowercased()
+            let isHidden = hiddenChannelNames.contains(name)
+
+            guard
+                let closeRange = text.range(
+                    of: closeMarker, range: nameEnd..<text.endIndex)
+            else {
+                if isHidden {
+                    text = String(text[..<openRange.lowerBound])
+                    break
+                }
+                text.replaceSubrange(openRange, with: "")
+                continue
+            }
+
+            if isHidden {
+                text.replaceSubrange(openRange.lowerBound..<closeRange.upperBound, with: "")
+            } else {
+                text.replaceSubrange(closeRange, with: "")
+                text.replaceSubrange(openRange, with: "")
+            }
+        }
+
+        // Stray closing markers with no opening (continuation chunks).
+        return text.replacingOccurrences(of: closeMarker, with: "")
+    }
+
+    private static func stripDelimitedBlocks(_ raw: String, open: String, close: String) -> String {
+        var text = raw
+        while let openRange = text.range(of: open) {
+            guard
+                let closeRange = text.range(
+                    of: close, range: openRange.upperBound..<text.endIndex)
+            else {
+                text = String(text[..<openRange.lowerBound])
+                break
+            }
+            text.replaceSubrange(openRange.lowerBound..<closeRange.upperBound, with: "")
+        }
+        return text
+    }
+
     /// Streams the assistant's reply chunk by chunk. Returns the full
     /// accumulated reply, or nil on connection/HTTP failure.
     static func streamComplete(
@@ -149,11 +224,12 @@ enum LocalLLMClient {
             for try await line in bytes.lines {
                 if let piece = parseStreamLine(backend: configuration.backend, line: line) {
                     accumulated += piece
-                    await onChunk(accumulated)
+                    await onChunk(cleanModelOutput(accumulated))
                 }
             }
 
-            let trimmed = accumulated.trimmingCharacters(in: .whitespacesAndNewlines)
+            let trimmed = cleanModelOutput(accumulated)
+                .trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? nil : trimmed
         } catch {
             return nil
@@ -265,8 +341,9 @@ enum LocalLLMClient {
         }
         guard let message else { return nil }
 
-        let text = (message["content"] as? String)?
-            .trimmingCharacters(in: .whitespacesAndNewlines)
+        let text = (message["content"] as? String).map {
+            cleanModelOutput($0).trimmingCharacters(in: .whitespacesAndNewlines)
+        }
 
         var calls: [LLMToolCall] = []
         if let rawCalls = message["tool_calls"] as? [[String: Any]] {
@@ -443,9 +520,9 @@ enum LocalLLMClient {
             trimmed = (try? JSONDecoder().decode(OpenAIResponse.self, from: data))?.choices.first?.message.content
         }
 
-        guard let reply = trimmed?.trimmingCharacters(in: .whitespacesAndNewlines), !reply.isEmpty else {
-            return nil
-        }
+        guard let raw = trimmed else { return nil }
+        let reply = cleanModelOutput(raw).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !reply.isEmpty else { return nil }
         return reply
     }
 
