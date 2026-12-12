@@ -124,7 +124,6 @@ struct ShelfView: View {
             height: model.isExpanded ? bubbleHeight : collapsedHeight,
             alignment: .top
         )
-        .animation(.easeInOut(duration: 0.25), value: islandCat.isVisible)
         .background { bubbleBackground }
         .overlay { border }
         .overlay { dropHighlight }
@@ -143,6 +142,7 @@ struct ShelfView: View {
         .overlay(alignment: .bottom) { toast }
         .clipShape(IslandShape())
         .offset(x: model.isExpanded ? 0 : collapsedOffsetX)
+        .animation(.easeInOut(duration: 0.25), value: islandCat.isVisible)
         .onDrop(
             of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
             isTargeted: $model.isDropTargeted,
