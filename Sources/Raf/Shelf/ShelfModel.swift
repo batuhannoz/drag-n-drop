@@ -49,6 +49,8 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var catFurColor: CatFurColor
     /// Seasonal/event outfit choice for the island cat (auto by default).
     @Published private(set) var catOutfitPreference: CatOutfitPreference
+    /// Seasonal particles (snow, leaves, petals…) around the walking cat.
+    @Published private(set) var catAmbientEnabled: Bool
     @Published private(set) var enabledHeaderTools: Set<HeaderTool>
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
@@ -113,6 +115,7 @@ final class ShelfModel: ObservableObject {
     private static let closedIslandCatKey = "raf.closedIslandCat.v1"
     private static let catFurColorKey = "raf.catFurColor.v1"
     private static let catOutfitKey = "raf.catOutfit.v1"
+    private static let catAmbientKey = "raf.catAmbient.v1"
     private static let enabledHeaderToolsKey = "raf.enabledHeaderTools.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
@@ -306,6 +309,10 @@ final class ShelfModel: ObservableObject {
         self.catOutfitPreference =
             defaults.string(forKey: Self.catOutfitKey)
             .flatMap(CatOutfitPreference.init(rawValue:)) ?? .auto
+
+        self.catAmbientEnabled =
+            defaults.object(forKey: Self.catAmbientKey) == nil
+            ? true : defaults.bool(forKey: Self.catAmbientKey)
 
         if let storedTools = defaults.stringArray(forKey: Self.enabledHeaderToolsKey) {
             self.enabledHeaderTools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
@@ -699,6 +706,12 @@ final class ShelfModel: ObservableObject {
         guard catOutfitPreference != preference else { return }
         catOutfitPreference = preference
         defaults.set(preference.rawValue, forKey: Self.catOutfitKey)
+    }
+
+    func setCatAmbientEnabled(_ enabled: Bool) {
+        guard catAmbientEnabled != enabled else { return }
+        catAmbientEnabled = enabled
+        defaults.set(enabled, forKey: Self.catAmbientKey)
     }
 
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {

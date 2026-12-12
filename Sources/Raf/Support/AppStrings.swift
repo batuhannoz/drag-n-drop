@@ -872,6 +872,12 @@ struct AppStrings: Sendable {
         isTurkish ? "Kapalı adada kedi gezsin" : "Show island cat"
     }
 
+    var catAmbientToggleTitle: String {
+        isTurkish
+            ? "Kedinin etrafında mevsim parçacıkları (kar, yaprak…)"
+            : "Seasonal particles around the cat (snow, leaves…)"
+    }
+
     var islandCatTestButton: String {
         isTurkish ? "Kediyi Şimdi Çıkar (Test)" : "Summon Cat Now (Test)"
     }

@@ -341,7 +341,8 @@ struct ShelfView: View {
             fur: model.catFurColor,
             outfit: model.catOutfitPreference.resolvedOutfit(),
             dance: islandCat.forceDance || nowPlaying.items.contains(where: { $0.state.isPlaying }),
-            loved: islandCat.isLoved
+            loved: islandCat.isLoved,
+            ambientEnabled: model.catAmbientEnabled
         )
         .onTapGesture {
             islandCat.pet()

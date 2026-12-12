@@ -21,6 +21,8 @@ struct PixelCatView: View {
     var dance: Bool = false
     /// Just petted: happy face with floating hearts.
     var loved: Bool = false
+    /// Seasonal ambient particles (snow, leaves, petals…) while walking.
+    var ambientEnabled: Bool = true
 
     /// Drives the ambient particle drift (snow, leaves, petals, sparkles).
     @State private var ambientTick = 0
@@ -33,7 +35,7 @@ struct PixelCatView: View {
     }
 
     private var ambientActive: Bool {
-        action == .walking && ambientEffect != .none
+        ambientEnabled && action == .walking && ambientEffect != .none
     }
 
     private var dancingActive: Bool {

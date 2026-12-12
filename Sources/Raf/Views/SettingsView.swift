@@ -258,6 +258,15 @@ struct SettingsView: View {
                 }
                 .disabled(!model.closedIslandCatEnabled)
 
+                Toggle(
+                    model.strings.catAmbientToggleTitle,
+                    isOn: Binding(
+                        get: { model.catAmbientEnabled },
+                        set: { model.setCatAmbientEnabled($0) }
+                    )
+                )
+                .disabled(!model.closedIslandCatEnabled)
+
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(model.strings.islandCatTestButton)

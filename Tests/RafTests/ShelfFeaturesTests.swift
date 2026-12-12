@@ -177,6 +177,11 @@ struct ShelfFeaturesTests {
         #expect(model.shelfGroupMode == .none)
         #expect(model.hideDuringPresentation)
         #expect(model.catOutfitPreference == .auto)
+        #expect(model.catAmbientEnabled)
+
+        model.setCatAmbientEnabled(false)
+        #expect(!model.catAmbientEnabled)
+        #expect(!ShelfModel(defaults: defaults).catAmbientEnabled)
 
         model.setShelfSortMode(.name)
         #expect(
