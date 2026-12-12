@@ -105,7 +105,7 @@ struct ShelfView: View {
             .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
 
-            if !model.isExpanded && peekActive {
+            if peekActive {
                 collapsedPeekView(
                     leftWidgets: leftWidgets,
                     rightWidgets: rightWidgets,
@@ -116,6 +116,8 @@ struct ShelfView: View {
                     geometry: geometry
                 )
                 .frame(width: collapsedWidth, height: collapsedHeight)
+                .offset(x: model.isExpanded ? collapsedOffsetX : 0)
+                .allowsHitTesting(false)
             }
         }
         .frame(
