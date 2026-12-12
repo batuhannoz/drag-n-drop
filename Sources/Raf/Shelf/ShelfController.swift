@@ -380,7 +380,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updatePanelSize(animated: true)
+                    self?.resizePanelSoon(animated: true)
                 }
             }
             .store(in: &cancellables)
@@ -388,7 +388,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updatePanelSize(animated: true)
+                    self?.resizePanelSoon(animated: true)
                 }
             }
             .store(in: &cancellables)
@@ -396,7 +396,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updatePanelSize(animated: true)
+                    self?.resizePanelSoon(animated: true)
                 }
             }
             .store(in: &cancellables)
@@ -408,7 +408,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updatePanelSize(animated: true)
+                    self?.resizePanelSoon(animated: true)
                 }
             }
             .store(in: &cancellables)
@@ -419,7 +419,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             .dropFirst()
             .sink { [weak self] _ in
                 MainActor.assumeIsolated {
-                    self?.updatePanelSize(animated: false)
+                    self?.resizePanelSoon(animated: false)
                 }
             }
             .store(in: &cancellables)
@@ -1279,6 +1279,24 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private func resetTimer() {
         timer.reset()
         updatePanelSize(animated: false)
+    }
+
+    /// Defers a panel resize to the next main-runloop turn.
+    ///
+    /// `@Published` emits before the new value is stored, so reading
+    /// the model synchronously inside a sink resizes to the *previous*
+    /// height — during a chat-height drag that kept the window one
+    /// step behind the content (visible trembling), and when the drop
+    /// area reopened on a drop it left the window short while the
+    /// content expanded (broken animation). One turn later the
+    /// property holds the new value and the resize lands together
+    /// with the SwiftUI layout, before the next frame displays.
+    private func resizePanelSoon(animated: Bool) {
+        DispatchQueue.main.async { [weak self] in
+            MainActor.assumeIsolated {
+                self?.updatePanelSize(animated: animated)
+            }
+        }
     }
 
     private func updatePanelSize(animated: Bool) {

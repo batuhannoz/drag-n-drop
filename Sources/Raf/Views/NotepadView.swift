@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Notepad panel inside Raf: the user keeps several titled notebooks
@@ -127,24 +128,23 @@ struct NotepadView: View {
 
     private func editor(for notebook: Notebook) -> some View {
         ZStack(alignment: .topLeading) {
-            TextEditor(
+            NotepadTextEditor(
                 text: Binding(
                     get: { notebook.text },
                     set: { store.updateText(id: notebook.id, text: $0) }
                 )
             )
-            .font(.system(size: 12))
-            .foregroundStyle(Color.white.opacity(0.92))
-            .scrollContentBackground(.hidden)
             .background(Color.white.opacity(0.04))
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
 
             if notebook.text.isEmpty {
+                // Matches the text view's inset (12pt) plus its default
+                // 5pt line-fragment padding, horizontally; 10pt vertically.
                 Text(strings.notepadPlaceholder)
                     .font(.system(size: 12))
                     .foregroundStyle(Color.white.opacity(0.35))
-                    .padding(.leading, 16)
-                    .padding(.top, 14)
+                    .padding(.leading, 17)
+                    .padding(.top, 10)
                     .allowsHitTesting(false)
             }
         }
@@ -176,5 +176,82 @@ struct NotepadView: View {
 
     private func createNotebook() {
         store.createNotebook(named: strings.notepadDefaultName(store.notebooks.count + 1))
+    }
+}
+
+/// AppKit-backed editor for the notepad. SwiftUI's `TextEditor` hugs
+/// its edges and offers no link styling controls; an `NSTextView`
+/// gives real side/top insets (`textContainerInset`) and automatic
+/// link detection with clickable, underlined links.
+private struct NotepadTextEditor: NSViewRepresentable {
+    @Binding var text: String
+
+    func makeNSView(context: Context) -> NSScrollView {
+        let scrollView = NSTextView.scrollableTextView()
+        scrollView.drawsBackground = false
+        scrollView.borderType = .noBorder
+
+        guard let textView = scrollView.documentView as? NSTextView else { return scrollView }
+        textView.font = .systemFont(ofSize: 12)
+        textView.textColor = NSColor.white.withAlphaComponent(0.92)
+        textView.drawsBackground = false
+        textView.isRichText = false
+        textView.isAutomaticLinkDetectionEnabled = true
+        textView.isAutomaticTextCompletionEnabled = false
+        textView.textContainerInset = NSSize(width: 12, height: 10)
+        textView.linkTextAttributes = [
+            .foregroundColor: NSColor.controlAccentColor,
+            .underlineStyle: NSUnderlineStyle.single.rawValue,
+        ]
+        textView.delegate = context.coordinator
+        textView.string = text
+        return scrollView
+    }
+
+    func updateNSView(_ scrollView: NSScrollView, context: Context) {
+        guard let textView = scrollView.documentView as? NSTextView,
+            textView.string != text
+        else { return }
+
+        // Preserve the caret/selection across external text changes
+        // (e.g. switching notebooks); our own keystrokes arrive here
+        // with identical strings and never reach this branch.
+        let selected = textView.selectedRange()
+        let length = (text as NSString).length
+        textView.string = text
+        let location = min(selected.location, length)
+        let selectionLength = min(selected.length, length - location)
+        textView.setSelectedRange(NSRange(location: location, length: selectionLength))
+    }
+
+    func makeCoordinator() -> Coordinator {
+        Coordinator(text: $text)
+    }
+
+    final class Coordinator: NSObject, NSTextViewDelegate {
+        @Binding var text: String
+
+        init(text: Binding<String>) {
+            _text = text
+        }
+
+        func textDidChange(_ notification: Notification) {
+            guard let textView = notification.object as? NSTextView else { return }
+            text = textView.string
+        }
+
+        func textView(_ textView: NSTextView, clickedOnLink link: Any, at charIndex: Int) -> Bool {
+            let url: URL?
+            if let value = link as? URL {
+                url = value
+            } else if let string = link as? String {
+                url = URL(string: string)
+            } else {
+                url = nil
+            }
+            guard let url else { return false }
+            NSWorkspace.shared.open(url)
+            return true
+        }
     }
 }

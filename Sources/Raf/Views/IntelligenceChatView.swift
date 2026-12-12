@@ -197,7 +197,11 @@ struct IntelligenceChatView: View {
         .frame(height: 16)
         .contentShape(Rectangle())
         .gesture(
-            DragGesture(minimumDistance: 1)
+            // Global coordinates: the handle itself moves as the panel
+            // grows, so measuring in its local (moving) space made the
+            // translation shrink as the view chased the finger — a
+            // feedback loop that showed up as trembling while dragging.
+            DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
                     let start = dragStartHeight ?? height
                     if dragStartHeight == nil {
