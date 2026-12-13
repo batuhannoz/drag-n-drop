@@ -61,6 +61,7 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var catOutfitPreference: CatOutfitPreference
     /// Seasonal particles (snow, leaves, petals…) around the walking cat.
     @Published private(set) var catAmbientEnabled: Bool
+    @Published private(set) var catAnimationIntensity: CatAnimationIntensity
     @Published private(set) var enabledHeaderTools: Set<HeaderTool>
     @Published private(set) var hideWhenFullScreen: Bool
     @Published private(set) var quickPasteEnabled: Bool
@@ -152,6 +153,7 @@ final class ShelfModel: ObservableObject {
     private static let catFurColorKey = "raf.catFurColor.v1"
     private static let catOutfitKey = "raf.catOutfit.v1"
     private static let catAmbientKey = "raf.catAmbient.v1"
+    private static let catAnimationIntensityKey = "raf.catAnimationIntensity.v1"
     private static let enabledHeaderToolsKey = "raf.enabledHeaderTools.v1"
     private static let hideWhenFullScreenKey = "raf.hideWhenFullScreen.v1"
     private static let quickPasteKey = "raf.quickPaste.v1"
@@ -374,6 +376,10 @@ final class ShelfModel: ObservableObject {
         self.catAmbientEnabled =
             defaults.object(forKey: Self.catAmbientKey) == nil
             ? true : defaults.bool(forKey: Self.catAmbientKey)
+
+        self.catAnimationIntensity =
+            defaults.string(forKey: Self.catAnimationIntensityKey)
+            .flatMap(CatAnimationIntensity.init(rawValue:)) ?? .normal
 
         if let storedTools = defaults.stringArray(forKey: Self.enabledHeaderToolsKey) {
             var tools = Set(storedTools.compactMap(HeaderTool.init(rawValue:)))
@@ -857,6 +863,12 @@ final class ShelfModel: ObservableObject {
         guard catAmbientEnabled != enabled else { return }
         catAmbientEnabled = enabled
         defaults.set(enabled, forKey: Self.catAmbientKey)
+    }
+
+    func setCatAnimationIntensity(_ intensity: CatAnimationIntensity) {
+        guard catAnimationIntensity != intensity else { return }
+        catAnimationIntensity = intensity
+        defaults.set(intensity.rawValue, forKey: Self.catAnimationIntensityKey)
     }
 
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {

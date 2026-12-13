@@ -54,13 +54,13 @@ struct VisualEffectBackground: NSViewRepresentable {
     }
 }
 
-/// Liquid Glass background on macOS 26+, with a dark translucent fallback on earlier releases.
+/// Native macOS Liquid Glass on macOS 26+, with a dark translucent fallback on earlier releases.
 struct LiquidGlassBackground: View {
     var body: some View {
         ZStack {
             if #available(macOS 26.0, *) {
                 Color.clear
-                    .glassEffect(.regular, in: IslandShape())
+                    .glassEffect(.regular.tint(Color.black.opacity(0.16)), in: IslandShape())
                     .environment(\.colorScheme, .dark)
             } else {
                 ZStack {
@@ -75,9 +75,10 @@ struct LiquidGlassBackground: View {
 
             LinearGradient(
                 stops: [
-                    .init(color: Color.black.opacity(0.95), location: 0.0),
-                    .init(color: Color.black.opacity(0.55), location: 0.22),
-                    .init(color: Color.clear, location: 0.55),
+                    .init(color: Color.black.opacity(0.66), location: 0.0),
+                    .init(color: Color.black.opacity(0.38), location: 0.22),
+                    .init(color: Color.black.opacity(0.12), location: 0.5),
+                    .init(color: Color.clear, location: 0.72),
                 ],
                 startPoint: .top,
                 endPoint: .bottom

@@ -980,6 +980,14 @@ struct AppStrings: Sendable {
             : "Seasonal particles around the cat (snow, leaves…)"
     }
 
+    var catAnimationIntensityTitle: String {
+        isTurkish ? "Animasyon yoğunluğu" : "Animation intensity"
+    }
+
+    var catAnimationGentle: String { isTurkish ? "Sakin" : "Gentle" }
+    var catAnimationNormal: String { isTurkish ? "Normal" : "Normal" }
+    var catAnimationLively: String { isTurkish ? "Canlı" : "Lively" }
+
     var islandCatTestButton: String {
         isTurkish ? "Kediyi Şimdi Çıkar (Test)" : "Summon Cat Now (Test)"
     }

@@ -1,5 +1,63 @@
 import AppKit
+import QuickLookThumbnailing
 import SwiftUI
+
+/// Shows a real file thumbnail for images while keeping distinct system
+/// artwork for folders and all other file types.
+private struct ShelfItemThumbnail: View {
+    let item: ShelfItem
+    let size: CGFloat
+
+    @State private var imageThumbnail: NSImage?
+
+    var body: some View {
+        ZStack(alignment: .bottomTrailing) {
+            Group {
+                if item.category == .image, let imageThumbnail {
+                    Image(nsImage: imageThumbnail)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFill()
+                } else {
+                    Image(nsImage: item.icon)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .padding(size * 0.12)
+                }
+            }
+            .frame(width: size, height: size)
+            .background(.white.opacity(0.065))
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+
+            if item.isDirectory {
+                Image(systemName: "folder.fill")
+                    .font(.system(size: max(7, size * 0.23), weight: .bold))
+                    .foregroundStyle(Color(red: 1.0, green: 0.78, blue: 0.32))
+                    .padding(2)
+                    .background(.black.opacity(0.78), in: Circle())
+                    .offset(x: 2, y: 2)
+            }
+        }
+        .frame(width: size, height: size)
+        .accessibilityHidden(true)
+        .task(id: item.id) {
+            guard item.category == .image else { return }
+            let request = QLThumbnailGenerator.Request(
+                fileAt: item.url,
+                size: CGSize(width: size, height: size),
+                scale: 2,
+                representationTypes: .thumbnail
+            )
+            guard
+                let representation = try? await QLThumbnailGenerator.shared
+                    .generateBestRepresentation(for: request),
+                !Task.isCancelled
+            else { return }
+            imageThumbnail = representation.nsImage
+        }
+    }
+}
 
 /// A single file row with selection, pin indicator, and hover-only quick actions.
 struct ShelfItemRow: View {
@@ -22,11 +80,7 @@ struct ShelfItemRow: View {
 
     var body: some View {
         HStack(spacing: 10) {
-            Image(nsImage: item.icon)
-                .resizable()
-                .interpolation(.high)
-                .frame(width: 28, height: 28)
-                .accessibilityHidden(true)
+            ShelfItemThumbnail(item: item, size: 38)
 
             VStack(alignment: .leading, spacing: 1) {
                 HStack(spacing: 4) {
@@ -59,13 +113,20 @@ struct ShelfItemRow: View {
         .frame(height: ShelfLayout.rowHeight)
         .background {
             RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(rowBackgroundColor)
+                .fill(
+                    LinearGradient(
+                        colors: [rowBackgroundColor, rowBackgroundColor.opacity(0.52)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
         }
         .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1)
-            }
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(
+                    isSelected ? Color.accentColor.opacity(0.7) : Color.white.opacity(isHovered ? 0.11 : 0.035),
+                    lineWidth: 1
+                )
         }
         .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
         .onHover { hovering in
@@ -108,9 +169,9 @@ struct ShelfItemRow: View {
 
     private var rowBackgroundColor: Color {
         if isSelected {
-            return Color.accentColor.opacity(0.18)
+            return Color.accentColor.opacity(0.19)
         }
-        return Color.white.opacity(isHovered ? 0.08 : 0)
+        return Color.white.opacity(isHovered ? 0.075 : 0.025)
     }
 
     private var actions: some View {
@@ -235,11 +296,7 @@ struct ShelfItemGridCell: View {
     var body: some View {
         VStack(spacing: 4) {
             ZStack(alignment: .topTrailing) {
-                Image(nsImage: item.icon)
-                    .resizable()
-                    .interpolation(.high)
-                    .frame(width: 32, height: 32)
-                    .accessibilityHidden(true)
+                ShelfItemThumbnail(item: item, size: 32)
 
                 if item.isPinned {
                     Image(systemName: "pin.fill")

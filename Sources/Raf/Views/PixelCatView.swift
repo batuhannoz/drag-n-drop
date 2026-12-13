@@ -1,5 +1,28 @@
 import SwiftUI
 
+enum PixelCatSpriteLayout {
+    static let pixelSize: CGFloat = 1.6
+    static let artworkWidth: CGFloat = 19.2
+    static let artworkHeight: CGFloat = 16
+    static let eatingColumns = 12
+    static let eatingPixelSize: CGFloat = 1.6
+    static let eatingCatLeadingInset = 2
+    static let foodPixels: [(x: Int, y: Int)] = [
+        (1, 6), (2, 6),
+        (0, 7), (1, 7), (2, 7),
+        (1, 8), (2, 8),
+    ]
+
+    static func catColumn(_ column: Int, facingRight: Bool) -> Int {
+        let insetColumn = column + eatingCatLeadingInset
+        return facingRight ? eatingColumns - 1 - insetColumn : insetColumn
+    }
+
+    static func foodColumn(_ column: Int, facingRight: Bool) -> Int {
+        facingRight ? eatingColumns - 1 - column : column
+    }
+}
+
 /// Crisp 12x10 pixel-art cat rendered on a SwiftUI Canvas.
 /// Supports walking (alternating leg frames), eating (head lowered + pixel fish),
 /// sleeping (curled body), stretching, playing (batting a yarn ball), and
@@ -23,9 +46,11 @@ struct PixelCatView: View {
     var loved: Bool = false
     /// Seasonal ambient particles (snow, leaves, petals…) while walking.
     var ambientEnabled: Bool = true
+    var animationIntensity: CatAnimationIntensity = .normal
 
     /// Drives the ambient particle drift (snow, leaves, petals, sparkles).
     @State private var ambientTick = 0
+    @State private var sleepBreath = false
 
     /// Season-matched ambient effect; a bare cat still gets the current
     /// season's weather-so-far (snow in winter, leaves in autumn, …).
@@ -39,7 +64,7 @@ struct PixelCatView: View {
     }
 
     private var dancingActive: Bool {
-        dance && action != .sleeping && action != .fleeing && !loved
+        dance && action != .sleeping && action != .eating && action != .fleeing && !loved
     }
 
     private var lovedActive: Bool {
@@ -61,94 +86,143 @@ struct PixelCatView: View {
     }
 
     var body: some View {
-        HStack(spacing: 3) {
-            if action == .eating, !facingRight {
-                fishView
+        ZStack {
+            if ambientActive {
+                ambientCanvas
+                    .frame(width: 44, height: 28)
             }
 
-            if action == .playing, !facingRight {
-                yarnView
-            }
+            spriteCanvas
+                .overlay {
+                    ZStack {
+                        if activeOutfit != .none {
+                            accessoryCanvas
+                        }
 
-            // Ambient particles (snow, leaves, petals, sparkles) drift
-            // behind the cat while it walks. The slot grows symmetrically
-            // around the cat, so the cat's center — and therefore the
-            // walker's xOffset math in the overlay — never moves.
-            ZStack {
-                if ambientActive {
-                    ambientCanvas
-                }
+                        if action == .sleeping {
+                            sleepZsView
+                                .offset(x: 3, y: -2)
+                        }
 
-                ZStack {
-                    Canvas { context, _ in
-                        let p: CGFloat = 1.6
-                        let grid = displayGrid
-                        let cols = grid.first?.count ?? 12
+                        if action == .playing {
+                            yarnView
+                                .offset(x: facingRight ? 6 : -6, y: 4)
+                        }
 
-                        for (y, row) in grid.enumerated() {
-                            for (x, cell) in row.enumerated() where cell != 0 {
-                                let drawX = facingRight ? CGFloat(cols - 1 - x) * p : CGFloat(x) * p
-                                let rect = CGRect(x: drawX, y: CGFloat(y) * p, width: p, height: p)
-                                let color: Color =
-                                    cell == 2
-                                    ? eyeColor
-                                    : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : furColor)
-                                context.fill(Path(rect), with: .color(color))
-                            }
+                        if lovedActive {
+                            heartsView
+                                .scaleEffect(0.72)
+                                .offset(y: -4)
+                        } else if dancingActive {
+                            musicNotesView
+                                .offset(y: -2)
+                        }
+
+                        if action == .fleeing {
+                            angerView
+                                .offset(x: facingRight ? 4 : -4, y: -3)
                         }
                     }
-
-                    if activeOutfit != .none {
-                        accessoryCanvas
-                    }
+                    .frame(width: 20, height: PixelCatSpriteLayout.artworkHeight)
                 }
-                .frame(width: 20, height: 16)
-            }
-            .frame(width: ambientActive ? 44 : 20, height: ambientActive ? 28 : 16)
-            .offset(y: dancingActive && stepPhase ? -1.5 : 0)
-            .animation(.linear(duration: 0.16), value: stepPhase)
-
-            if action == .eating, facingRight {
-                fishView
-            }
-
-            if action == .playing, facingRight {
-                yarnView
-            }
-
-            if lovedActive {
-                heartsView
-            } else if dancingActive {
-                musicNotesView
-            }
-
-            if action == .fleeing {
-                angerView
-            }
-
-            if action == .sleeping {
-                VStack(spacing: -2) {
-                    Text(stepPhase ? "Z" : "z")
-                        .font(.system(size: 7, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(stepPhase ? 0.9 : 0.4))
-                        .offset(x: stepPhase ? 2 : 0, y: stepPhase ? -3 : 0)
-                    Text(stepPhase ? "z" : "Z")
-                        .font(.system(size: 6, weight: .bold, design: .monospaced))
-                        .foregroundStyle(Color.white.opacity(stepPhase ? 0.5 : 0.85))
-                        .offset(x: stepPhase ? -1 : 1, y: stepPhase ? -1 : 1)
-                }
-                .animation(.easeInOut(duration: 0.35), value: stepPhase)
-                .offset(y: -4)
-            }
+                .offset(y: dancingActive && stepPhase ? -1.5 * animationIntensity.motionScale : 0)
+                .scaleEffect(
+                    x: action == .sleeping
+                        ? 1 - (sleepBreath ? 0.006 : 0) * animationIntensity.motionScale
+                        : (action == .walking && stepPhase ? 1 + 0.012 * animationIntensity.motionScale : 1),
+                    y: action == .sleeping
+                        ? 1 + (sleepBreath ? 0.012 : 0) * animationIntensity.motionScale
+                        : (action == .walking && stepPhase ? 1 - 0.035 * animationIntensity.motionScale : 1),
+                    anchor: .bottom
+                )
+                .rotationEffect(
+                    .degrees(action == .playing && stepPhase ? -3 : (action == .grooming && stepPhase ? 2 : 0)),
+                    anchor: .bottom
+                )
+                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
+                .animation(.spring(response: 0.22, dampingFraction: 0.58), value: stepPhase)
+                .animation(.easeInOut(duration: 0.3), value: action)
+                .animation(.spring(response: 0.58, dampingFraction: 0.76), value: dancingActive)
+                .animation(.easeInOut(duration: 1.7), value: sleepBreath)
         }
+        .frame(width: ambientActive ? 44 : 20, height: ambientActive ? 28 : PixelCatSpriteLayout.artworkHeight)
+        .animation(.linear(duration: 0.16), value: stepPhase)
         .task(id: ambientActive) {
             guard ambientActive else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: 160_000_000)
+                try? await Task.sleep(nanoseconds: animationIntensity.ambientIntervalNanoseconds)
                 guard !Task.isCancelled else { return }
                 ambientTick += 1
             }
         }
+        .task(id: action == .sleeping) {
+            guard action == .sleeping else { return }
+            while !Task.isCancelled {
+                try? await Task.sleep(nanoseconds: 1_700_000_000)
+                guard !Task.isCancelled else { return }
+                sleepBreath.toggle()
+            }
+        }
+    }
+
+    private var spriteCanvas: some View {
+        Canvas { context, _ in
+            let eating = action == .eating
+            let p = eating ? PixelCatSpriteLayout.eatingPixelSize : PixelCatSpriteLayout.pixelSize
+            let grid = displayGrid
+
+            for (y, row) in grid.enumerated() {
+                for (x, cell) in row.enumerated() where cell != 0 {
+                    let column: Int
+                    if eating {
+                        column = PixelCatSpriteLayout.catColumn(x, facingRight: facingRight)
+                    } else {
+                        column = facingRight ? 11 - x : x
+                    }
+                    let rect = CGRect(x: CGFloat(column) * p, y: CGFloat(y) * p, width: p, height: p)
+                    let color: Color =
+                        cell == 2
+                        ? eyeColor
+                        : (cell == 3 ? Color(red: 1.0, green: 0.65, blue: 0.7) : furColor)
+                    context.fill(Path(rect), with: .color(color))
+                }
+            }
+
+            if eating {
+                for pixel in PixelCatSpriteLayout.foodPixels {
+                    let column = PixelCatSpriteLayout.foodColumn(pixel.x, facingRight: facingRight)
+                    let rect = CGRect(
+                        x: CGFloat(column) * p,
+                        y: CGFloat(pixel.y) * p,
+                        width: p,
+                        height: p
+                    )
+                    context.fill(Path(rect), with: .color(Color(red: 1.0, green: 0.62, blue: 0.22)))
+                }
+
+                let eyeColumn = PixelCatSpriteLayout.foodColumn(2, facingRight: facingRight)
+                let eyeRect = CGRect(x: CGFloat(eyeColumn) * p, y: 7 * p, width: p, height: p)
+                context.fill(Path(eyeRect), with: .color(Color(red: 0.24, green: 0.12, blue: 0.04)))
+            }
+        }
+        .frame(width: PixelCatSpriteLayout.artworkWidth, height: PixelCatSpriteLayout.artworkHeight)
+    }
+
+    /// Sleep marks float above the sprite instead of taking horizontal
+    /// HStack space, which used to shift the cat off its wing center.
+    private var sleepZsView: some View {
+        VStack(spacing: -2) {
+            Text(stepPhase ? "Z" : "z")
+                .font(.system(size: 7, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(stepPhase ? 0.9 : 0.4))
+                .offset(x: stepPhase ? 2 : 0, y: stepPhase ? -3 : 0)
+            Text(stepPhase ? "z" : "Z")
+                .font(.system(size: 6, weight: .bold, design: .monospaced))
+                .foregroundStyle(Color.white.opacity(stepPhase ? 0.5 : 0.85))
+                .offset(x: stepPhase ? -1 : 1, y: stepPhase ? -1 : 1)
+        }
+        .animation(.easeInOut(duration: 0.35), value: stepPhase)
+        .offset(x: 10, y: -9)
     }
 
     /// Seasonal particles drifting around the walking cat, on a 44×28
@@ -161,7 +235,7 @@ struct PixelCatView: View {
             let height = size.height
             let tick = CGFloat(ambientTick)
 
-            for i in 0..<14 {
+            for i in 0..<animationIntensity.ambientParticleCount {
                 let seedX = CGFloat((i * 37 + 11) % 43)
                 let seedY = CGFloat((i * 23 + 5) % 27)
                 let wobble = sin(tick * 0.35 + CGFloat(i) * 1.7)
@@ -327,27 +401,6 @@ struct PixelCatView: View {
         .animation(.easeInOut(duration: 0.18), value: stepPhase)
     }
 
-    private var fishView: some View {
-        Canvas { context, _ in
-            let p: CGFloat = 1.5
-            let fish: [[Int]] = [
-                [0, 1, 1, 0, 1],
-                [1, 1, 1, 1, 1],
-                [0, 1, 1, 0, 1],
-            ]
-            for (y, row) in fish.enumerated() {
-                for (x, cell) in row.enumerated() where cell == 1 {
-                    context.fill(
-                        Path(CGRect(x: CGFloat(x) * p, y: CGFloat(y) * p, width: p, height: p)),
-                        with: .color(.orange)
-                    )
-                }
-            }
-        }
-        .frame(width: 8, height: 5)
-        .offset(y: 4)
-    }
-
     /// The outfit's pixels in unmirrored cat-grid coordinates
     /// (x, y, color-code), drawn with the same facing mirror as the cat.
     private var accessoryCanvas: some View {
@@ -487,7 +540,7 @@ struct PixelCatView: View {
     /// Grid actually drawn: petted/dancing poses override the base action
     /// (except while sleeping or fleeing, which keep their own poses).
     private var displayGrid: [[Int]] {
-        if lovedActive, action != .sleeping {
+        if lovedActive, action == .walking {
             return lovedGrid
         }
         if dancingActive {

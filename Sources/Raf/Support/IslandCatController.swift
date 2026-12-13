@@ -57,14 +57,21 @@ final class IslandCatController: ObservableObject {
     private var walkTask: Task<Void, Never>?
     private var lastAppearance = Date.distantPast
     private var isEnabled = true
+    private var animationIntensity: CatAnimationIntensity = .normal
     private var hasWidgets = false
     private var leftHasWidgets = false
     private var rightHasWidgets = false
 
-    func configure(enabled: Bool, leftHasWidgets: Bool, rightHasWidgets: Bool) {
+    func configure(
+        enabled: Bool,
+        leftHasWidgets: Bool,
+        rightHasWidgets: Bool,
+        animationIntensity: CatAnimationIntensity = .normal
+    ) {
         self.isEnabled = enabled
         self.leftHasWidgets = leftHasWidgets
         self.rightHasWidgets = rightHasWidgets
+        self.animationIntensity = animationIntensity
         self.hasWidgets = leftHasWidgets || rightHasWidgets
 
         if !enabled {
@@ -221,8 +228,8 @@ final class IslandCatController: ObservableObject {
         }
     }
 
-    /// When music starts while the cat sleeps, it angrily runs off to the
-    /// other wing (red anger mark overhead) and disappears there.
+    /// When music starts while the cat sleeps, it stretches, then calmly
+    /// wanders to the other wing and starts bobbing along with the music.
     func fleeToOtherWing() {
         // Also accept .stretching: wakeUp() may run first on the same icon
         // change and start the wake stretch — the angry run overrides it.
@@ -236,17 +243,20 @@ final class IslandCatController: ObservableObject {
         let start = progress
         let target: CGFloat = progress <= 0.5 ? 1.0 : 0.0
         facingRight = target > start
-        action = .fleeing
+        action = .stretching
 
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            let steps = 24
+            try? await Task.sleep(nanoseconds: 650_000_000)
+            guard !Task.isCancelled else { return }
+            action = .walking
+            let steps = 28
             for step in 0...steps {
                 if Task.isCancelled { return }
                 let t = CGFloat(step) / CGFloat(steps)
                 progress = start + (target - start) * t
                 stepPhase.toggle()
-                try? await Task.sleep(nanoseconds: 80_000_000)
+                try? await Task.sleep(nanoseconds: animationIntensity.movementIntervalNanoseconds)
             }
             guard !Task.isCancelled else { return }
             isVisible = false
@@ -259,14 +269,22 @@ final class IslandCatController: ObservableObject {
     private func sleepLoop() async {
         while !Task.isCancelled {
             stepPhase.toggle()
-            try? await Task.sleep(nanoseconds: 320_000_000)
+            let interval: UInt64 =
+                switch animationIntensity {
+                case .gentle: 1_000_000_000
+                case .normal: 760_000_000
+                case .lively: 500_000_000
+                }
+            try? await Task.sleep(nanoseconds: interval)
         }
     }
 
     private func checkSchedule() {
         guard isEnabled, !isVisible else { return }
-        // 5 minutes when wings have no icons, 15 minutes (rarer) when icons are present.
-        let interval: TimeInterval = hasWidgets ? 900 : 300
+        // Let the island breathe between visits: ten minutes without widgets,
+        // twenty when the wings already have activity.
+        let baseInterval: TimeInterval = hasWidgets ? 1_200 : 600
+        let interval = baseInterval * animationIntensity.appearanceIntervalMultiplier
         if Date().timeIntervalSince(lastAppearance) >= interval {
             startWalk()
         }
@@ -295,7 +313,7 @@ final class IslandCatController: ObservableObject {
                     let t = CGFloat(step) / CGFloat(walkSteps)
                     progress = start + (targetProgress - start) * t
                     stepPhase.toggle()
-                    try? await Task.sleep(nanoseconds: 150_000_000)
+                    try? await Task.sleep(nanoseconds: animationIntensity.movementIntervalNanoseconds)
                 }
 
                 action = .sleeping
@@ -341,7 +359,7 @@ final class IslandCatController: ObservableObject {
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let totalSteps = 44
-            let stepDuration: UInt64 = 160_000_000  // 0.16s per step
+            let stepDuration = animationIntensity.movementIntervalNanoseconds
             var didPause = false
 
             for step in 0...totalSteps {
@@ -361,10 +379,10 @@ final class IslandCatController: ObservableObject {
                         await sleepLoop()
                         return
                     }
-                    for _ in 0..<14 {
+                    for _ in 0..<20 {
                         if Task.isCancelled { return }
                         stepPhase.toggle()
-                        try? await Task.sleep(nanoseconds: 220_000_000)
+                        try? await Task.sleep(nanoseconds: animationIntensity.movementIntervalNanoseconds)
                     }
                     action = .walking
                 }

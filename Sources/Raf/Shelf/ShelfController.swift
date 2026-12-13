@@ -42,7 +42,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private var lastInsideDate = Date.distantPast
     private var keepAliveUntil: Date?
     private var previousItemIDs: Set<String> = []
-    private var presentationID = UUID()
+    private var transitionGate = PanelTransitionGate()
     private var isHiding = false
     private var suppressReopen = false
     private var isTrackingMenu = false
@@ -158,7 +158,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
         statusItem = nil
 
-        presentationID = UUID()
+        transitionGate.begin()
         isHiding = false
         model.isExpanded = false
         panel.ignoresMouseEvents = true
@@ -1002,7 +1002,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         return model.balancedClosedWidgets(
             hasItems: !model.items.isEmpty,
             hasTimer: timer.isActive,
-            hasMusic: playingMusic,
+            hasMusic: hasMusicWidget,
             hasCalendar: activities.nextEventStart != nil,
             batteryPercent: activities.batteryPercent,
             isCharging: activities.isCharging,
@@ -1041,9 +1041,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             intelligenceActivity: model.intelligenceWingActivity,
             batteryShowsPercent: model.batteryShowPercentText
         )
-        let effectiveLeft = leftWidth > 0 ? leftWidth : (isIslandCatVisible ? geometry.wingWidth : 0)
+        let effectiveLeft = leftWidth > 0 ? leftWidth : (isIslandCatVisible ? max(22, geometry.wingWidth) : 0)
         let effectiveRight =
-            rightWidth > 0 ? rightWidth : (isIslandCatVisible ? geometry.wingWidth : 0)
+            rightWidth > 0 ? rightWidth : (isIslandCatVisible ? max(22, geometry.wingWidth) : 0)
         return ShelfLayout.closedCanvasWidth(
             compactWidth: model.compactSize.width,
             leftWingWidth: effectiveLeft,
@@ -1117,7 +1117,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     // MARK: - Panel presentation
 
     private func showPanel(on screen: NSScreen? = nil, keepAlive: TimeInterval? = nil) {
-        guard !isHiding, !model.isPresentationActive else { return }
+        guard !model.isPresentationActive else { return }
 
         guard let targetScreen = screen ?? activeScreen ?? preferredScreen() else {
             return
@@ -1125,6 +1125,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         activeScreen = targetScreen
         updateScreenMetrics(on: targetScreen)
+        // A pointer can re-enter while the close animation is still running.
+        // Retire that transition before reversing the SwiftUI animation so
+        // its delayed completion cannot order out the newly opened panel.
+        isHiding = false
+        let transitionID = transitionGate.begin()
         suppressReopen = false
         lastInsideDate = Date()
         keepAliveUntil = keepAlive.map { Date().addingTimeInterval($0) }
@@ -1144,18 +1149,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             return
         }
 
-        presentationID = UUID()
         model.isExpanded = false
         panel.alphaValue = 1
         panel.ignoresMouseEvents = false
         panel.setFrame(targetFrame, display: false)
         panel.orderFrontRegardless()
 
-        let identifier = presentationID
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: .milliseconds(16))
             guard let self,
-                self.presentationID == identifier,
+                self.transitionGate.isCurrent(transitionID),
                 self.panel.isVisible,
                 !self.isHiding
             else {
@@ -1173,7 +1176,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         self.suppressReopen = suppressReopen
         isHiding = true
-        presentationID = UUID()
+        let closingTransitionID = transitionGate.begin()
         keepAliveUntil = nil
         panel.ignoresMouseEvents = true
 
@@ -1192,7 +1195,10 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         Task { @MainActor [weak self] in
             try? await Task.sleep(for: Self.closeDuration)
-            guard let self, self.isHiding else { return }
+            guard let self,
+                self.isHiding,
+                self.transitionGate.isCurrent(closingTransitionID)
+            else { return }
             self.isHiding = false
             // Same reasoning as the non-animated path: re-sync so a
             // toast that fired during the close animation keeps the
@@ -1478,15 +1484,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
     /// Positions the island flush with the top edge of the screen.
     private func panelFrame(size: CGSize, on screen: NSScreen) -> NSRect {
-        let x = (screen.frame.midX - (size.width / 2)).rounded(.down)
-        // Snap the height to whole points before deriving the origin:
-        // a fractional height (e.g. from a dragged chat height) made
-        // the rounded-down origin leave the window top a fraction of
-        // a point — visibly ~1px — below the screen's top edge.
-        let snappedHeight = size.height.rounded()
-        let y = (screen.frame.maxY - snappedHeight).rounded(.down)
-
-        return NSRect(x: x, y: y, width: size.width, height: snappedHeight)
+        ShelfLayout.panelFrame(size: size, screenFrame: screen.frame)
     }
 
     // MARK: - Quick Look & Share

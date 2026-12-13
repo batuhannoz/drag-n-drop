@@ -204,6 +204,11 @@ enum ShelfLayout {
     /// content hugs the notch side; the user's inset setting controls
     /// the distance to the island's outer edge instead.
     static let closedWingNotchInset: CGFloat = 6
+    /// The cat canvas is 12 columns at 1.6pt per pixel.
+    static let islandCatPixelWidth: CGFloat = 19.2
+    static let islandCatSlotWidth: CGFloat = 44
+    static let catPortalHandoffStart: CGFloat = 0.36
+    static let catPortalHandoffEnd: CGFloat = 0.64
 
     /// Reference notch height the automatic layout is tuned for, with the
     /// geometry values it produces at that size. (A current notch Mac
@@ -311,6 +316,80 @@ enum ShelfLayout {
     /// when the other wing grows or shrinks.
     static func closedCanvasWidth(compactWidth: CGFloat, leftWingWidth: CGFloat, rightWingWidth: CGFloat) -> CGFloat {
         compactWidth + 2 * max(leftWingWidth, rightWingWidth)
+    }
+
+    /// Offsets an asymmetrically sized island so the notch itself remains
+    /// centered on the display as either wing changes width.
+    static func closedIslandCenterOffset(leftWingWidth: CGFloat, rightWingWidth: CGFloat) -> CGFloat {
+        (rightWingWidth - leftWingWidth) / 2
+    }
+
+    struct CatPortalPose: Equatable {
+        let outgoingCenter: CGFloat
+        let incomingCenter: CGFloat
+        let reveal: CGFloat
+    }
+
+    /// Keeps the cat entirely inside the wings while handing it across the
+    /// notch with an overlapping pixel reveal, so neither wing is ever blank.
+    static func catPortalPose(
+        progress: CGFloat,
+        movingRight: Bool,
+        leftWingWidth: CGFloat,
+        rightWingWidth: CGFloat,
+        notchWidth: CGFloat,
+        catWidth: CGFloat,
+        handoffStart: CGFloat = catPortalHandoffStart,
+        handoffEnd: CGFloat = catPortalHandoffEnd
+    ) -> CatPortalPose {
+        let width = leftWingWidth + notchWidth + rightWingWidth
+        let notchStart = leftWingWidth - width / 2
+        let notchEnd = leftWingWidth + notchWidth - width / 2
+        let halfCat = catWidth / 2
+        let leftOuter = -width / 2 + halfCat
+        let rightOuter = width / 2 - halfCat
+        let leftInner = notchStart - halfCat
+        let rightInner = notchEnd + halfCat
+        let travel = min(1, max(0, progress))
+        let sourceOuter = movingRight ? leftOuter : rightOuter
+        let sourceInner = movingRight ? leftInner : rightInner
+        let destinationInner = movingRight ? rightInner : leftInner
+        let destinationOuter = movingRight ? rightOuter : leftOuter
+        let sourceTravel = min(1, travel / handoffStart)
+        let destinationTravel = min(1, max(0, (travel - handoffStart) / (1 - handoffStart)))
+        let rawReveal = min(1, max(0, (travel - handoffStart) / (handoffEnd - handoffStart)))
+        // PixelCatView draws twelve 1.6pt columns; quantizing the wipe to
+        // those columns makes the head appear one crisp pixel at a time.
+        let reveal = (rawReveal * 12).rounded(.down) / 12
+
+        return CatPortalPose(
+            outgoingCenter: sourceOuter + (sourceInner - sourceOuter) * sourceTravel,
+            incomingCenter: destinationInner + (destinationOuter - destinationInner) * destinationTravel,
+            reveal: reveal
+        )
+    }
+
+    /// Sleeping cats choose the center of the occupied wing and stay there;
+    /// their position is independent of the transit portal's progress map.
+    static func sleepingCatCenter(
+        progress: CGFloat,
+        leftWingWidth: CGFloat,
+        rightWingWidth: CGFloat,
+        notchWidth: CGFloat
+    ) -> CGFloat {
+        let width = leftWingWidth + notchWidth + rightWingWidth
+        if progress < 0.5 {
+            return -width / 2 + leftWingWidth / 2
+        }
+        return width / 2 - rightWingWidth / 2
+    }
+
+    /// Positions the panel flush with the top edge of the selected display.
+    static func panelFrame(size: CGSize, screenFrame: CGRect) -> CGRect {
+        let x = (screenFrame.midX - size.width / 2).rounded(.down)
+        let height = size.height.rounded()
+        let y = (screenFrame.maxY - height).rounded(.down)
+        return CGRect(x: x, y: y, width: size.width, height: height)
     }
 
     /// Total closed-island width for the given left/right widget lists.

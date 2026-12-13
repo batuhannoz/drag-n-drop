@@ -267,6 +267,20 @@ struct SettingsView: View {
                 )
                 .disabled(!model.closedIslandCatEnabled)
 
+                Picker(
+                    model.strings.catAnimationIntensityTitle,
+                    selection: Binding(
+                        get: { model.catAnimationIntensity },
+                        set: { model.setCatAnimationIntensity($0) }
+                    )
+                ) {
+                    ForEach(CatAnimationIntensity.allCases, id: \.self) { intensity in
+                        Text(intensity.title(strings: model.strings)).tag(intensity)
+                    }
+                }
+                .pickerStyle(.segmented)
+                .disabled(!model.closedIslandCatEnabled)
+
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
                         Text(model.strings.islandCatTestButton)

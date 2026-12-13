@@ -167,6 +167,61 @@ enum CatFurColor: String, CaseIterable, Sendable {
     }
 }
 
+/// Controls how strongly and how often the roaming cat animates.
+enum CatAnimationIntensity: String, CaseIterable, Sendable {
+    case gentle
+    case normal
+    case lively
+
+    func title(strings: AppStrings) -> String {
+        switch self {
+        case .gentle: return strings.catAnimationGentle
+        case .normal: return strings.catAnimationNormal
+        case .lively: return strings.catAnimationLively
+        }
+    }
+
+    var movementIntervalNanoseconds: UInt64 {
+        switch self {
+        case .gentle: 230_000_000
+        case .normal: 160_000_000
+        case .lively: 125_000_000
+        }
+    }
+
+    var ambientIntervalNanoseconds: UInt64 {
+        switch self {
+        case .gentle: 260_000_000
+        case .normal: 160_000_000
+        case .lively: 120_000_000
+        }
+    }
+
+    var ambientParticleCount: Int {
+        switch self {
+        case .gentle: 7
+        case .normal: 11
+        case .lively: 14
+        }
+    }
+
+    var motionScale: CGFloat {
+        switch self {
+        case .gentle: 0.45
+        case .normal: 1
+        case .lively: 1.35
+        }
+    }
+
+    var appearanceIntervalMultiplier: Double {
+        switch self {
+        case .gentle: 1.5
+        case .normal: 1
+        case .lively: 0.75
+        }
+    }
+}
+
 /// The concrete closed-island geometry in effect, whichever mode produced it.
 struct ClosedIslandGeometry: Equatable, Sendable {
     var wingWidth: CGFloat

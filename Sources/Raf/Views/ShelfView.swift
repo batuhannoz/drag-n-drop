@@ -2,6 +2,21 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
+/// Reveals the 12×1.6pt pixel-art body from one side of its 44pt ambient
+/// slot, while keeping every mask confined to the visible wing.
+private struct CatPortalPixelRevealMask: Shape {
+    var reveal: CGFloat
+    var fromLeading: Bool
+
+    func path(in rect: CGRect) -> Path {
+        let artWidth = min(19.2, rect.width)
+        let artStart = (rect.width - artWidth) / 2
+        let visibleWidth = artWidth * min(1, max(0, reveal))
+        let x = fromLeading ? artStart : artStart + artWidth - visibleWidth
+        return Path(CGRect(x: x, y: rect.minY, width: visibleWidth, height: rect.height))
+    }
+}
+
 /// The complete contents of the shelf island.
 struct ShelfView: View {
     @ObservedObject var model: ShelfModel
@@ -127,9 +142,9 @@ struct ShelfView: View {
         let musicWidgetPresent =
             leftWidgets.contains(.music) || rightWidgets.contains(.music)
         let effectiveLeftWingWidth =
-            leftWingWidth > 0 ? leftWingWidth : (roamingCatVisible ? geometry.wingWidth : 0)
+            leftWingWidth > 0 ? leftWingWidth : (roamingCatVisible ? max(22, geometry.wingWidth) : 0)
         let effectiveRightWingWidth =
-            rightWingWidth > 0 ? rightWingWidth : (roamingCatVisible ? geometry.wingWidth : 0)
+            rightWingWidth > 0 ? rightWingWidth : (roamingCatVisible ? max(22, geometry.wingWidth) : 0)
         let collapsedHeight = model.closedDisplayHeight(compactHeight: model.compactSize.height)
         // Single island container hugging the actual wings. Its width and
         // offset are both derived from the same effective wing widths in
@@ -138,7 +153,10 @@ struct ShelfView: View {
         // notch edge at every animation frame.
         let islandWidth =
             effectiveLeftWingWidth + model.compactSize.width + effectiveRightWingWidth
-        let containerOffsetX: CGFloat = (effectiveRightWingWidth - effectiveLeftWingWidth) / 2
+        let containerOffsetX = ShelfLayout.closedIslandCenterOffset(
+            leftWingWidth: effectiveLeftWingWidth,
+            rightWingWidth: effectiveRightWingWidth
+        )
         let innerWidth = model.isExpanded ? ShelfLayout.expandedWidth : islandWidth
 
         ZStack(alignment: .top) {
@@ -246,29 +264,40 @@ struct ShelfView: View {
             islandCat.configure(
                 enabled: catEnabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
-                rightHasWidgets: !rightWidgets.isEmpty
+                rightHasWidgets: !rightWidgets.isEmpty,
+                animationIntensity: model.catAnimationIntensity
             )
         }
         .onChange(of: catEnabled) { _, enabled in
             islandCat.configure(
                 enabled: enabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
-                rightHasWidgets: !rightWidgets.isEmpty
+                rightHasWidgets: !rightWidgets.isEmpty,
+                animationIntensity: model.catAnimationIntensity
             )
         }
         .onChange(of: peekActive) { _, _ in
             islandCat.configure(
                 enabled: catEnabled,
                 leftHasWidgets: !leftWidgets.isEmpty,
-                rightHasWidgets: !rightWidgets.isEmpty
+                rightHasWidgets: !rightWidgets.isEmpty,
+                animationIntensity: model.catAnimationIntensity
+            )
+        }
+        .onChange(of: model.catAnimationIntensity) { _, intensity in
+            islandCat.configure(
+                enabled: catEnabled,
+                leftHasWidgets: !leftWidgets.isEmpty,
+                rightHasWidgets: !rightWidgets.isEmpty,
+                animationIntensity: intensity
             )
         }
         .onChange(of: wingSignature) { _, _ in
             islandCat.wakeUp()
         }
         .onChange(of: musicWidgetPresent) { _, present in
-            // Music starting while the cat sleeps sends it angrily running
-            // to the other wing.
+            // Music waking the cat triggers a brief stretch, then a calm walk
+            // to the opposite wing before it joins the beat.
             if present {
                 islandCat.fleeToOtherWing()
             }
@@ -371,51 +400,131 @@ struct ShelfView: View {
         rightWingWidth: CGFloat,
         notchWidth: CGFloat
     ) -> some View {
-        let catWidth: CGFloat = 22
-        let leftSpan = max(20, leftWingWidth)
-        let rightSpan = max(20, rightWingWidth)
-        // Notch edges relative to the island center (width / 2).
-        let notchStartX = leftWingWidth - width / 2
-        let notchEndX = leftWingWidth + notchWidth - width / 2
-        let xOffset: CGFloat = {
-            let p = islandCat.progress
-            if p <= 0.5 {
-                let t = p / 0.5
-                let start = notchStartX - leftSpan + catWidth / 2
-                let end = notchStartX + 4
-                return start + (end - start) * t
-            } else {
-                let t = (p - 0.5) / 0.5
-                let start = notchEndX - 4
-                let end = notchEndX + rightSpan - catWidth / 2
-                return start + (end - start) * t
-            }
-        }()
+        let catWidth = ShelfLayout.islandCatPixelWidth
+        let catSlotWidth = ShelfLayout.islandCatSlotWidth
+        let isMovingRight = islandCat.facingRight
+        let travelProgress = isMovingRight ? islandCat.progress : 1 - islandCat.progress
+        let sleepingInLeftWing = islandCat.progress < 0.5
+        let pose = ShelfLayout.catPortalPose(
+            progress: travelProgress,
+            movingRight: isMovingRight,
+            leftWingWidth: leftWingWidth,
+            rightWingWidth: rightWingWidth,
+            notchWidth: notchWidth,
+            catWidth: catWidth
+        )
 
+        ZStack {
+            if islandCat.action == .sleeping {
+                islandCatSprite(facingRight: isMovingRight)
+                    .frame(width: catSlotWidth, height: height)
+                    .frame(width: width, height: height)
+                    .offset(
+                        x: ShelfLayout.sleepingCatCenter(
+                            progress: islandCat.progress,
+                            leftWingWidth: leftWingWidth,
+                            rightWingWidth: rightWingWidth,
+                            notchWidth: notchWidth
+                        )
+                    )
+                    .mask {
+                        catWingMask(
+                            width: width,
+                            height: height,
+                            leftWingWidth: leftWingWidth,
+                            rightWingWidth: rightWingWidth,
+                            notchWidth: notchWidth,
+                            showLeft: sleepingInLeftWing,
+                            showRight: !sleepingInLeftWing
+                        )
+                    }
+            } else {
+                islandCatSprite(facingRight: isMovingRight)
+                    .frame(width: catSlotWidth, height: height)
+                    .mask {
+                        CatPortalPixelRevealMask(
+                            reveal: 1 - pose.reveal,
+                            fromLeading: isMovingRight
+                        )
+                    }
+                    .frame(width: width, height: height)
+                    .offset(x: pose.outgoingCenter)
+                    .mask {
+                        catWingMask(
+                            width: width,
+                            height: height,
+                            leftWingWidth: leftWingWidth,
+                            rightWingWidth: rightWingWidth,
+                            notchWidth: notchWidth,
+                            showLeft: isMovingRight,
+                            showRight: !isMovingRight
+                        )
+                    }
+
+                if travelProgress >= ShelfLayout.catPortalHandoffStart {
+                    islandCatSprite(facingRight: isMovingRight)
+                        .frame(width: catSlotWidth, height: height)
+                        .mask {
+                            CatPortalPixelRevealMask(
+                                reveal: pose.reveal,
+                                fromLeading: !isMovingRight
+                            )
+                        }
+                        .frame(width: width, height: height)
+                        .offset(x: pose.incomingCenter)
+                        .mask {
+                            catWingMask(
+                                width: width,
+                                height: height,
+                                leftWingWidth: leftWingWidth,
+                                rightWingWidth: rightWingWidth,
+                                notchWidth: notchWidth,
+                                showLeft: !isMovingRight,
+                                showRight: isMovingRight
+                            )
+                        }
+                }
+            }
+        }
+        .frame(width: width, height: height, alignment: .center)
+        .animation(.linear(duration: 0.16), value: islandCat.progress)
+        .animation(.linear(duration: 0.16), value: pose.reveal)
+    }
+
+    private func islandCatSprite(facingRight: Bool) -> some View {
         PixelCatView(
             action: islandCat.action,
             stepPhase: islandCat.stepPhase,
-            facingRight: islandCat.facingRight,
+            facingRight: facingRight,
             fur: model.catFurColor,
             outfit: model.catOutfitPreference.resolvedOutfit(),
             dance: islandCat.forceDance || nowPlaying.items.contains(where: { $0.state.isPlaying }),
             loved: islandCat.isLoved,
-            ambientEnabled: model.catAmbientEnabled
+            ambientEnabled: model.catAmbientEnabled,
+            animationIntensity: model.catAnimationIntensity
         )
         .onTapGesture {
             islandCat.pet()
         }
-        .offset(x: xOffset)
-        .frame(width: width, height: height, alignment: .center)
-        .mask {
-            // Hide the cat while behind the exact physical notch region.
-            HStack(spacing: 0) {
-                Rectangle().frame(width: max(0, leftWingWidth))
-                Color.clear.frame(width: notchWidth)
-                Rectangle().frame(width: max(0, rightWingWidth))
-            }
+    }
+
+    private func catWingMask(
+        width: CGFloat,
+        height: CGFloat,
+        leftWingWidth: CGFloat,
+        rightWingWidth: CGFloat,
+        notchWidth: CGFloat,
+        showLeft: Bool,
+        showRight: Bool
+    ) -> some View {
+        HStack(spacing: 0) {
+            (showLeft ? Color.white : Color.clear)
+                .frame(width: max(0, leftWingWidth), height: height)
+            Color.clear.frame(width: notchWidth, height: height)
+            (showRight ? Color.white : Color.clear)
+                .frame(width: max(0, rightWingWidth), height: height)
         }
-        .animation(.linear(duration: 0.16), value: islandCat.progress)
+        .frame(width: width, height: height)
     }
 
     private func collapsedPeekView(
@@ -580,14 +689,32 @@ struct ShelfView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "tray.full.fill")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+        HStack(spacing: 9) {
+            HStack(spacing: 7) {
+                Image(systemName: "tray.full.fill")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 25, height: 25)
+                    .background {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous)
+                            .fill(
+                                LinearGradient(
+                                    colors: [Color.accentColor, Color.accentColor.opacity(0.55)],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                ))
+                    }
 
-            Text("Raf")
-                .font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(.white)
+                VStack(alignment: .leading, spacing: 0) {
+                    Text("Raf")
+                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        .foregroundStyle(.white)
+                    Text(model.countText)
+                        .font(.system(size: 9, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.48))
+                        .lineLimit(1)
+                }
+            }
 
             Spacer(minLength: 8)
 
@@ -1310,7 +1437,13 @@ struct ShelfView: View {
 
     private var hairline: some View {
         Rectangle()
-            .fill(Color.white.opacity(0.08))
+            .fill(
+                LinearGradient(
+                    colors: [Color.white.opacity(0.02), Color.white.opacity(0.12), Color.white.opacity(0.02)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+            )
             .frame(height: 1)
     }
 
@@ -1321,9 +1454,18 @@ struct ShelfView: View {
         } else {
             switch model.appearance {
             case .pureBlack:
+                // Keep this branch an unmodified, opaque #000000 surface.
                 PureBlackBackground()
             case .frostedGlass:
-                VisualEffectBackground()
+                ZStack {
+                    VisualEffectBackground()
+                    RadialGradient(
+                        colors: [Color.accentColor.opacity(0.08), .clear],
+                        center: .bottomTrailing,
+                        startRadius: 0,
+                        endRadius: 260
+                    )
+                }
             case .liquidGlass:
                 LiquidGlassBackground()
             }
@@ -1332,7 +1474,9 @@ struct ShelfView: View {
 
     private var border: some View {
         IslandBorderShape()
-            .stroke(Color.white.opacity(0.08), lineWidth: 1)
+            // Keep the outline uniform on both wings; a diagonal highlight
+            // made the leading edge visibly brighter on asymmetric layouts.
+            .stroke(Color.white.opacity(0.065), lineWidth: 1)
             .allowsHitTesting(false)
     }
 

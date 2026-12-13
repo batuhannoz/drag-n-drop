@@ -293,4 +293,126 @@ struct ShelfLayoutTests {
         let wide = ShelfLayout.windowSize(forItemCount: 0, topInset: 8, closedWidth: 600)
         #expect(wide.width == 600)
     }
+
+    @Test("Changing wing sides keeps the notch centered")
+    func wingSwitchKeepsNotchCentered() {
+        let compact: CGFloat = 220
+        let leftWidth = ShelfLayout.closedWingWidth(widgets: [.items], minimumWidth: 0)
+        let rightWidth = ShelfLayout.closedWingWidth(widgets: [.timer], minimumWidth: 0)
+
+        let leftOffset = ShelfLayout.closedIslandCenterOffset(
+            leftWingWidth: leftWidth,
+            rightWingWidth: rightWidth
+        )
+        let notchCenterAfterLeftToRightSwitch =
+            leftOffset
+            + (leftWidth + compact / 2)
+            - (leftWidth + compact + rightWidth) / 2
+        #expect(notchCenterAfterLeftToRightSwitch == 0)
+
+        let reversedOffset = ShelfLayout.closedIslandCenterOffset(
+            leftWingWidth: rightWidth,
+            rightWingWidth: leftWidth
+        )
+        #expect(reversedOffset == -leftOffset)
+    }
+
+    @Test("Panel frames stay centered at the top of either monitor")
+    func panelFrameAcrossMonitors() {
+        let panelSize = CGSize(width: 500, height: 300.6)
+        let primary = ShelfLayout.panelFrame(
+            size: panelSize,
+            screenFrame: CGRect(x: 0, y: 0, width: 1512, height: 982)
+        )
+        #expect(primary == CGRect(x: 506, y: 681, width: 500, height: 301))
+
+        let secondary = ShelfLayout.panelFrame(
+            size: panelSize,
+            screenFrame: CGRect(x: -1920, y: -200, width: 1920, height: 1080)
+        )
+        #expect(secondary == CGRect(x: -1210, y: 579, width: 500, height: 301))
+    }
+
+    @Test("A quick reopen invalidates the pending close completion")
+    func rapidOpenCloseTransitionGate() {
+        var gate = PanelTransitionGate()
+        let close = gate.begin()
+        let reopen = gate.begin()
+        #expect(!gate.isCurrent(close))
+        #expect(gate.isCurrent(reopen))
+
+        let nextClose = gate.begin()
+        #expect(!gate.isCurrent(reopen))
+        #expect(gate.isCurrent(nextClose))
+    }
+
+    @Test("The cat stays in the wings and pixel-reveals across the notch")
+    func catPortalNeverRendersBehindNotch() {
+        let atHandoff = ShelfLayout.catPortalPose(
+            progress: 0.36,
+            movingRight: true,
+            leftWingWidth: 64,
+            rightWingWidth: 52,
+            notchWidth: 220,
+            catWidth: ShelfLayout.islandCatPixelWidth
+        )
+        let halfway = ShelfLayout.catPortalPose(
+            progress: 0.5,
+            movingRight: true,
+            leftWingWidth: 64,
+            rightWingWidth: 52,
+            notchWidth: 220,
+            catWidth: ShelfLayout.islandCatPixelWidth
+        )
+        let complete = ShelfLayout.catPortalPose(
+            progress: 0.64,
+            movingRight: true,
+            leftWingWidth: 64,
+            rightWingWidth: 52,
+            notchWidth: 220,
+            catWidth: ShelfLayout.islandCatPixelWidth
+        )
+
+        // The source stays within the left wing; the incoming sprite starts
+        // fully within the right wing, never occupying the notch.
+        #expect(abs(atHandoff.outgoingCenter + 113.6) < 0.001)
+        #expect(abs(atHandoff.incomingCenter - 125.6) < 0.001)
+        #expect(atHandoff.reveal == 0)
+        #expect(abs(halfway.reveal - 0.5) < 0.001)
+        #expect(complete.reveal == 1)
+        let sourcePixelColumns = 12 * (1 - halfway.reveal)
+        let destinationPixelColumns = 12 * halfway.reveal
+        #expect(sourcePixelColumns == 6)
+        #expect(destinationPixelColumns == 6)
+        #expect(sourcePixelColumns + destinationPixelColumns == 12)
+
+        let reversed = ShelfLayout.catPortalPose(
+            progress: 0.36,
+            movingRight: false,
+            leftWingWidth: 64,
+            rightWingWidth: 52,
+            notchWidth: 220,
+            catWidth: ShelfLayout.islandCatPixelWidth
+        )
+        #expect(abs(reversed.outgoingCenter - 125.6) < 0.001)
+        #expect(abs(reversed.incomingCenter + 113.6) < 0.001)
+    }
+
+    @Test("A sleeping cat centers in a wing instead of using transit progress")
+    func sleepingCatWingCenter() {
+        let leftCenter = ShelfLayout.sleepingCatCenter(
+            progress: 0.25,
+            leftWingWidth: 64,
+            rightWingWidth: 52,
+            notchWidth: 220
+        )
+        let rightCenter = ShelfLayout.sleepingCatCenter(
+            progress: 0.75,
+            leftWingWidth: 64,
+            rightWingWidth: 52,
+            notchWidth: 220
+        )
+        #expect(leftCenter == -136)
+        #expect(rightCenter == 142)
+    }
 }

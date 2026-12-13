@@ -14,6 +14,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(for: .milliseconds(450))
             controller?.showInitially()
         }
+
     }
 
     func applicationWillTerminate(_ notification: Notification) {
