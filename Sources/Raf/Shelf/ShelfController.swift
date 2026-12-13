@@ -113,6 +113,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         if model.isClosedWidgetEnabled(.calendar) {
             activities.requestCalendarAccessIfNeeded()
         }
+        syncSystemStatsSampling()
         activities.start()
         startPolling()
         refreshPresentationState(force: true)
@@ -587,6 +588,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                     if self?.model.isClosedWidgetEnabled(.calendar) == true {
                         self?.activities.requestCalendarAccessIfNeeded()
                     }
+                    self?.syncSystemStatsSampling()
                     self?.updatePanelSize(animated: false)
                     self?.syncCollapsedPeekVisibility()
                 }
@@ -714,6 +716,17 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                     }
                     self.updatePanelSize(animated: false)
                     self.syncCollapsedPeekVisibility()
+                }
+            }
+            .store(in: &cancellables)
+
+        // Restart system-stat sampling at the new cadence (no-op
+        // while sampling is off or the interval didn't move).
+        model.$systemStatsRefreshInterval
+            .dropFirst()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.syncSystemStatsSampling()
                 }
             }
             .store(in: &cancellables)
@@ -984,7 +997,13 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// The notch, or an expanded top-center target while dragging a file.
     private func hotZone(on screen: NSScreen, expandedForDrag: Bool) -> NSRect {
         let size = compactSize(on: screen)
-        let width = expandedForDrag ? ShelfLayout.expandedWidth : size.width
+        // While dragging, the hot zone is the whole island as drawn —
+        // a crowded closed island is wider than the shelf, and its
+        // outer widgets must still count as "over the island".
+        let width =
+            expandedForDrag
+            ? ShelfLayout.expandedWindowWidth(closedWidth: currentClosedIslandWidth())
+            : size.width
         let height = expandedForDrag ? max(size.height + 24, 56) : size.height
 
         return NSRect(
@@ -1028,6 +1047,17 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             viewMode: model.shelfViewMode,
             groupCount: model.displayGroupHeaderCount
         )
+    }
+
+    /// CPU/memory/network sampling only runs while at least one of the
+    /// opt-in system widgets is enabled in the closed island.
+    private func syncSystemStatsSampling() {
+        let enabled =
+            model.isClosedWidgetEnabled(.cpu)
+            || model.isClosedWidgetEnabled(.memory)
+            || model.isClosedWidgetEnabled(.network)
+        activities.setSystemStatsEnabled(
+            enabled, refreshInterval: model.systemStatsRefreshInterval.seconds)
     }
 
     /// Enabled, available closed-island widgets for both wings, balanced so

@@ -60,6 +60,11 @@ struct IntelligenceChatView: View {
     /// Closed by default, so tool invocations stay out of the chat
     /// until the user asks to see them.
     @State private var expandedToolSectionIDs: Set<UUID> = []
+    /// User message currently being edited inline (its bubble is
+    /// replaced by a text field until saved/cancelled).
+    @State private var editingMessageID: UUID?
+    @State private var editingText = ""
+    @FocusState private var editingFocused: Bool
     /// Chat height captured when a bottom-edge drag begins.
     @State private var dragStartHeight: CGFloat?
     @FocusState private var inputFocused: Bool
@@ -140,7 +145,11 @@ struct IntelligenceChatView: View {
             }
         }
         .padding(.horizontal, 12)
-        .padding(.vertical, 10)
+        .padding(.top, 10)
+        // Extra room below the input row: the resize grip overlays
+        // this bottom strip, so it sits clear under the input field
+        // instead of overlapping its lower edge.
+        .padding(.bottom, 18)
         .frame(height: height)
         .overlay { chatDropOverlay }
         .animation(RafAnimation.snappy, value: isChatDropTargeted)
@@ -208,6 +217,10 @@ struct IntelligenceChatView: View {
             // feedback loop that showed up as trembling while dragging.
             DragGesture(minimumDistance: 1, coordinateSpace: .global)
                 .onChanged { value in
+                    // Keep the resize cursor up for the whole drag;
+                    // cursor-rect evaluation can flicker mid-drag as
+                    // the panel itself resizes under the pointer.
+                    NSCursor.resizeUpDown.set()
                     let start = dragStartHeight ?? height
                     if dragStartHeight == nil {
                         dragStartHeight = height
@@ -218,13 +231,16 @@ struct IntelligenceChatView: View {
                     dragStartHeight = nil
                 }
         )
+        // Belt and suspenders for the cursor: SwiftUI's onHover on
+        // enter, plus the AppKit tracking view behind the grip (see
+        // ResizeCursorView) whose cursor rect also covers the case
+        // where the panel resizes under a stationary cursor.
         .onHover { hovering in
             if hovering {
                 NSCursor.resizeUpDown.set()
-            } else {
-                NSCursor.arrow.set()
             }
         }
+        .background { ResizeCursorView() }
         .help(strings.chatResizeHelp)
     }
 
@@ -578,7 +594,7 @@ struct IntelligenceChatView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView {
+                ScrollView(.vertical, showsIndicators: false) {
                     LazyVStack(alignment: .leading, spacing: 10) {
                         ForEach(
                             Array(chat.groupedConversations.enumerated()),
@@ -774,7 +790,10 @@ struct IntelligenceChatView: View {
 
             ScrollViewReader { proxy in
                 ZStack(alignment: .bottom) {
-                    ScrollView {
+                    // No scroll indicators: the overlay scroller drew
+                    // wide on the trailing edge, right over the action
+                    // row under the last bubble (retry/copy buttons).
+                    ScrollView(.vertical, showsIndicators: false) {
                         LazyVStack(alignment: .leading, spacing: 6) {
                             ForEach(chat.messages) { message in
                                 messageRow(
@@ -880,55 +899,135 @@ struct IntelligenceChatView: View {
     ) -> some View {
         let isError = message.text == "__chat_error__"
         let text = isError ? strings.intelligenceChatError : message.text
+        let isEditingUserMessage = message.isUser && editingMessageID == message.id
 
         if message.isUser {
             // Right-aligned: a single leading spacer pushes the bubble to
             // the trailing edge. (A spacer on both sides would center it.)
-            HStack(alignment: .top, spacing: 6) {
-                Spacer(minLength: 32)
+            // Under the bubble sits the action row (copy, edit, resend);
+            // while editing, the bubble text becomes a field and the row
+            // becomes Cancel / Send.
+            VStack(alignment: .trailing, spacing: 5) {
+                HStack(alignment: .top, spacing: 6) {
+                    Spacer(minLength: 32)
 
-                VStack(alignment: .trailing, spacing: 4) {
-                    Text(text)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(.white)
-                        .textSelection(.enabled)
+                    VStack(alignment: .trailing, spacing: 4) {
+                        if isEditingUserMessage {
+                            TextField(strings.chatEditMessage, text: $editingText, axis: .vertical)
+                                .textFieldStyle(.plain)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.white)
+                                .focused($editingFocused)
+                                .onSubmit { saveEditing() }
+                                .onExitCommand { cancelEditing() }
+                                .onAppear { editingFocused = true }
+                                .frame(minWidth: 140)
+                        } else {
+                            Text(text)
+                                .font(.system(size: 11.5))
+                                .foregroundStyle(.white)
+                                .textSelection(.enabled)
+                        }
 
-                    if !message.attachmentNames.isEmpty {
-                        ForEach(message.attachmentNames, id: \.self) { name in
-                            Label(name, systemImage: "paperclip")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.9))
-                                .lineLimit(1)
-                                .padding(.horizontal, 6)
-                                .padding(.vertical, 2)
-                                .background(Capsule().fill(Color.white.opacity(0.18)))
+                        if !message.attachmentNames.isEmpty {
+                            ForEach(message.attachmentNames, id: \.self) { name in
+                                Label(name, systemImage: "paperclip")
+                                    .font(.system(size: 9.5, weight: .medium))
+                                    .foregroundStyle(Color.white.opacity(0.9))
+                                    .lineLimit(1)
+                                    .padding(.horizontal, 6)
+                                    .padding(.vertical, 2)
+                                    .background(Capsule().fill(Color.white.opacity(0.18)))
+                            }
                         }
                     }
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 7)
+                    .background {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 16,
+                            bottomLeadingRadius: 16,
+                            bottomTrailingRadius: 4,
+                            topTrailingRadius: 16,
+                            style: .continuous
+                        )
+                        .fill(intelligenceGradient)
+                        .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.35), radius: 8, y: 3)
+                    }
+                    .overlay {
+                        UnevenRoundedRectangle(
+                            topLeadingRadius: 16,
+                            bottomLeadingRadius: 16,
+                            bottomTrailingRadius: 4,
+                            topTrailingRadius: 16,
+                            style: .continuous
+                        )
+                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                    }
+                    .frame(maxWidth: 320, alignment: .trailing)
                 }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 7)
-                .background {
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 16,
-                        bottomLeadingRadius: 16,
-                        bottomTrailingRadius: 4,
-                        topTrailingRadius: 16,
-                        style: .continuous
-                    )
-                    .fill(intelligenceGradient)
-                    .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.35), radius: 8, y: 3)
+
+                if isEditingUserMessage {
+                    HStack(spacing: 6) {
+                        Button(strings.chatCancel) {
+                            cancelEditing()
+                        }
+                        .buttonStyle(.plain)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.75))
+                        .padding(.horizontal, 8)
+                        .padding(.vertical, 3)
+                        .background(Capsule().fill(Color.white.opacity(0.10)))
+
+                        Button {
+                            saveEditing()
+                        } label: {
+                            HStack(spacing: 4) {
+                                Image(systemName: "arrow.up")
+                                    .font(.system(size: 9, weight: .bold))
+                                Text(strings.intelligenceChatSend)
+                            }
+                            .font(.system(size: 10.5, weight: .semibold))
+                            .foregroundStyle(.white)
+                            .padding(.horizontal, 8)
+                            .padding(.vertical, 3)
+                            .background(Capsule().fill(intelligenceGradient))
+                        }
+                        .buttonStyle(RafPressButtonStyle(scale: 0.92))
+                        .disabled(
+                            editingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+                                || appleUnavailable || chat.isResponding)
+                    }
+                    .padding(.trailing, 2)
+                } else {
+                    HStack(spacing: 6) {
+                        if !message.text.isEmpty {
+                            messageActionButton(
+                                systemImage: copiedMessageID == message.id ? "checkmark" : "doc.on.doc",
+                                help: copiedMessageID == message.id ? strings.copied : strings.copy
+                            ) {
+                                copyMessage(message)
+                            }
+                        }
+
+                        messageActionButton(
+                            systemImage: "pencil",
+                            help: strings.chatEdit
+                        ) {
+                            beginEditing(message)
+                        }
+                        .disabled(appleUnavailable || chat.isResponding)
+
+                        messageActionButton(
+                            systemImage: "arrow.clockwise",
+                            help: strings.chatResend
+                        ) {
+                            retryUserMessage(message)
+                        }
+                        .disabled(appleUnavailable || chat.isResponding)
+                    }
+                    .padding(.trailing, 2)
                 }
-                .overlay {
-                    UnevenRoundedRectangle(
-                        topLeadingRadius: 16,
-                        bottomLeadingRadius: 16,
-                        bottomTrailingRadius: 4,
-                        topTrailingRadius: 16,
-                        style: .continuous
-                    )
-                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                }
-                .frame(maxWidth: 320, alignment: .trailing)
             }
             .contextMenu {
                 Button {
@@ -936,6 +1035,20 @@ struct IntelligenceChatView: View {
                 } label: {
                     Label(strings.copy, systemImage: "doc.on.doc")
                 }
+
+                Button {
+                    beginEditing(message)
+                } label: {
+                    Label(strings.chatEdit, systemImage: "pencil")
+                }
+                .disabled(appleUnavailable || chat.isResponding)
+
+                Button {
+                    retryUserMessage(message)
+                } label: {
+                    Label(strings.chatResend, systemImage: "arrow.clockwise")
+                }
+                .disabled(appleUnavailable || chat.isResponding)
 
                 forkHereButton(message)
             }
@@ -1347,6 +1460,48 @@ struct IntelligenceChatView: View {
         }
     }
 
+    /// Re-sends one of the user's messages as-is (everything after it
+    /// is discarded by the controller and it is answered fresh).
+    private func retryUserMessage(_ message: IntelligenceChatMessage) {
+        guard !appleUnavailable, !chat.isResponding else { return }
+        let messageID = message.id
+        Task { @MainActor in
+            await chat.retryUserMessage(id: messageID, configuration: configuration)
+        }
+    }
+
+    /// Opens the inline editor for a user message, prefilled with its
+    /// current text.
+    private func beginEditing(_ message: IntelligenceChatMessage) {
+        guard !chat.isResponding else { return }
+        editingMessageID = message.id
+        editingText = message.text
+        editingFocused = true
+    }
+
+    private func cancelEditing() {
+        editingMessageID = nil
+        editingText = ""
+        editingFocused = false
+    }
+
+    /// Saves the edited text and re-sends the message: the controller
+    /// swaps the text in place, drops everything after it, and asks
+    /// the model again.
+    private func saveEditing() {
+        guard let messageID = editingMessageID,
+            !appleUnavailable, !chat.isResponding,
+            !editingText.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty
+        else { return }
+        let newText = editingText
+        editingMessageID = nil
+        editingText = ""
+        editingFocused = false
+        Task { @MainActor in
+            await chat.editUserMessage(id: messageID, newText: newText, configuration: configuration)
+        }
+    }
+
     private func forkHereButton(_ message: IntelligenceChatMessage) -> some View {
         Button {
             chat.forkActiveConversation(atMessageID: message.id)
@@ -1656,6 +1811,7 @@ struct IntelligenceChatView: View {
     private func resetDraft() {
         draft = ""
         attachments = []
+        cancelEditing()
     }
 
     private func startNewChat() {
@@ -1706,6 +1862,68 @@ struct IntelligenceChatView: View {
         attachments = []
         Task { @MainActor in
             await chat.send(trimmed, attachments: files, configuration: configuration)
+        }
+    }
+}
+
+/// Invisible AppKit view behind the chat resize grip that owns the
+/// up/down cursor. SwiftUI's `onHover` was unreliable here: when the
+/// panel height changed (open/close animation, or the drag itself
+/// moving the grip under a stationary cursor) the enter event could
+/// be missed and the cursor stayed an arrow. A tracking area plus a
+/// cursor rect is recomputed by AppKit whenever bounds change, so
+/// the resize cursor shows whenever the pointer is over the grip.
+private struct ResizeCursorView: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        ResizeTrackingView(frame: .zero)
+    }
+
+    func updateNSView(_ nsView: NSView, context: Context) {}
+
+    /// Take the full proposed size (the grip's bounds). The default
+    /// implementation reports the plain NSView's fitting size —
+    /// zero — which left the tracking view 0×0: no tracking area, no
+    /// cursor rect, and the resize cursor never appeared at all.
+    func sizeThatFits(
+        _ proposal: ProposedViewSize,
+        in nsView: NSView,
+        context: Context
+    ) -> CGSize? {
+        CGSize(width: proposal.width ?? 0, height: proposal.height ?? 0)
+    }
+
+    private final class ResizeTrackingView: NSView {
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            for area in trackingAreas { removeTrackingArea(area) }
+            addTrackingArea(
+                NSTrackingArea(
+                    rect: bounds,
+                    options: [.mouseEnteredAndExited, .mouseMoved, .cursorUpdate, .activeAlways],
+                    owner: self,
+                    userInfo: nil))
+            window?.invalidateCursorRects(for: self)
+        }
+
+        override func resetCursorRects() {
+            super.resetCursorRects()
+            addCursorRect(bounds, cursor: .resizeUpDown)
+        }
+
+        override func mouseEntered(with event: NSEvent) {
+            NSCursor.resizeUpDown.set()
+        }
+
+        override func mouseMoved(with event: NSEvent) {
+            NSCursor.resizeUpDown.set()
+        }
+
+        override func cursorUpdate(with event: NSEvent) {
+            NSCursor.resizeUpDown.set()
+        }
+
+        override func mouseExited(with event: NSEvent) {
+            NSCursor.arrow.set()
         }
     }
 }

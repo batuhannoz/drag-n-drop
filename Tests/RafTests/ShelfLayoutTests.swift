@@ -289,6 +289,22 @@ struct ShelfLayoutTests {
         #expect(wide.width == 600)
     }
 
+    @Test("The expanded island adopts the wide closed size instead of narrowing and clipping wings")
+    func expandedIslandFollowsWideClosedIsland() {
+        // Normal closed island: popup is the classic shelf size.
+        #expect(ShelfLayout.expandedWindowWidth(closedWidth: 300) == ShelfLayout.expandedWidth)
+        #expect(ShelfLayout.expandedContentWidth(closedWidth: 300) == ShelfLayout.width)
+
+        // Crowded closed island (600pt canvas): the popup opens at the
+        // same 600pt — never narrower than the wing icons it contains —
+        // with the body inset by the shape's top flares on both sides.
+        #expect(ShelfLayout.expandedWindowWidth(closedWidth: 600) == 600)
+        #expect(
+            ShelfLayout.expandedContentWidth(closedWidth: 600)
+                == 600 - ShelfLayout.topCornerRadius * 2)
+        #expect(ShelfLayout.expandedContentWidth(closedWidth: 0) == ShelfLayout.width)
+    }
+
     @Test("Changing wing sides keeps the notch centered")
     func wingSwitchKeepsNotchCentered() {
         let compact: CGFloat = 220

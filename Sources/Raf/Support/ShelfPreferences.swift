@@ -239,18 +239,33 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
     case intelligence
     case calendar
     case battery
+    case cpu
+    case memory
+    case network
+
+    /// System-stat widgets (CPU/memory/network) are opt-in: they are
+    /// off until the user turns them on, unlike the original set
+    /// which starts enabled. Existing installs pick this up the same
+    /// way — a saved enabled-set predates these cases, so they stay
+    /// off until explicitly enabled.
+    var isEnabledByDefault: Bool {
+        switch self {
+        case .cpu, .memory, .network: return false
+        default: return true
+        }
+    }
 
     /// Default wing when the user has not customized placement.
     var defaultWing: ClosedIslandWing {
         switch self {
         case .items, .intelligence: return .left
-        case .timer, .music, .calendar, .battery: return .right
+        case .timer, .music, .calendar, .battery, .cpu, .memory, .network: return .right
         }
     }
 
     /// Default priority before any saved customization.
     static var defaultOrder: [ClosedIslandWidget] {
-        [.timer, .music, .intelligence, .calendar, .battery, .items]
+        [.timer, .music, .intelligence, .calendar, .battery, .cpu, .memory, .network, .items]
     }
 
     /// Approximate rendered width of this widget's content inside a wing.
@@ -269,6 +284,12 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .intelligence: return 60
         case .calendar: return 46
         case .battery: return 44
+        // Icon + a three-digit percent ("100%") at 9.5pt monospaced.
+        case .cpu: return 38
+        case .memory: return 38
+        // Icon + "↓999M ↑999M" at 9.5pt monospaced (sized for the
+        // widest realistic reading so speeds never widen the wing).
+        case .network: return 82
         }
     }
 
@@ -323,7 +344,30 @@ enum ClosedIslandWidget: String, CaseIterable, Sendable {
         case .intelligence: return strings.showClosedIntelligence
         case .calendar: return strings.showClosedCalendar
         case .battery: return strings.showClosedBattery
+        case .cpu: return strings.showClosedCPU
+        case .memory: return strings.showClosedMemory
+        case .network: return strings.showClosedNetwork
         }
+    }
+}
+
+/// How often the opt-in system-stat widgets (CPU/memory/network)
+/// resample. Two seconds is the default (and the longest the wing
+/// readouts ever felt stale); longer intervals save the Mach calls.
+enum SystemStatsRefreshInterval: Int, CaseIterable, Sendable {
+    case oneSecond = 1
+    case twoSeconds = 2
+    case fiveSeconds = 5
+    case tenSeconds = 10
+    case thirtySeconds = 30
+    case oneMinute = 60
+
+    var seconds: TimeInterval {
+        TimeInterval(rawValue)
+    }
+
+    func title(strings: AppStrings) -> String {
+        strings.systemStatsIntervalText(seconds: rawValue)
     }
 }
 

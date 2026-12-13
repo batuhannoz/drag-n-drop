@@ -45,7 +45,8 @@ enum AppleIntelligence {
 struct IntelligenceChatMessage: Identifiable, Codable, Equatable, Sendable {
     var id = UUID()
     let isUser: Bool
-    let text: String
+    /// `var` so an edited user message can be re-sent in place.
+    var text: String
     var date: Date = Date()
     var attachmentNames: [String] = []
     /// Absolute paths of attached files (not folders), so tools can
@@ -323,11 +324,69 @@ final class IntelligenceChatController: ObservableObject {
             let userIndex = activeConversation.messages[..<assistantIndex]
                 .lastIndex(where: { $0.isUser })
         else { return }
+        await reaskFromUserMessage(at: userIndex, editedText: nil, configuration: configuration)
+    }
+
+    /// Re-sends one of the user's own messages as-is: everything after
+    /// it (its reply and any later exchanges) is discarded and the
+    /// model answers it fresh, exactly like regenerating that turn.
+    func retryUserMessage(id: UUID, configuration: LLMConfiguration) async {
+        guard !isResponding,
+            let activeConversation,
+            let userIndex = activeConversation.messages.firstIndex(where: {
+                $0.id == id && $0.isUser
+            })
+        else { return }
+        await reaskFromUserMessage(at: userIndex, editedText: nil, configuration: configuration)
+    }
+
+    /// Replaces one of the user's messages with edited text and sends
+    /// it again: everything after it is discarded, attachments (and
+    /// their extracted context) stay attached, and the model answers
+    /// the new text. An all-whitespace edit is a no-op.
+    func editUserMessage(id: UUID, newText: String, configuration: LLMConfiguration) async {
+        let trimmed = newText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty, !isResponding,
+            let activeConversation,
+            let userIndex = activeConversation.messages.firstIndex(where: {
+                $0.id == id && $0.isUser
+            })
+        else { return }
+        await reaskFromUserMessage(at: userIndex, editedText: trimmed, configuration: configuration)
+    }
+
+    /// Truncates the active conversation right after the user message
+    /// at `userIndex` (optionally with new text) and asks the model
+    /// for a fresh reply to it. The user message keeps its identity
+    /// and attachments; only the text changes when editing.
+    private func reaskFromUserMessage(
+        at userIndex: Int,
+        editedText: String?,
+        configuration: LLMConfiguration
+    ) async {
+        guard !isResponding,
+            let activeConversation,
+            activeConversation.messages.indices.contains(userIndex),
+            activeConversation.messages[userIndex].isUser
+        else { return }
         if configuration.usesAppleIntelligence, !AppleIntelligence.isAvailable { return }
 
         var conversation = activeConversation
-        let userMessage = conversation.messages[userIndex]
-        conversation.messages.removeSubrange(assistantIndex...)
+        var userMessage = conversation.messages[userIndex]
+        if let editedText {
+            let trimmed = editedText.trimmingCharacters(in: .whitespacesAndNewlines)
+            guard !trimmed.isEmpty else { return }
+            // A title auto-derived from the first message follows the
+            // edit; a manually renamed title is left alone.
+            if userIndex == 0,
+                conversation.title == Self.makeTitle(from: userMessage.text)
+            {
+                conversation.title = Self.makeTitle(from: trimmed)
+            }
+            userMessage.text = trimmed
+        }
+        conversation.messages = Array(conversation.messages[...userIndex])
+        conversation.messages[userIndex] = userMessage
         conversation.updatedAt = Date()
         persist(conversation)
 
@@ -343,10 +402,15 @@ final class IntelligenceChatController: ObservableObject {
         }
 
         var updated = conversation
-        // Streaming chunks may have appended a partial reply under the
-        // same conversation; replace it with the final text below.
-        if let streamingIndex = updated.messages.lastIndex(where: { !$0.isUser }) {
-            updated.messages.replaceSubrange(streamingIndex..., with: [])
+        // `updated` is the pre-response snapshot, which ends with the
+        // user message being re-asked. Streaming chunks only ever
+        // touched the published `conversations` (overwritten by the
+        // persist below), so there is no placeholder to remove here —
+        // and truncating from the last assistant message would have
+        // deleted the *previous* exchange plus this user message.
+        // Drop only a trailing assistant if one somehow remains.
+        while let last = updated.messages.last, !last.isUser {
+            updated.messages.removeLast()
         }
         if let reply = result.text {
             updated.messages.append(
@@ -658,7 +722,9 @@ final class IntelligenceChatController: ObservableObject {
             .filter(enabledTools.contains).isEmpty
         if hasComputerTools {
             instructions += """
-                 You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing.
+                 You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform actions the user asked for (create reminders and calendar events, complete/delete reminders, schedule notifications/timers, open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard). Use them whenever the answer depends on this Mac instead of guessing.
+
+                 CRITICAL — CALL the tool, do not just say you will: whenever the user asks you to do something (set a reminder, add an event, open an app, copy text, schedule a notification…), you MUST call the matching tool in the same turn and only confirm afterwards, based on the tool's result. Never write "I will remind you…", "done", "I've set it" or similar in plain text without a successful tool call — without the call nothing actually happens. Example: "2 dakika sonra hatırlat" → call create_reminder(title="…", in_minutes=2) first, then reply that it is set. For times: use in_minutes/in_seconds for relative times ("in 2 minutes"), and due_at/start_at ISO 8601 clock times computed from the current date/time above for absolute ones ("tomorrow at 9"). If a tool call fails, tell the user honestly what failed instead of claiming success.
                 """
         }
         if hasFolderTools {
@@ -948,7 +1014,11 @@ extension ChatComputerTools {
             ChatComputerNetworkInfoTool(recorder: recorder),
             ChatComputerSpotlightSearchTool(recorder: recorder),
             ChatComputerCalendarEventsTool(recorder: recorder),
+            ChatComputerCreateCalendarEventTool(recorder: recorder),
             ChatComputerRemindersListTool(recorder: recorder),
+            ChatComputerCreateReminderTool(recorder: recorder),
+            ChatComputerCompleteReminderTool(recorder: recorder),
+            ChatComputerDeleteReminderTool(recorder: recorder),
             ChatComputerClipboardReadTool(recorder: recorder),
             ChatComputerSetClipboardTool(recorder: recorder),
             ChatComputerOpenApplicationTool(recorder: recorder),
@@ -1098,6 +1168,29 @@ private struct ChatComputerCalendarEventsTool: Tool {
 }
 
 @available(macOS 26.0, *)
+private struct ChatComputerCreateCalendarEventTool: Tool {
+    let name = "create_calendar_event"
+    let description = ChatComputerTools.descriptions["create_calendar_event"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var title: String
+        var startAt: String
+        var endAt: String?
+        var location: String?
+        var notes: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = ["title": arguments.title, "start_at": arguments.startAt]
+        if let endAt = arguments.endAt, !endAt.isEmpty { args["end_at"] = endAt }
+        if let location = arguments.location, !location.isEmpty { args["location"] = location }
+        if let notes = arguments.notes, !notes.isEmpty { args["notes"] = notes }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
 private struct ChatComputerRemindersListTool: Tool {
     let name = "reminders_list"
     let description = ChatComputerTools.descriptions["reminders_list"] ?? ""
@@ -1107,6 +1200,68 @@ private struct ChatComputerRemindersListTool: Tool {
 
     func call(arguments: Arguments) async throws -> String {
         await ChatComputerTools.runAppleTool(name: name, arguments: [:], recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerCreateReminderTool: Tool {
+    let name = "create_reminder"
+    let description = ChatComputerTools.descriptions["create_reminder"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var title: String
+        var notes: String?
+        var inMinutes: Int?
+        var inSeconds: Int?
+        var dueAt: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = ["title": arguments.title]
+        if let notes = arguments.notes, !notes.isEmpty { args["notes"] = notes }
+        if let minutes = arguments.inMinutes { args["in_minutes"] = minutes }
+        if let seconds = arguments.inSeconds { args["in_seconds"] = seconds }
+        if let dueAt = arguments.dueAt, !dueAt.isEmpty { args["due_at"] = dueAt }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerCompleteReminderTool: Tool {
+    let name = "complete_reminder"
+    let description = ChatComputerTools.descriptions["complete_reminder"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var identifier: String?
+        var titleQuery: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = [:]
+        if let identifier = arguments.identifier, !identifier.isEmpty { args["identifier"] = identifier }
+        if let titleQuery = arguments.titleQuery, !titleQuery.isEmpty { args["title_query"] = titleQuery }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
+    }
+}
+
+@available(macOS 26.0, *)
+private struct ChatComputerDeleteReminderTool: Tool {
+    let name = "delete_reminder"
+    let description = ChatComputerTools.descriptions["delete_reminder"] ?? ""
+    let recorder: ChatToolCallRecorder
+
+    @Generable struct Arguments {
+        var identifier: String?
+        var titleQuery: String?
+    }
+
+    func call(arguments: Arguments) async throws -> String {
+        var args: [String: Any] = [:]
+        if let identifier = arguments.identifier, !identifier.isEmpty { args["identifier"] = identifier }
+        if let titleQuery = arguments.titleQuery, !titleQuery.isEmpty { args["title_query"] = titleQuery }
+        return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
     }
 }
 
@@ -1212,11 +1367,16 @@ private struct ChatComputerScheduleNotificationTool: Tool {
     @Generable struct Arguments {
         var title: String
         var body: String?
-        var inMinutes: Int
+        var inMinutes: Int?
+        var inSeconds: Int?
+        var dueAt: String?
     }
 
     func call(arguments: Arguments) async throws -> String {
-        var args: [String: Any] = ["title": arguments.title, "in_minutes": arguments.inMinutes]
+        var args: [String: Any] = ["title": arguments.title]
+        if let minutes = arguments.inMinutes { args["in_minutes"] = minutes }
+        if let seconds = arguments.inSeconds { args["in_seconds"] = seconds }
+        if let dueAt = arguments.dueAt, !dueAt.isEmpty { args["due_at"] = dueAt }
         if let body = arguments.body { args["body"] = body }
         return await ChatComputerTools.runAppleTool(name: name, arguments: args, recorder: recorder)
     }

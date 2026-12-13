@@ -14,6 +14,23 @@ enum ShelfLayout {
         width + (topCornerRadius * 2)
     }
 
+    /// Width of the window — and of the island in both states. A
+    /// closed island crowded with wing widgets can outgrow the
+    /// expanded shelf; the popup then opens at that same wide size
+    /// instead of narrowing to `expandedWidth` and clipping the wing
+    /// icons at the island's edges mid-morph.
+    static func expandedWindowWidth(closedWidth: CGFloat) -> CGFloat {
+        max(expandedWidth, closedWidth)
+    }
+
+    /// Content width inside the expanded island: the island shape's
+    /// vertical sides sit `topCornerRadius` in from each edge, so the
+    /// body is the window width minus both flares (408pt at the
+    /// default size, wider when the closed island is wider).
+    static func expandedContentWidth(closedWidth: CGFloat) -> CGFloat {
+        max(0, expandedWindowWidth(closedWidth: closedWidth) - topCornerRadius * 2)
+    }
+
     /// Fallback size for displays without a physical notch.
     static let fallbackCompactWidth: CGFloat = 200
     static let minimumCompactHeight: CGFloat = 12
@@ -187,8 +204,9 @@ enum ShelfLayout {
     ) -> CGSize {
         CGSize(
             // A closed island with many widgets can be wider than the
-            // expanded shelf; the window grows to fit it (centered).
-            width: max(expandedWidth, closedWidth),
+            // expanded shelf; the window grows to fit it (centered),
+            // and the popup opens at that width (see ShelfView).
+            width: expandedWindowWidth(closedWidth: closedWidth),
             height: bubbleHeight(
                 forItemCount: count,
                 topInset: topInset,

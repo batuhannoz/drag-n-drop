@@ -29,13 +29,13 @@
 	<key>LSUIElement</key>
 	<true/>
 	<key>NSCalendarsFullAccessUsageDescription</key>
-	<string>Raf, kapalı adada sıradaki etkinliği göstermek için takvimine bakar.</string>
+	<string>Raf; takvimini sıradaki etkinliği göstermek ve sohbetteki modelin etkinlik oluşturabilmesi için kullanır.</string>
 	<key>NSCalendarsUsageDescription</key>
-	<string>Raf, kapalı adada sıradaki etkinliği göstermek için takvimine bakar.</string>
+	<string>Raf; takvimini sıradaki etkinliği göstermek ve sohbetteki modelin etkinlik oluşturabilmesi için kullanır.</string>
 	<key>NSRemindersFullAccessUsageDescription</key>
-	<string>Raf, sohbetteki modelin hatırlatmalarını listeleyebilmesi için hatırlatmalarına bakar.</string>
+	<string>Raf; hatırlatmalarını listelemek, oluşturmak ve tamamlamak için sohbetteki modelle birlikte kullanır.</string>
 	<key>NSRemindersUsageDescription</key>
-	<string>Raf, sohbetteki modelin hatırlatmalarını listeleyebilmesi için hatırlatmalarına bakar.</string>
+	<string>Raf; hatırlatmalarını listelemek, oluşturmak ve tamamlamak için sohbetteki modelle birlikte kullanır.</string>
 	<key>NSHighResolutionCapable</key>
 	<true/>
 	<key>NSPrincipalClass</key>

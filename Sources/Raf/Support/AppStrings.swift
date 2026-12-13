@@ -551,6 +551,31 @@ struct AppStrings: Sendable {
 
     var showClosedBattery: String { isTurkish ? "Pili göster" : "Show battery" }
 
+    var showClosedCPU: String { isTurkish ? "CPU kullanımını göster" : "Show CPU usage" }
+
+    var showClosedMemory: String { isTurkish ? "RAM kullanımını göster" : "Show memory usage" }
+
+    var showClosedNetwork: String { isTurkish ? "Ağ kullanımını göster" : "Show network usage" }
+
+    var systemStatsRefreshInterval: String {
+        isTurkish
+            ? "Sistem istatistikleri yenileme aralığı"
+            : "System stats refresh interval"
+    }
+
+    func systemStatsIntervalText(seconds: Int) -> String {
+        if seconds >= 60 {
+            let minutes = seconds / 60
+            return isTurkish
+                ? "\(minutes) dakika"
+                : (minutes == 1 ? "1 minute" : "\(minutes) minutes")
+        }
+        if isTurkish {
+            return seconds == 1 ? "1 saniye" : "\(seconds) saniye"
+        }
+        return seconds == 1 ? "1 second" : "\(seconds) seconds"
+    }
+
     var batteryOnlyWhenChargingOrLow: String {
         isTurkish
             ? "Pili yalnızca şarj olurken veya eşik altında göster"
@@ -884,6 +909,14 @@ struct AppStrings: Sendable {
 
     var chatRegenerate: String {
         isTurkish ? "Yeniden üret" : "Regenerate"
+    }
+
+    var chatEdit: String { isTurkish ? "Düzenle" : "Edit" }
+
+    var chatResend: String { isTurkish ? "Tekrar gönder" : "Resend" }
+
+    var chatEditMessage: String {
+        isTurkish ? "Mesajı düzenle" : "Edit message"
     }
 
     var chatToolArguments: String {

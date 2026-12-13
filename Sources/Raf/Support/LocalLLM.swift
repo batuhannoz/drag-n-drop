@@ -342,7 +342,9 @@ enum LocalLLMClient {
         if !computerTools.isEmpty {
             system += """
 
-                You also have tools to inspect this Mac (\(computerTools.joined(separator: ", "))) and to perform small actions the user asked for (open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard, schedule a notification). Use them whenever the answer depends on this Mac instead of guessing. spotlight_search searches the whole Mac when no folder is scoped.
+                You also have tools to inspect this Mac (\(computerTools.joined(separator: ", "))) and to perform actions the user asked for (create reminders and calendar events, complete/delete reminders, schedule notifications/timers, open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard). Use them whenever the answer depends on this Mac instead of guessing. spotlight_search searches the whole Mac when no folder is scoped.
+
+                CRITICAL — CALL the tool, do not just say you will: whenever the user asks you to do something (set a reminder, add an event, open an app, copy text, schedule a notification…), you MUST call the matching tool in the same turn and only confirm afterwards, based on the tool's result. Never write "I will remind you…", "done", "I've set it" or similar in plain text without a successful tool call — without the call nothing actually happens. Example: "2 dakika sonra hatırlat" → call create_reminder(title="…", in_minutes=2) first, then reply that it is set. For times: use in_minutes/in_seconds for relative times ("in 2 minutes"), and due_at/start_at ISO 8601 clock times computed from the current date/time above for absolute ones ("tomorrow at 9"). If a tool call fails, tell the user honestly what failed instead of claiming success.
                 """
         }
         if !folderTools.isEmpty {

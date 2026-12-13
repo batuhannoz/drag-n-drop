@@ -148,6 +148,7 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var batteryShowPercentText: Bool
     @Published private(set) var calendarLookaheadMinutes: Int
     @Published private(set) var closedActivitiesCanOpenPeek: Bool
+    @Published private(set) var systemStatsRefreshInterval: SystemStatsRefreshInterval
 
     private static let storageKey = "raf.shelf.paths.v1"
     private static let pinnedKey = "raf.shelf.pinned.v1"
@@ -182,6 +183,7 @@ final class ShelfModel: ObservableObject {
     private static let batteryShowPercentTextKey = "raf.batteryShowPercentText.v1"
     private static let calendarLookaheadKey = "raf.calendarLookaheadMinutes.v1"
     private static let closedActivitiesCanOpenPeekKey = "raf.closedActivitiesCanOpenPeek.v1"
+    private static let systemStatsRefreshIntervalKey = "raf.systemStatsRefreshInterval.v1"
     private static let closedIslandLayoutModeKey = "raf.closedIslandLayoutMode.v1"
     private static let onboardingCompletedKey = "raf.onboardingCompleted.v1"
     private static let chatBackendKey = "raf.chatBackend.v1"
@@ -298,8 +300,12 @@ final class ShelfModel: ObservableObject {
 
         let storedClosedWidgets = (defaults.stringArray(forKey: Self.closedWidgetsEnabledKey) ?? [])
             .compactMap(ClosedIslandWidget.init(rawValue:))
+        // No stored choice yet: the original widgets start enabled,
+        // the opt-in system-stat widgets (CPU/memory/network) don't.
         var enabledClosedWidgets =
-            storedClosedWidgets.isEmpty ? Set(ClosedIslandWidget.allCases) : Set(storedClosedWidgets)
+            storedClosedWidgets.isEmpty
+            ? Set(ClosedIslandWidget.allCases.filter(\.isEnabledByDefault))
+            : Set(storedClosedWidgets)
         if defaults.object(forKey: Self.closedWidgetsIntelligenceMigrationKey) == nil {
             enabledClosedWidgets.insert(.intelligence)
             defaults.set(
@@ -370,6 +376,11 @@ final class ShelfModel: ObservableObject {
         self.closedActivitiesCanOpenPeek =
             defaults.object(forKey: Self.closedActivitiesCanOpenPeekKey) == nil
             ? false : defaults.bool(forKey: Self.closedActivitiesCanOpenPeekKey)
+        self.systemStatsRefreshInterval =
+            defaults.object(forKey: Self.systemStatsRefreshIntervalKey) == nil
+            ? .twoSeconds
+            : SystemStatsRefreshInterval(rawValue: defaults.integer(forKey: Self.systemStatsRefreshIntervalKey))
+                ?? .twoSeconds
 
         self.closedIslandCatEnabled =
             defaults.object(forKey: Self.closedIslandCatKey) == nil
@@ -758,6 +769,12 @@ final class ShelfModel: ObservableObject {
         defaults.set(clamped, forKey: Self.calendarLookaheadKey)
     }
 
+    func setSystemStatsRefreshInterval(_ interval: SystemStatsRefreshInterval) {
+        guard systemStatsRefreshInterval != interval else { return }
+        systemStatsRefreshInterval = interval
+        defaults.set(interval.rawValue, forKey: Self.systemStatsRefreshIntervalKey)
+    }
+
     func setClosedActivitiesCanOpenPeek(_ enabled: Bool) {
         guard closedActivitiesCanOpenPeek != enabled else { return }
         closedActivitiesCanOpenPeek = enabled
@@ -809,6 +826,11 @@ final class ShelfModel: ObservableObject {
             // the passive calendar/battery activities below.
             case .intelligence: return intelligenceWingActivity != .none
             case .calendar: return includeActivities && hasCalendar
+            // System stats are passive readouts like the battery, but
+            // unlike it they are not gated by `includeActivities`:
+            // enabling one is an explicit request to see it on the
+            // closed island at all times.
+            case .cpu, .memory, .network: return true
             case .battery:
                 return includeActivities && shouldShowClosedBattery(percent: batteryPercent, isCharging: isCharging)
             }

@@ -450,6 +450,22 @@ struct SettingsView: View {
                 }
                 .disabled(!model.isClosedWidgetEnabled(.calendar))
 
+                Picker(
+                    model.strings.systemStatsRefreshInterval,
+                    selection: Binding(
+                        get: { model.systemStatsRefreshInterval },
+                        set: { model.setSystemStatsRefreshInterval($0) }
+                    )
+                ) {
+                    ForEach(SystemStatsRefreshInterval.allCases, id: \.self) { interval in
+                        Text(interval.title(strings: model.strings)).tag(interval)
+                    }
+                }
+                .disabled(
+                    !model.isClosedWidgetEnabled(.cpu)
+                        && !model.isClosedWidgetEnabled(.memory)
+                        && !model.isClosedWidgetEnabled(.network))
+
                 Text(model.strings.closedIslandNeedsPeekHint)
                     .font(.system(size: 11))
                     .foregroundStyle(.secondary)

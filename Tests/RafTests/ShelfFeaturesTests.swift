@@ -522,15 +522,24 @@ struct ShelfFeaturesTests {
         #expect(model.batteryOnlyWhenChargingOrLow)
         #expect(model.batteryShowPercentText)
         #expect(model.calendarLookaheadMinutes == 120)
+        #expect(model.systemStatsRefreshInterval == .twoSeconds)
         #expect(!model.closedActivitiesCanOpenPeek)
         #expect(model.closedWidgetOrder == ClosedIslandWidget.defaultOrder)
-        #expect(model.closedWidgetsEnabled == Set(ClosedIslandWidget.allCases))
+        #expect(
+            model.closedWidgetsEnabled
+                == Set(ClosedIslandWidget.allCases.filter(\.isEnabledByDefault)))
+        #expect(!model.isClosedWidgetEnabled(.cpu))
+        #expect(!model.isClosedWidgetEnabled(.memory))
+        #expect(!model.isClosedWidgetEnabled(.network))
         #expect(model.closedWing(for: .items) == .left)
         #expect(model.closedWing(for: .timer) == .right)
         #expect(model.closedWing(for: .music) == .right)
         #expect(model.closedWing(for: .calendar) == .right)
         #expect(model.closedWing(for: .battery) == .right)
         #expect(model.closedWing(for: .intelligence) == .left)
+        #expect(model.closedWing(for: .cpu) == .right)
+        #expect(model.closedWing(for: .memory) == .right)
+        #expect(model.closedWing(for: .network) == .right)
         #expect(model.isClosedWidgetEnabled(.intelligence))
         #expect(model.intelligenceWingActivity == .none)
         #expect(!model.intelligenceCompletionSoundEnabled)
@@ -544,6 +553,178 @@ struct ShelfFeaturesTests {
         #expect(
             ClosedIslandWidget.intelligence.contentWidth(
                 itemCount: 0, intelligenceActivity: .finished(succeeded: false)) == 46)
+    }
+
+    @Test("System-stat widgets stay off by default and appear on their wing when enabled")
+    @MainActor
+    func systemStatWidgetsVisibility() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+
+        func rightWidgets() -> [ClosedIslandWidget] {
+            model.closedWidgets(
+                on: .right,
+                hasItems: false,
+                hasTimer: false,
+                hasMusic: false,
+                hasCalendar: false,
+                batteryPercent: nil,
+                isCharging: false,
+                includeActivities: false
+            )
+        }
+
+        // Off by default: nothing system-related on the right wing,
+        // even though the other default widgets are enabled (they are
+        // simply not present without items/timer/music/activity).
+        #expect(rightWidgets().isEmpty)
+
+        // Enabled system widgets are passive readouts: they show even
+        // with `includeActivities` off, unlike calendar/battery.
+        model.setClosedWidgetEnabled(.cpu, enabled: true)
+        model.setClosedWidgetEnabled(.memory, enabled: true)
+        model.setClosedWidgetEnabled(.network, enabled: true)
+        #expect(rightWidgets() == [.cpu, .memory, .network])
+
+        // Turning one back off removes only that readout.
+        model.setClosedWidgetEnabled(.memory, enabled: false)
+        #expect(rightWidgets() == [.cpu, .network])
+    }
+
+    @Test("System stats math: CPU ticks, memory usage, byte rates, and rate formatting")
+    func systemStatsMath() {
+        // 50% busy: user+system gained 100 ticks, idle gained 100.
+        #expect(
+            SystemStatsSampler.cpuPercent(
+                previous: [100, 100, 100, 0],
+                current: [150, 150, 200, 0]) == 50)
+        // Fully idle / fully busy edges.
+        #expect(
+            SystemStatsSampler.cpuPercent(
+                previous: [0, 0, 0, 0],
+                current: [0, 0, 100, 0]) == 0)
+        #expect(
+            SystemStatsSampler.cpuPercent(
+                previous: [0, 0, 0, 0],
+                current: [50, 50, 0, 0]) == 100)
+        // No elapsed ticks and too-short snapshots have no reading.
+        #expect(
+            SystemStatsSampler.cpuPercent(
+                previous: [10, 10, 10, 10],
+                current: [10, 10, 10, 10]) == nil)
+        #expect(
+            SystemStatsSampler.cpuPercent(previous: [1, 2], current: [3, 4]) == nil)
+
+        #expect(SystemStatsSampler.memoryUsage(totalBytes: 1000, usedBytes: 750) == 75)
+        #expect(SystemStatsSampler.memoryUsage(totalBytes: 1000, usedBytes: 0) == 0)
+        #expect(SystemStatsSampler.memoryUsage(totalBytes: 1000, usedBytes: 1000) == 100)
+        #expect(SystemStatsSampler.memoryUsage(totalBytes: 0, usedBytes: 0) == 0)
+        // Used larger than total (cache accounting quirks) clamps to 100.
+        #expect(SystemStatsSampler.memoryUsage(totalBytes: 100, usedBytes: 250) == 100)
+
+        let rates = SystemStatsSampler.byteRates(
+            previousDownloaded: 1000,
+            previousUploaded: 500,
+            currentDownloaded: 3000,
+            currentUploaded: 1500,
+            elapsedSeconds: 2)
+        #expect(rates?.downloadBytesPerSecond == 1000)
+        #expect(rates?.uploadBytesPerSecond == 500)
+        // A counter that went backwards (reset) reads 0, not garbage.
+        let reset = SystemStatsSampler.byteRates(
+            previousDownloaded: 5000,
+            previousUploaded: 500,
+            currentDownloaded: 100,
+            currentUploaded: 1000,
+            elapsedSeconds: 1)
+        #expect(reset?.downloadBytesPerSecond == 0)
+        #expect(reset?.uploadBytesPerSecond == 500)
+        #expect(
+            SystemStatsSampler.byteRates(
+                previousDownloaded: 0,
+                previousUploaded: 0,
+                currentDownloaded: 10,
+                currentUploaded: 10,
+                elapsedSeconds: 0) == nil)
+
+        #expect(SystemStatsSampler.formatRate(0) == "0B")
+        #expect(SystemStatsSampler.formatRate(512) == "512B")
+        #expect(SystemStatsSampler.formatRate(1023) == "1023B")
+        #expect(SystemStatsSampler.formatRate(1024) == "1.0K")
+        #expect(SystemStatsSampler.formatRate(1536) == "1.5K")
+        #expect(SystemStatsSampler.formatRate(2_500_000) == "2.4M")
+        #expect(SystemStatsSampler.formatRate(1_073_741_824) == "1.0G")
+        #expect(SystemStatsSampler.formatRate(-5) == "0B")
+    }
+
+    @Test("Sampler first sample is a baseline; rates appear from the second sample")
+    func samplerBaselineBehavior() {
+        let sampler = SystemStatsSampler()
+
+        // CPU/network are differences, so the first sample can only
+        // establish the baseline; memory is absolute and works at once.
+        let first = sampler.sample()
+        #expect(first.cpuPercent == nil)
+        #expect(first.downloadBytesPerSecond == nil)
+        #expect(first.uploadBytesPerSecond == nil)
+        #expect(first.memoryTotalBytes > 0)
+        #expect(first.memoryUsedBytes <= first.memoryTotalBytes)
+        #expect((0...100).contains(first.memoryUsedPercent))
+
+        // With a baseline in place (elapsed faked to 1s), rates exist.
+        let second = sampler.sample(now: Date().addingTimeInterval(1))
+        #expect(second.downloadBytesPerSecond != nil)
+        #expect(second.uploadBytesPerSecond != nil)
+    }
+
+    @Test("System stats refresh interval persists and defaults to two seconds")
+    @MainActor
+    func systemStatsRefreshIntervalPersistence() {
+        let suiteName = "raf.test.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+
+        let model = ShelfModel(defaults: defaults)
+        #expect(model.systemStatsRefreshInterval == .twoSeconds)
+
+        model.setSystemStatsRefreshInterval(.thirtySeconds)
+        #expect(model.systemStatsRefreshInterval == .thirtySeconds)
+        #expect(ShelfModel(defaults: defaults).systemStatsRefreshInterval == .thirtySeconds)
+
+        // Re-setting the same value is a no-op; every offered option
+        // round-trips through persistence.
+        model.setSystemStatsRefreshInterval(.thirtySeconds)
+        for interval in SystemStatsRefreshInterval.allCases {
+            model.setSystemStatsRefreshInterval(interval)
+            #expect(
+                ShelfModel(defaults: defaults).systemStatsRefreshInterval == interval)
+        }
+        #expect(SystemStatsRefreshInterval.allCases.map(\.seconds) == [1, 2, 5, 10, 30, 60])
+    }
+
+    @Test("Closed island controller samples only while system stats are enabled")
+    @MainActor
+    func systemStatsSamplingToggle() {
+        let controller = ClosedIslandController()
+        #expect(controller.systemStats == nil)
+
+        // Enabling samples immediately (memory is absolute; CPU and
+        // network wait for the baseline), disabling clears it all.
+        controller.setSystemStatsEnabled(true, refreshInterval: 5)
+        #expect(controller.systemStats?.memoryTotalBytes ?? 0 > 0)
+        #expect(controller.systemStats?.cpuPercent == nil)
+
+        controller.setSystemStatsEnabled(false, refreshInterval: 5)
+        #expect(controller.systemStats == nil)
+
+        // Re-enabling at a different interval restarts cleanly.
+        controller.setSystemStatsEnabled(true, refreshInterval: 1)
+        #expect(controller.systemStats != nil)
+        controller.setSystemStatsEnabled(false, refreshInterval: 1)
+        #expect(controller.systemStats == nil)
     }
 
     @Test("Battery only shows while charging or at/below the threshold by default")
@@ -1027,6 +1208,134 @@ struct ShelfFeaturesTests {
         await danglingController.regenerateLastReply(configuration: configuration)
         #expect(danglingController.messages.count == 1)
         #expect(danglingController.messages.first?.text == "unanswered")
+    }
+
+    @Test("Regenerating in a multi-exchange chat keeps earlier exchanges and the last user message")
+    @MainActor
+    func chatRegenerateMultiExchange() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-regen-multi-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let fileURL = tempDir.appendingPathComponent("chat-history.json")
+
+        let now = Date()
+        let user1 = IntelligenceChatMessage(isUser: true, text: "first question", date: now)
+        let assistant1 = IntelligenceChatMessage(
+            isUser: false, text: "first answer", date: now.addingTimeInterval(1))
+        let user2 = IntelligenceChatMessage(
+            isUser: true, text: "second question", date: now.addingTimeInterval(2))
+        let assistant2 = IntelligenceChatMessage(
+            isUser: false, text: "second answer (stale)", date: now.addingTimeInterval(3))
+        let source = ChatConversation(
+            title: "Regen multi",
+            group: "",
+            createdAt: now,
+            updatedAt: now.addingTimeInterval(3),
+            messages: [user1, assistant1, user2, assistant2],
+            parentID: nil
+        )
+
+        let store = ChatHistoryStore(fileURL: fileURL)
+        store.upsert(source)
+        let controller = IntelligenceChatController(store: store)
+
+        // Fail-fast backend: regenerate must replace ONLY the last
+        // reply. Earlier it truncated from the previous assistant
+        // message, deleting the whole second exchange and leaving the
+        // new answer attached to the first question.
+        let configuration = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "",
+            modelName: "test-model"
+        )
+        await controller.regenerateLastReply(configuration: configuration)
+
+        #expect(controller.messages.count == 4)
+        #expect(controller.messages[0].id == user1.id)
+        #expect(controller.messages[1].id == assistant1.id)
+        #expect(controller.messages[1].text == "first answer")
+        #expect(controller.messages[2].id == user2.id)
+        #expect(controller.messages[2].text == "second question")
+        #expect(controller.messages[3].text == "__chat_error__")
+        #expect(controller.isResponding == false)
+
+        // And the persisted copy agrees (no corruption on disk).
+        let reloaded = ChatHistoryStore(fileURL: fileURL)
+        let saved = reloaded.conversations.first(where: { $0.id == source.id })
+        #expect(saved?.messages.count == 4)
+        #expect(saved?.messages[2].text == "second question")
+    }
+
+    @Test("Editing or retrying a user message discards later turns and re-asks from it")
+    @MainActor
+    func chatEditAndRetryUserMessage() async throws {
+        let tempDir = FileManager.default.temporaryDirectory
+            .appendingPathComponent("raf-chat-edit-\(UUID().uuidString)", isDirectory: true)
+        try FileManager.default.createDirectory(at: tempDir, withIntermediateDirectories: true)
+        let fileURL = tempDir.appendingPathComponent("chat-history.json")
+
+        let now = Date()
+        let user1 = IntelligenceChatMessage(isUser: true, text: "first question", date: now)
+        let assistant1 = IntelligenceChatMessage(
+            isUser: false, text: "first answer", date: now.addingTimeInterval(1))
+        let user2 = IntelligenceChatMessage(
+            isUser: true, text: "second question", date: now.addingTimeInterval(2))
+        let assistant2 = IntelligenceChatMessage(
+            isUser: false, text: "second answer", date: now.addingTimeInterval(3))
+        let source = ChatConversation(
+            title: "first question",
+            group: "",
+            createdAt: now,
+            updatedAt: now.addingTimeInterval(3),
+            messages: [user1, assistant1, user2, assistant2],
+            parentID: nil
+        )
+
+        let store = ChatHistoryStore(fileURL: fileURL)
+        // Fail-fast backend (no network): each re-ask ends in the
+        // error sentinel, which is exactly what lets us assert the
+        // truncation/editing without a live model.
+        let configuration = LLMConfiguration(
+            backend: .ollama,
+            baseURL: "",
+            modelName: "test-model"
+        )
+
+        // Retry the FIRST user message: the whole rest is discarded
+        // and only its fresh (failed) reply remains.
+        store.upsert(source)
+        let retryController = IntelligenceChatController(store: store)
+        await retryController.retryUserMessage(id: user1.id, configuration: configuration)
+        #expect(retryController.messages.count == 2)
+        #expect(retryController.messages[0].id == user1.id)
+        #expect(retryController.messages[0].text == "first question")
+        #expect(retryController.messages[1].text == "__chat_error__")
+
+        // Edit the SECOND user message: earlier exchange intact, the
+        // message keeps its identity with the new text, and a fresh
+        // reply follows it.
+        store.upsert(source)
+        let editController = IntelligenceChatController(store: store)
+        await editController.editUserMessage(
+            id: user2.id, newText: "  edited second question  ", configuration: configuration)
+        #expect(editController.messages.count == 4)
+        #expect(editController.messages[0].id == user1.id)
+        #expect(editController.messages[1].id == assistant1.id)
+        #expect(editController.messages[1].text == "first answer")
+        #expect(editController.messages[2].id == user2.id)
+        #expect(editController.messages[2].text == "edited second question")
+        #expect(editController.messages[3].text == "__chat_error__")
+
+        // Whitespace-only edits and unknown ids are no-ops.
+        store.upsert(source)
+        let noopController = IntelligenceChatController(store: store)
+        await noopController.editUserMessage(
+            id: user2.id, newText: "   ", configuration: configuration)
+        await noopController.retryUserMessage(id: UUID(), configuration: configuration)
+        #expect(noopController.messages.count == 4)
+        #expect(noopController.messages[2].text == "second question")
+        #expect(noopController.messages[3].text == "second answer")
+        #expect(noopController.isResponding == false)
     }
 
     @Test("Folder tools list, read, search, and info inside attached roots only")
@@ -1636,6 +1945,87 @@ struct ShelfFeaturesTests {
 
         let unknown = await run("launch_missiles", "{}")
         #expect(unknown.isError)
+    }
+
+    @Test("Reminder and calendar tools are advertised with imperative descriptions")
+    func reminderCalendarToolDefinitions() {
+        for name in ["create_reminder", "complete_reminder", "delete_reminder", "create_calendar_event"] {
+            #expect(ChatComputerTools.toolNames.contains(name))
+            #expect(ChatComputerTools.descriptions[name]?.isEmpty == false)
+        }
+        // The original failure: the model promised a reminder in plain
+        // text because no tool existed and nothing said "call it".
+        #expect(ChatComputerTools.descriptions["create_reminder"]?.contains("CALL THIS TOOL") == true)
+        #expect(ChatComputerTools.descriptions["create_reminder"]?.contains("NEVER promise") == true)
+        #expect(ChatComputerTools.descriptions["create_reminder"]?.contains("in_minutes") == true)
+        #expect(ChatComputerTools.descriptions["schedule_notification"]?.contains("create_reminder") == true)
+        #expect(ChatRuntimeContext.agentGuidance.contains("act, don't narrate"))
+        #expect(ChatRuntimeContext.agentGuidance.contains("create_reminder"))
+
+        let definitions = ChatComputerTools.definitions()
+        let reminder = definitions.first {
+            ($0["function"] as? [String: Any])?["name"] as? String == "create_reminder"
+        }
+        let parameters = (reminder?["function"] as? [String: Any])?["parameters"] as? [String: Any]
+        let properties = parameters?["properties"] as? [String: Any]
+        #expect((properties?["in_seconds"] as? [String: Any])?["type"] as? String == "integer")
+        #expect((parameters?["required"] as? [String])?.contains("title") == true)
+    }
+
+    @Test("Flexible dates parse ISO 8601 and local clock times, reject garbage")
+    func flexibleDateParsing() throws {
+        #expect(ChatComputerTools.parseFlexibleDate("2026-12-13T14:30:00Z") != nil)
+        #expect(ChatComputerTools.parseFlexibleDate("2026-12-13T14:30:00.500Z") != nil)
+        #expect(ChatComputerTools.parseFlexibleDate("2026-12-13 14:30") != nil)
+        #expect(ChatComputerTools.parseFlexibleDate("2026-12-13T14:30") != nil)
+        #expect(ChatComputerTools.parseFlexibleDate("next Tuesday") == nil)
+        #expect(ChatComputerTools.parseFlexibleDate("") == nil)
+
+        let relative = try ChatComputerTools.resolveDueDate(inMinutes: nil, inSeconds: 120, dueAt: "")
+        #expect(abs(relative.timeIntervalSinceNow - 120) < 5)
+        let minutes = try ChatComputerTools.resolveDueDate(inMinutes: 2, inSeconds: nil, dueAt: "")
+        #expect(abs(minutes.timeIntervalSinceNow - 120) < 5)
+        let absolute = try ChatComputerTools.resolveDueDate(
+            inMinutes: nil, inSeconds: nil, dueAt: "2026-12-13T14:30:00Z")
+        #expect(absolute == ChatComputerTools.parseFlexibleDate("2026-12-13T14:30:00Z"))
+        #expect(throws: Error.self) {
+            try ChatComputerTools.resolveDueDate(inMinutes: nil, inSeconds: nil, dueAt: "")
+        }
+        #expect(throws: Error.self) {
+            try ChatComputerTools.resolveDueDate(inMinutes: nil, inSeconds: nil, dueAt: "whenever")
+        }
+    }
+
+    @Test("Reminder tools refuse invalid requests before touching EventKit")
+    func reminderToolValidation() async {
+        func run(_ name: String, _ args: String) async -> (result: String, isError: Bool) {
+            await ChatComputerTools.execute(name: name, argumentsJSON: args)
+        }
+
+        // No timing at all: must refuse (and explain), not silently
+        // promise a reminder that will never fire.
+        let noTiming = await run("create_reminder", #"{"title": "Toplantı"}"#)
+        #expect(noTiming.isError)
+        #expect(noTiming.result.contains("in_minutes"))
+
+        let noTitle = await run("create_reminder", #"{"in_minutes": 2}"#)
+        #expect(noTitle.isError)
+
+        let past = await run(
+            "create_reminder", #"{"title": "Geçmiş", "due_at": "2020-01-01T10:00:00Z"}"#)
+        #expect(past.isError)
+
+        let noTarget = await run("complete_reminder", "{}")
+        #expect(noTarget.isError)
+        let noTargetDelete = await run("delete_reminder", "{}")
+        #expect(noTargetDelete.isError)
+
+        let badEvent = await run(
+            "create_calendar_event", #"{"title": "Toplantı", "start_at": "yarın"}"#)
+        #expect(badEvent.isError)
+
+        let noNotificationTiming = await run("schedule_notification", #"{"title": "Merhaba"}"#)
+        #expect(noNotificationTiming.isError)
     }
 
     @Test("Attachment extractor reads text files and truncates long content")

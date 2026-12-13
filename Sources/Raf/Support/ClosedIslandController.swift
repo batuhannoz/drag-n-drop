@@ -12,10 +12,17 @@ final class ClosedIslandController: ObservableObject {
     @Published private(set) var isCharging = false
     @Published private(set) var nextEventStart: Date?
     @Published private(set) var nextEventTitle: String?
+    /// Latest CPU/memory/network snapshot for the opt-in system-stat
+    /// widgets; `nil` while none of them is enabled (no sampling then).
+    @Published private(set) var systemStats: SystemStatsSample?
 
     private let eventStore = EKEventStore()
     private var batteryPollTimer: Timer?
     private var calendarPollTimer: Timer?
+    private var systemStatsTimer: Timer?
+    private var systemStatsEnabled = false
+    private var systemStatsRefreshIntervalValue: TimeInterval = 2
+    private var statsSampler = SystemStatsSampler()
     private var powerSourceRunLoopSource: CFRunLoopSource?
     private var calendarRequested = false
     private var calendarLookahead: TimeInterval = 2 * 60 * 60
@@ -49,6 +56,11 @@ final class ClosedIslandController: ObservableObject {
         batteryPollTimer = nil
         calendarPollTimer?.invalidate()
         calendarPollTimer = nil
+        systemStatsTimer?.invalidate()
+        systemStatsTimer = nil
+        systemStatsEnabled = false
+        systemStats = nil
+        statsSampler.reset()
 
         if let powerSourceRunLoopSource {
             CFRunLoopRemoveSource(CFRunLoopGetMain(), powerSourceRunLoopSource, .commonModes)
@@ -59,6 +71,42 @@ final class ClosedIslandController: ObservableObject {
     func setCalendarLookahead(minutes: Int) {
         calendarLookahead = TimeInterval(max(15, minutes) * 60)
         refreshNextEvent()
+    }
+
+    /// Starts/stops CPU/memory/network sampling for the opt-in
+    /// closed-island widgets, at the user's chosen refresh interval.
+    /// Sampling only runs while at least one of those widgets is
+    /// enabled; turning the last one off clears the snapshot (and
+    /// the sampler baseline) immediately. Changing the interval
+    /// while running restarts the timer at the new cadence.
+    func setSystemStatsEnabled(_ enabled: Bool, refreshInterval: TimeInterval = 2) {
+        let intervalChanged =
+            abs(refreshInterval - systemStatsRefreshIntervalValue) > 0.001
+        guard enabled != systemStatsEnabled || (enabled && intervalChanged) else { return }
+        systemStatsEnabled = enabled
+        systemStatsRefreshIntervalValue = refreshInterval
+        systemStatsTimer?.invalidate()
+        systemStatsTimer = nil
+
+        if enabled {
+            refreshSystemStats()
+            let statsTimer = Timer(timeInterval: refreshInterval, repeats: true) { [weak self] _ in
+                Task { @MainActor in
+                    self?.refreshSystemStats()
+                }
+            }
+            RunLoop.main.add(statsTimer, forMode: .common)
+            systemStatsTimer = statsTimer
+        } else {
+            systemStatsTimer?.invalidate()
+            systemStatsTimer = nil
+            systemStats = nil
+            statsSampler.reset()
+        }
+    }
+
+    private func refreshSystemStats() {
+        systemStats = statsSampler.sample()
     }
 
     /// Asks for calendar access when the user enabled the calendar widget.

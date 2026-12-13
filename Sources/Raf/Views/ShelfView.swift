@@ -157,7 +157,19 @@ struct ShelfView: View {
             leftWingWidth: effectiveLeftWingWidth,
             rightWingWidth: effectiveRightWingWidth
         )
-        let innerWidth = model.isExpanded ? ShelfLayout.expandedWidth : islandWidth
+        // The window (ShelfController) is as wide as the symmetric
+        // closed canvas when crowded wings outgrow the shelf. The
+        // expanded island must take that same width — opening at the
+        // fixed shelf width instead narrowed the island around the
+        // wing icons and clipped them at the shape's edges.
+        let closedCanvasWidth = ShelfLayout.closedCanvasWidth(
+            compactWidth: model.compactSize.width,
+            leftWingWidth: effectiveLeftWingWidth,
+            rightWingWidth: effectiveRightWingWidth
+        )
+        let expandedWindowWidth = ShelfLayout.expandedWindowWidth(closedWidth: closedCanvasWidth)
+        let expandedContentWidth = ShelfLayout.expandedContentWidth(closedWidth: closedCanvasWidth)
+        let innerWidth = model.isExpanded ? expandedWindowWidth : islandWidth
 
         ZStack(alignment: .top) {
             bubbleBody(
@@ -170,7 +182,7 @@ struct ShelfView: View {
                 hasNotepad: hasNotepad,
                 hasDropArea: hasDropArea
             )
-            .frame(width: ShelfLayout.width, height: bubbleHeight)
+            .frame(width: expandedContentWidth, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
 
             if peekActive {
@@ -216,7 +228,7 @@ struct ShelfView: View {
         .overlay { dropHighlight }
         .clipShape(IslandShape())
         .offset(x: model.isExpanded ? 0 : containerOffsetX)
-        .animation(RafAnimation.morphWidth, value: islandWidth)
+        .animation(RafAnimation.morphWidth, value: "\(islandWidth)|\(expandedWindowWidth)")
         // Height changes (add/remove item, selection bar, ...) ease on this
         // curve — matching the animated window resize in ShelfController.
         // Being innermost, it also wins over the toast spring below, which
@@ -227,7 +239,7 @@ struct ShelfView: View {
         // strip underneath it, matching `ShelfLayout.windowSize`, so
         // the island stays flush with the top of the screen.
         .frame(
-            width: ShelfLayout.expandedWidth,
+            width: expandedWindowWidth,
             height: bubbleHeight + ShelfLayout.toastReservedHeight,
             alignment: .top
         )
@@ -685,6 +697,81 @@ struct ShelfView: View {
                     }
                     .animation(.easeInOut(duration: 0.35), value: isLow)
                 }
+
+            case .cpu:
+                // First sample after enabling is a baseline only, so a
+                // dim placeholder keeps the wing width stable until
+                // the first real reading lands (~2s).
+                HStack(spacing: 2) {
+                    Image(systemName: "cpu")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.orange)
+
+                    if let percent = activities.systemStats?.cpuPercent {
+                        Text("\(Int(percent.rounded()))%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                    } else {
+                        Text("--%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                    }
+                }
+                .help(
+                    activities.systemStats?.cpuPercent.map {
+                        "CPU: \(Int($0.rounded()))%"
+                    } ?? "CPU")
+
+            case .memory:
+                HStack(spacing: 2) {
+                    Image(systemName: "memorychip")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.25, green: 0.85, blue: 0.75))
+
+                    if let stats = activities.systemStats {
+                        Text("\(Int(stats.memoryUsedPercent.rounded()))%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(.white)
+                    } else {
+                        Text("--%")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                    }
+                }
+                .help(
+                    activities.systemStats.map {
+                        "\(ByteCountFormatter.string(fromByteCount: Int64($0.memoryUsedBytes), countStyle: .memory)) / \(ByteCountFormatter.string(fromByteCount: Int64($0.memoryTotalBytes), countStyle: .memory))"
+                    } ?? "RAM")
+
+            case .network:
+                HStack(spacing: 2) {
+                    Image(systemName: "arrow.down.arrow.up")
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color(red: 0.4, green: 0.65, blue: 1.0))
+
+                    if let stats = activities.systemStats,
+                        let download = stats.downloadBytesPerSecond,
+                        let upload = stats.uploadBytesPerSecond
+                    {
+                        Text(
+                            "↓\(SystemStatsSampler.formatRate(download)) ↑\(SystemStatsSampler.formatRate(upload))"
+                        )
+                        .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                        .foregroundStyle(.white)
+                    } else {
+                        Text("↓-- ↑--")
+                            .font(.system(size: 9.5, weight: .semibold, design: .monospaced))
+                            .foregroundStyle(Color.white.opacity(0.45))
+                    }
+                }
+                .help(
+                    activities.systemStats.flatMap { stats in
+                        guard let download = stats.downloadBytesPerSecond,
+                            let upload = stats.uploadBytesPerSecond
+                        else { return nil }
+                        return
+                            "↓ \(ByteCountFormatter.string(fromByteCount: Int64(download), countStyle: .file)) /s · ↑ \(ByteCountFormatter.string(fromByteCount: Int64(upload), countStyle: .file)) /s"
+                    } ?? "Network")
             }
         }
         .fixedSize(horizontal: true, vertical: false)
