@@ -20,6 +20,9 @@ struct AppStringsTests {
         #expect(strings.countText(3) == "3 items")
         #expect(strings.openShelf == "Open Raf")
         #expect(strings.folder == "Folder")
+        #expect(strings.updateNow == "Update Now")
+        #expect(strings.autoUpdateCheckbox == "Also update automatically in future checks")
+        #expect(strings.autoUpdateTitle == "Automatic updates")
     }
 
     @Test("Turkish strings are resolved on request")
@@ -31,6 +34,9 @@ struct AppStringsTests {
         #expect(strings.countText(3) == "3 öğe")
         #expect(strings.openShelf == "Rafı Aç")
         #expect(strings.folder == "Klasör")
+        #expect(strings.updateNow == "Şimdi Güncelle")
+        #expect(strings.autoUpdateCheckbox == "İlerideki denetimlerde de otomatik güncelle")
+        #expect(strings.autoUpdateTitle == "Otomatik güncellemeler")
     }
 
     @Test("File type descriptions follow the app language, not the system")
@@ -73,5 +79,8 @@ struct AppStringsTests {
         let model = ShelfModel(defaults: defaults)
         #expect(model.language == .english)
         #expect(model.strings.pasteShelfItems == "Paste")
+        #expect(!model.autoUpdateEnabled)
+        model.setAutoUpdateEnabled(true)
+        #expect(model.autoUpdateEnabled)
     }
 }

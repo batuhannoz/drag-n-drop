@@ -741,6 +741,13 @@ struct SettingsView: View {
                 Text(UpdateChecker.currentVersion)
                     .foregroundStyle(.secondary)
             }
+            Toggle(
+                model.strings.autoUpdateTitle,
+                isOn: Binding(
+                    get: { model.autoUpdateEnabled },
+                    set: { model.setAutoUpdateEnabled($0) }
+                )
+            )
             Button(model.strings.checkForUpdates) {
                 onCheckForUpdates()
             }
@@ -753,6 +760,26 @@ struct SettingsView: View {
             Button(model.strings.quit) {
                 NSApp.terminate(nil)
             }
+
+            // Developer credits, pinned to the bottom of About.
+            LabeledContent(model.strings.developerTitle) {
+                Text("Batuhan Özdemir")
+                    .foregroundStyle(.secondary)
+            }
+            Button("github.com/batuhannoz") {
+                if let url = URL(string: "https://github.com/batuhannoz") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            Button("b.ozdmr23@gmail.com") {
+                if let url = URL(string: "mailto:b.ozdmr23@gmail.com") {
+                    NSWorkspace.shared.open(url)
+                }
+            }
+            Text("© 2026 Batuhan Özdemir")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity)
         }
         .formStyle(.grouped)
     }

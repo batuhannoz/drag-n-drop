@@ -75,7 +75,11 @@ DeepSeek V4.1 Flash model.
   add files, clipboard history, Settings, quit). All preferences live in a
   grouped Settings window (General, Appearance, Music & Island, Clipboard,
   Apple Intelligence, About), including manual update checks against GitHub
-  Releases. Raf also checks automatically at most once a day.
+  Releases. While running, Raf re-checks every 6 hours (and once a day on
+  launch): a new version asks before updating — approve with the
+  auto-update box ticked and future checks install silently in place
+  (download, verify, swap, relaunch); the same switch lives in Settings →
+  About.
 - **Languages:** English by default. Switch to Turkish anytime in Settings →
   General; the choice is remembered.
 

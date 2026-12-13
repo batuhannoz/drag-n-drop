@@ -56,6 +56,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private var wasChatResponding = false
     private var presentationTimer: Timer?
     private var lastPresentationCheck = Date.distantPast
+    private var updateCheckTimer: Timer?
+    private var isInstallingUpdate = false
 
     /// Manual status-menu override for presentation mode. `.none` follows
     /// the automatic mirroring detection (when the pref allows it).
@@ -125,6 +127,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 self?.checkForUpdate(manual: false)
             }
         }
+
+        // Keep checking while the app stays open: every 6 hours a
+        // found update either installs silently (opted in) or asks.
+        let updateTimer = Timer(timeInterval: 6 * 60 * 60, repeats: true) { [weak self] _ in
+            Task { @MainActor in
+                self?.checkForUpdate(manual: false)
+            }
+        }
+        RunLoop.main.add(updateTimer, forMode: .common)
+        updateCheckTimer = updateTimer
     }
 
     func stop() {
@@ -132,6 +144,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         pollTimer = nil
         presentationTimer?.invalidate()
         presentationTimer = nil
+        updateCheckTimer?.invalidate()
+        updateCheckTimer = nil
 
         cancellables.removeAll()
         nowPlaying.stop()
@@ -1669,16 +1683,14 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 guard let self else { return }
 
                 switch result {
-                case .available(let version, let url):
-                    NSApp.activate(ignoringOtherApps: true)
-                    let alert = NSAlert()
-                    alert.messageText = self.model.strings.updateAvailableTitle
-                    alert.informativeText = self.model.strings.updateAvailableBody(version)
-                    alert.addButton(withTitle: self.model.strings.openReleasePage)
-                    alert.addButton(withTitle: self.model.strings.ok)
-                    if alert.runModal() == .alertFirstButtonReturn {
-                        NSWorkspace.shared.open(url)
-                    }
+                case .available(let version, let url, let assetURL, let assetDigest):
+                    self.handleAvailableUpdate(
+                        version: version,
+                        releaseURL: url,
+                        assetURL: assetURL,
+                        assetDigest: assetDigest,
+                        manual: manual
+                    )
                 case .upToDate:
                     guard manual else { return }
                     NSApp.activate(ignoringOtherApps: true)
@@ -1693,6 +1705,112 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                     alert.messageText = self.model.strings.updateCheckFailed
                     alert.addButton(withTitle: self.model.strings.ok)
                     alert.runModal()
+                }
+            }
+        }
+    }
+
+    /// A newer release exists. Automatic checks install silently when
+    /// the user opted in; otherwise they ask (unless this version was
+    /// already declined), with the auto-update opt-in ticked the
+    /// first time. Approving with the box ticked turns automatic
+    /// updates on for future periodic checks.
+    private func handleAvailableUpdate(
+        version: String,
+        releaseURL: URL,
+        assetURL: URL?,
+        assetDigest: String?,
+        manual: Bool
+    ) {
+        let normalized = UpdateChecker.normalized(version)
+
+        if !manual, model.autoUpdateEnabled {
+            performUpdate(
+                assetURL: assetURL,
+                assetDigest: assetDigest,
+                releaseURL: releaseURL,
+                silent: true
+            )
+            return
+        }
+
+        if !manual, UpdateChecker.dismissedVersion == normalized {
+            return
+        }
+
+        NSApp.activate(ignoringOtherApps: true)
+        let alert = NSAlert()
+        alert.messageText = model.strings.updateAvailableTitle
+        alert.informativeText = model.strings.updateAvailableBody(normalized)
+
+        let checkbox = NSButton(
+            checkboxWithTitle: model.strings.autoUpdateCheckbox,
+            target: nil,
+            action: nil
+        )
+        checkbox.state = (model.autoUpdateEnabled || !UpdateChecker.promptedBefore) ? .on : .off
+        alert.accessoryView = checkbox
+
+        alert.addButton(withTitle: model.strings.updateNow)
+        alert.addButton(withTitle: model.strings.updateLater)
+        let response = alert.runModal()
+        UpdateChecker.markPrompted()
+
+        if response == .alertFirstButtonReturn {
+            model.setAutoUpdateEnabled(checkbox.state == .on)
+            performUpdate(
+                assetURL: assetURL,
+                assetDigest: assetDigest,
+                releaseURL: releaseURL,
+                silent: false
+            )
+        } else {
+            UpdateChecker.dismiss(normalized)
+        }
+    }
+
+    /// Downloads and installs the update in place; on success the
+    /// app terminates and the installer's helper relaunches it.
+    /// Older releases without a DMG asset fall back to the browser.
+    private func performUpdate(
+        assetURL: URL?,
+        assetDigest: String?,
+        releaseURL: URL,
+        silent: Bool
+    ) {
+        guard !isInstallingUpdate else { return }
+        guard let assetURL else {
+            if !silent {
+                NSWorkspace.shared.open(releaseURL)
+            }
+            return
+        }
+        isInstallingUpdate = true
+        model.showToast(model.strings.updatingTitle, symbol: "arrow.down.circle.fill")
+
+        Task { @MainActor [weak self] in
+            guard let self else { return }
+            do {
+                try await AppUpdater.install(assetURL: assetURL, expectedDigest: assetDigest)
+                // Bundle swapped; exit so the relauncher can open
+                // the new version instead of reactivating this one.
+                NSApp.terminate(nil)
+            } catch {
+                self.isInstallingUpdate = false
+                if silent {
+                    self.model.showToast(
+                        self.model.strings.updateInstallFailed,
+                        symbol: "exclamationmark.triangle.fill"
+                    )
+                } else {
+                    NSApp.activate(ignoringOtherApps: true)
+                    let alert = NSAlert()
+                    alert.messageText = self.model.strings.updateInstallFailed
+                    alert.addButton(withTitle: self.model.strings.openReleasePage)
+                    alert.addButton(withTitle: self.model.strings.ok)
+                    if alert.runModal() == .alertFirstButtonReturn {
+                        NSWorkspace.shared.open(releaseURL)
+                    }
                 }
             }
         }

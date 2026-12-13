@@ -59,6 +59,11 @@ final class ShelfModel: ObservableObject {
     /// Show the flipfile-style action ring after a drag dwells over
     /// the island instead of dropping right away.
     @Published private(set) var dropRingEnabled: Bool
+    /// When on, periodic update checks install a found update
+    /// silently (download, swap the bundle, relaunch) instead of
+    /// asking first. Turned on from the update prompt's opt-in
+    /// checkbox or in Settings → About.
+    @Published private(set) var autoUpdateEnabled: Bool
     @Published private(set) var catFurColor: CatFurColor
     /// Seasonal/event outfit choice for the island cat (auto by default).
     @Published private(set) var catOutfitPreference: CatOutfitPreference
@@ -154,6 +159,7 @@ final class ShelfModel: ObservableObject {
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
     private static let closedIslandCatKey = "raf.closedIslandCat.v1"
     private static let dropRingKey = "raf.dropRing.v1"
+    private static let autoUpdateKey = "raf.autoUpdate.v1"
     private static let catFurColorKey = "raf.catFurColor.v1"
     private static let catOutfitKey = "raf.catOutfit.v1"
     private static let catAmbientKey = "raf.catAmbient.v1"
@@ -372,6 +378,10 @@ final class ShelfModel: ObservableObject {
         self.dropRingEnabled =
             defaults.object(forKey: Self.dropRingKey) == nil
             ? true : defaults.bool(forKey: Self.dropRingKey)
+
+        // Off until the user opts in (update prompt checkbox or
+        // Settings); `bool(forKey:)` is false when unset.
+        self.autoUpdateEnabled = defaults.bool(forKey: Self.autoUpdateKey)
 
         self.catFurColor =
             defaults.string(forKey: Self.catFurColorKey)
@@ -859,6 +869,12 @@ final class ShelfModel: ObservableObject {
         guard dropRingEnabled != enabled else { return }
         dropRingEnabled = enabled
         defaults.set(enabled, forKey: Self.dropRingKey)
+    }
+
+    func setAutoUpdateEnabled(_ enabled: Bool) {
+        guard autoUpdateEnabled != enabled else { return }
+        autoUpdateEnabled = enabled
+        defaults.set(enabled, forKey: Self.autoUpdateKey)
     }
 
     func setCatFurColor(_ color: CatFurColor) {

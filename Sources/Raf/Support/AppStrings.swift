@@ -1166,8 +1166,8 @@ struct AppStrings: Sendable {
 
     func updateAvailableBody(_ version: String) -> String {
         isTurkish
-            ? "\(version) sürümü çıktı. Şimdi yayın sayfasını açmak ister misin?"
-            : "Version \(version) is out. Open the release page now?"
+            ? "\(version) sürümü çıktı. Şimdi güncellemek ister misin?"
+            : "Version \(version) is available. Update now?"
     }
 
     var updateNotAvailable: String {
@@ -1179,6 +1179,31 @@ struct AppStrings: Sendable {
     }
 
     var openReleasePage: String { isTurkish ? "Yayın Sayfasını Aç" : "Open Release Page" }
+
+    var updateNow: String { isTurkish ? "Şimdi Güncelle" : "Update Now" }
+
+    var updateLater: String { isTurkish ? "Sonra" : "Later" }
+
+    /// Opt-in checkbox on the update prompt: when ticked (it starts
+    /// ticked the first time), approving also turns on automatic
+    /// updates for future periodic checks.
+    var autoUpdateCheckbox: String {
+        isTurkish
+            ? "İlerideki denetimlerde de otomatik güncelle"
+            : "Also update automatically in future checks"
+    }
+
+    var autoUpdateTitle: String { isTurkish ? "Otomatik güncellemeler" : "Automatic updates" }
+
+    var developerTitle: String { isTurkish ? "Geliştirici" : "Developer" }
+
+    var updatingTitle: String { isTurkish ? "Güncelleniyor…" : "Updating…" }
+
+    var updateInstallFailed: String {
+        isTurkish
+            ? "Güncelleme kurulamadı. Yayın sayfasından indirip elle güncelleyebilirsiniz."
+            : "Couldn't install the update. Download it from the release page instead."
+    }
 
     // MARK: - Help alert
 

@@ -4,17 +4,43 @@ import Foundation
 ///
 /// Deliberately dependency-free (no Sparkle): the app is a single-binary
 /// SwiftPM executable, so a release-API check keeps the build simple while
-/// still prompting on launch and on demand from Settings.
+/// still prompting on launch and on demand from Settings. When the user
+/// has opted in (or approves the prompt with the auto-update box ticked),
+/// `AppUpdater` downloads the release DMG and installs it in place.
 enum UpdateChecker {
     enum Result {
         case upToDate
-        case available(version: String, url: URL)
+        /// `url` is the release page; `assetURL`/`assetDigest` point at
+        /// the downloadable Raf.dmg (absent on older releases).
+        case available(version: String, url: URL, assetURL: URL?, assetDigest: String?)
         case failed
     }
 
     private static let latestReleaseURL =
         "https://api.github.com/repos/batuhannoz/drag-n-drop/releases/latest"
     private static let lastCheckKey = "raf.updateCheck.lastDate"
+    private static let promptedKey = "raf.updateCheck.prompted"
+    private static let dismissedVersionKey = "raf.updateCheck.dismissedVersion"
+
+    /// Whether the update prompt has ever been shown. The first time
+    /// it appears its auto-update checkbox starts ticked.
+    static var promptedBefore: Bool {
+        UserDefaults.standard.bool(forKey: promptedKey)
+    }
+
+    static func markPrompted() {
+        UserDefaults.standard.set(true, forKey: promptedKey)
+    }
+
+    /// Version the user last answered "Later" to; automatic checks
+    /// don't re-ask for the same version (manual checks still do).
+    static var dismissedVersion: String? {
+        UserDefaults.standard.string(forKey: dismissedVersionKey)
+    }
+
+    static func dismiss(_ version: String) {
+        UserDefaults.standard.set(version, forKey: dismissedVersionKey)
+    }
 
     /// The version baked into this build's Info.plist.
     static var currentVersion: String {
@@ -49,7 +75,14 @@ enum UpdateChecker {
             let remote = normalized(payload.tagName)
 
             if isNewer(remote, than: currentVersion) {
-                completion(.available(version: payload.tagName, url: payload.htmlURL))
+                let asset = payload.assets?.first(where: { $0.name == "Raf.dmg" })
+                completion(
+                    .available(
+                        version: payload.tagName,
+                        url: payload.htmlURL,
+                        assetURL: asset?.browserDownloadURL,
+                        assetDigest: asset?.digest
+                    ))
             } else {
                 completion(.upToDate)
             }
@@ -59,10 +92,26 @@ enum UpdateChecker {
     private struct LatestRelease: Decodable {
         let tagName: String
         let htmlURL: URL
+        let assets: [Asset]?
 
         enum CodingKeys: String, CodingKey {
             case tagName = "tag_name"
             case htmlURL = "html_url"
+            case assets
+        }
+
+        struct Asset: Decodable {
+            let name: String
+            let browserDownloadURL: URL?
+            /// "sha256:<hex>" as reported by the GitHub API; may be
+            /// absent on older API responses.
+            let digest: String?
+
+            enum CodingKeys: String, CodingKey {
+                case name
+                case browserDownloadURL = "browser_download_url"
+                case digest
+            }
         }
     }
 

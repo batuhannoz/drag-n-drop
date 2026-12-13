@@ -373,14 +373,19 @@ struct OnboardingView: View {
     // MARK: - Footer
 
     private var footer: some View {
+        // The side groups take equal flexible width so the page dots
+        // sit at the exact center: with spacers alone they drifted
+        // because the left side (Back only, sometimes absent) and
+        // the right side (Skip + Continue) are different widths.
         HStack(spacing: 10) {
-            if page > 0 {
-                Button(model.strings.onboardingBack) {
-                    page -= 1
+            HStack(spacing: 10) {
+                if page > 0 {
+                    Button(model.strings.onboardingBack) {
+                        page -= 1
+                    }
                 }
             }
-
-            Spacer(minLength: 8)
+            .frame(maxWidth: .infinity, alignment: .leading)
 
             HStack(spacing: 5) {
                 ForEach(0..<pageCount, id: \.self) { index in
@@ -391,23 +396,24 @@ struct OnboardingView: View {
             }
             .animation(RafAnimation.snappy, value: page)
 
-            Spacer(minLength: 8)
-
-            if page < pageCount - 1 {
-                Button(model.strings.onboardingSkip) {
-                    onFinish()
+            HStack(spacing: 10) {
+                if page < pageCount - 1 {
+                    Button(model.strings.onboardingSkip) {
+                        onFinish()
+                    }
                 }
-            }
 
-            Button(page == pageCount - 1 ? model.strings.onboardingGetStarted : model.strings.onboardingContinue) {
-                if page == pageCount - 1 {
-                    onFinish()
-                } else {
-                    page += 1
+                Button(page == pageCount - 1 ? model.strings.onboardingGetStarted : model.strings.onboardingContinue) {
+                    if page == pageCount - 1 {
+                        onFinish()
+                    } else {
+                        page += 1
+                    }
                 }
+                .buttonStyle(.borderedProminent)
+                .controlSize(.large)
             }
-            .buttonStyle(.borderedProminent)
-            .controlSize(.large)
+            .frame(maxWidth: .infinity, alignment: .trailing)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 14)
