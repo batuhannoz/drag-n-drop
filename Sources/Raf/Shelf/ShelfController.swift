@@ -25,6 +25,9 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let chat = IntelligenceChatController()
     private let notepad = NotepadStore()
     private let panel = ShelfPanel()
+    /// Created lazily in `start()` so its model subscriptions begin
+    /// with the rest of the app lifecycle.
+    private lazy var desktopCat = DesktopCatController(model: model)
 
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
@@ -94,6 +97,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             showPanel(on: preferredScreen(), keepAlive: 4)
         }
 
+        _ = desktopCat
         configurePanel()
         configureStatusItem()
         configureHotkey()

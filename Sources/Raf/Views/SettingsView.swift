@@ -233,6 +233,14 @@ struct SettingsView: View {
                     )
                 )
 
+                Toggle(
+                    model.strings.desktopCatToggleTitle,
+                    isOn: Binding(
+                        get: { model.desktopCatEnabled },
+                        set: { model.setDesktopCatEnabled($0) }
+                    )
+                )
+
                 Picker(
                     model.strings.catColorTitle,
                     selection: Binding(
@@ -244,7 +252,7 @@ struct SettingsView: View {
                         Text(color.title(strings: model.strings)).tag(color)
                     }
                 }
-                .disabled(!model.closedIslandCatEnabled)
+                .disabled(!model.closedIslandCatEnabled && !model.desktopCatEnabled)
 
                 Picker(
                     model.strings.catOutfitTitle,
@@ -257,7 +265,7 @@ struct SettingsView: View {
                         Text(preference.title(strings: model.strings)).tag(preference)
                     }
                 }
-                .disabled(!model.closedIslandCatEnabled)
+                .disabled(!model.closedIslandCatEnabled && !model.desktopCatEnabled)
 
                 Toggle(
                     model.strings.catAmbientToggleTitle,
@@ -266,7 +274,7 @@ struct SettingsView: View {
                         set: { model.setCatAmbientEnabled($0) }
                     )
                 )
-                .disabled(!model.closedIslandCatEnabled)
+                .disabled(!model.closedIslandCatEnabled && !model.desktopCatEnabled)
 
                 Picker(
                     model.strings.catAnimationIntensityTitle,
@@ -280,7 +288,7 @@ struct SettingsView: View {
                     }
                 }
                 .pickerStyle(.segmented)
-                .disabled(!model.closedIslandCatEnabled)
+                .disabled(!model.closedIslandCatEnabled && !model.desktopCatEnabled)
 
                 VStack(alignment: .leading, spacing: 6) {
                     HStack(spacing: 6) {
@@ -341,7 +349,7 @@ struct SettingsView: View {
                 }
                 .buttonStyle(.bordered)
                 .controlSize(.small)
-                .disabled(!model.closedIslandCatEnabled)
+                .disabled(!model.closedIslandCatEnabled && !model.desktopCatEnabled)
 
                 ForEach(Array(model.closedWidgetOrder.enumerated()), id: \.element) { index, widget in
                     let isEnabled = model.isClosedWidgetEnabled(widget)

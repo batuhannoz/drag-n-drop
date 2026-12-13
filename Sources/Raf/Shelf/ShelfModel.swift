@@ -56,6 +56,8 @@ final class ShelfModel: ObservableObject {
     @Published private(set) var animateMusicVisualizer: Bool
     @Published private(set) var showMusicWhenClosed: Bool
     @Published private(set) var closedIslandCatEnabled: Bool
+    /// The same cat roaming the desktop (off by default).
+    @Published private(set) var desktopCatEnabled: Bool
     @Published private(set) var catFurColor: CatFurColor
     /// Seasonal/event outfit choice for the island cat (auto by default).
     @Published private(set) var catOutfitPreference: CatOutfitPreference
@@ -150,6 +152,7 @@ final class ShelfModel: ObservableObject {
     private static let animateMusicVisualizerKey = "raf.animateMusicVisualizer.v1"
     private static let showMusicWhenClosedKey = "raf.showMusicWhenClosed.v1"
     private static let closedIslandCatKey = "raf.closedIslandCat.v1"
+    private static let desktopCatKey = "raf.desktopCat.v1"
     private static let catFurColorKey = "raf.catFurColor.v1"
     private static let catOutfitKey = "raf.catOutfit.v1"
     private static let catAmbientKey = "raf.catAmbient.v1"
@@ -364,6 +367,10 @@ final class ShelfModel: ObservableObject {
         self.closedIslandCatEnabled =
             defaults.object(forKey: Self.closedIslandCatKey) == nil
             ? true : defaults.bool(forKey: Self.closedIslandCatKey)
+
+        self.desktopCatEnabled =
+            defaults.object(forKey: Self.desktopCatKey) == nil
+            ? false : defaults.bool(forKey: Self.desktopCatKey)
 
         self.catFurColor =
             defaults.string(forKey: Self.catFurColorKey)
@@ -845,6 +852,12 @@ final class ShelfModel: ObservableObject {
         guard closedIslandCatEnabled != enabled else { return }
         closedIslandCatEnabled = enabled
         defaults.set(enabled, forKey: Self.closedIslandCatKey)
+    }
+
+    func setDesktopCatEnabled(_ enabled: Bool) {
+        guard desktopCatEnabled != enabled else { return }
+        desktopCatEnabled = enabled
+        defaults.set(enabled, forKey: Self.desktopCatKey)
     }
 
     func setCatFurColor(_ color: CatFurColor) {
