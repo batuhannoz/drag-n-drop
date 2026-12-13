@@ -1198,16 +1198,16 @@ struct ShelfView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             Image(
                 systemName: model.isDropTargeted
                     ? "arrow.down.circle.fill" : "tray.and.arrow.down"
             )
-            .font(.system(size: 24, weight: .semibold))
+            .font(.system(size: 21, weight: .semibold))
             .foregroundStyle(.white)
-            .frame(width: 56, height: 56)
+            .frame(width: 48, height: 48)
             .background {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
                     .fill(
                         model.isDropTargeted
                             ? AnyShapeStyle(LinearGradient.rafAccent)
@@ -1224,7 +1224,7 @@ struct ShelfView: View {
                     )
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                RoundedRectangle(cornerRadius: 15, style: .continuous)
                     .strokeBorder(
                         model.isDropTargeted
                             ? Color.white.opacity(0.35)
@@ -1256,7 +1256,7 @@ struct ShelfView: View {
             ) {
                 onAddFiles()
             }
-            .padding(.top, 3)
+            .padding(.top, 2)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {

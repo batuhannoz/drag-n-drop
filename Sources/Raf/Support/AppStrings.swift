@@ -814,6 +814,10 @@ struct AppStrings: Sendable {
         isTurkish ? "Çalıştırılıyor…" : "Running…"
     }
 
+    func chatToolCalls(_ count: Int) -> String {
+        isTurkish ? "\(count) araç çağrısı" : "\(count) tool calls"
+    }
+
     var chatScrollToBottom: String {
         isTurkish ? "En alta in" : "Scroll to bottom"
     }

@@ -56,6 +56,10 @@ struct IntelligenceChatView: View {
     @State private var copiedMessageID: UUID?
     /// Tool-call records whose detail dropdown is currently expanded.
     @State private var expandedToolCallIDs: Set<UUID> = []
+    /// Assistant messages whose tool-call dropdown is currently open.
+    /// Closed by default, so tool invocations stay out of the chat
+    /// until the user asks to see them.
+    @State private var expandedToolSectionIDs: Set<UUID> = []
     /// Chat height captured when a bottom-edge drag begins.
     @State private var dragStartHeight: CGFloat?
     @FocusState private var inputFocused: Bool
@@ -941,7 +945,7 @@ struct IntelligenceChatView: View {
                 // regenerate on the last reply).
                 VStack(alignment: .leading, spacing: 5) {
                     if !message.toolCalls.isEmpty {
-                        toolCallsSection(message.toolCalls)
+                        toolCallsSection(message.id, message.toolCalls)
                     }
 
                     if !message.text.isEmpty {
@@ -1135,18 +1139,72 @@ struct IntelligenceChatView: View {
 
     // MARK: - Tool calls (above the bubble)
 
-    /// Every tool invocation the model made for this reply, one
-    /// collapsible row each. Collapsed they show just the tool name,
-    /// its key argument, and status; expanding reveals the full
-    /// arguments and result in detail.
+    /// The tool invocations behind this reply, hidden behind a single
+    /// compact dropdown pill by default — the chat stays clean and
+    /// the calls only appear when the user opens the dropdown. Inside,
+    /// each call keeps its own collapsible arguments/result detail.
     @ViewBuilder
-    private func toolCallsSection(_ records: [ChatToolCallRecord]) -> some View {
+    private func toolCallsSection(_ messageID: UUID, _ records: [ChatToolCallRecord]) -> some View {
+        let expanded = expandedToolSectionIDs.contains(messageID)
+        let isRunning = records.contains(where: \.isRunning)
+
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(records) { record in
-                toolCallRow(record)
+            Button {
+                if expanded {
+                    expandedToolSectionIDs.remove(messageID)
+                } else {
+                    expandedToolSectionIDs.insert(messageID)
+                }
+            } label: {
+                HStack(spacing: 6) {
+                    Image(systemName: "wrench.and.screwdriver")
+                        .font(.system(size: 9, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.55))
+
+                    Text(strings.chatToolCalls(records.count))
+                        .font(.system(size: 10, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.55))
+
+                    if isRunning {
+                        ProgressView()
+                            .controlSize(.mini)
+                            .tint(.white.opacity(0.6))
+                    }
+
+                    Image(systemName: "chevron.down")
+                        .font(.system(size: 8, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.45))
+                        .rotationEffect(.degrees(expanded ? 180 : 0))
+                }
+                .padding(.horizontal, 9)
+                .padding(.vertical, 5)
+                .background {
+                    Capsule().fill(
+                        LinearGradient(
+                            colors: [Color.white.opacity(0.07), Color.white.opacity(0.03)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                }
+                .overlay {
+                    Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+                }
+                .contentShape(Capsule())
+            }
+            .buttonStyle(RafPressButtonStyle(scale: 0.97))
+
+            if expanded {
+                VStack(alignment: .leading, spacing: 4) {
+                    ForEach(records) { record in
+                        toolCallRow(record)
+                    }
+                }
+                .transition(.opacity.combined(with: .move(edge: .top)))
             }
         }
         .frame(maxWidth: 320, alignment: .leading)
+        .animation(RafAnimation.snappy, value: expandedToolSectionIDs)
         .animation(RafAnimation.snappy, value: expandedToolCallIDs)
     }
 
