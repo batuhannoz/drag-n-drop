@@ -223,22 +223,26 @@ struct ShelfView: View {
         // previously sprang the height whenever a toast fired in the same
         // transaction as a deletion, overshooting the island's bottom edge.
         .animation(RafAnimation.morphHeight, value: bubbleHeight)
-        .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
-        // The toast lives OUTSIDE the clipped island container: when
-        // collapsed the container is only notch-tall, so a pill pinned
-        // above its footer would be clipped away (and hidden behind the
-        // physical notch). Anchored to the tall outer frame instead, it
-        // docks above the footer when expanded and drops just below the
-        // notch when collapsed — the window's transparent space below
-        // the island is already there for exactly this.
+        // The outer frame is the island height plus the reserved toast
+        // strip underneath it, matching `ShelfLayout.windowSize`, so
+        // the island stays flush with the top of the screen.
+        .frame(
+            width: ShelfLayout.expandedWidth,
+            height: bubbleHeight + ShelfLayout.toastReservedHeight,
+            alignment: .top
+        )
+        // The toast lives OUTSIDE the clipped island container and
+        // below it, in the reserved transparent strip: anchored to
+        // the tall outer frame it drops just under the island in
+        // both expanded and collapsed modes instead of covering the
+        // footer's content.
         .overlay(alignment: .top) {
             toast(bubbleHeight: bubbleHeight, collapsedHeight: collapsedHeight)
         }
-        .onDrop(
-            of: [UTType.fileURL, UTType.image, UTType.utf8PlainText],
-            isTargeted: $model.isDropTargeted,
-            perform: handleDrop(providers:)
-        )
+        // Drops on the island are handled by the hosting view
+        // (FirstMouseHostingView): SwiftUI's own onDrop destination
+        // view sits in front of the hosting view and would swallow
+        // drag events before the drop ring could observe them.
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
         .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
@@ -1555,8 +1559,8 @@ struct ShelfView: View {
     }
 
     /// Toast pill, positioned from the top of the outer (always tall)
-    /// frame: above the footer when expanded, immediately below the
-    /// collapsed island when closed. See `ShelfLayout.toastTopPadding`.
+    /// frame: immediately below the island in both modes. See
+    /// `ShelfLayout.toastTopPadding`.
     @ViewBuilder
     private func toast(bubbleHeight: CGFloat, collapsedHeight: CGFloat) -> some View {
         if let toast = model.toast {
@@ -1602,98 +1606,12 @@ struct ShelfView: View {
                 )
             )
             .transition(
-                .move(edge: model.isExpanded ? .bottom : .top)
+                .move(edge: .bottom)
                     .combined(with: .opacity)
                     .combined(with: .scale(scale: 0.9))
             )
             .allowsHitTesting(false)
         }
-    }
-
-    // MARK: - Dropping
-
-    private func handleDrop(providers: [NSItemProvider]) -> Bool {
-        let fileProviders = providers.enumerated().filter { _, provider in
-            provider.hasItemConformingToTypeIdentifier(UTType.fileURL.identifier)
-        }
-
-        if !fileProviders.isEmpty {
-            let collector = DroppedURLColector()
-            let group = DispatchGroup()
-
-            for (index, provider) in fileProviders {
-                group.enter()
-                provider.loadObject(ofClass: NSURL.self) { object, _ in
-                    defer { group.leave() }
-                    guard let url = object as? URL else { return }
-                    collector.set(url, at: index)
-                }
-            }
-
-            group.notify(queue: .main) {
-                let urls = collector.urls()
-                guard !urls.isEmpty else { return }
-
-                Task { @MainActor in
-                    model.add(urls: urls)
-                }
-            }
-
-            return true
-        }
-
-        if let imageProvider = providers.first(where: {
-            $0.hasItemConformingToTypeIdentifier(UTType.image.identifier)
-        }) {
-            imageProvider.loadDataRepresentation(forTypeIdentifier: UTType.image.identifier) { data, _ in
-                guard let data, let image = NSImage(data: data) else { return }
-                Task { @MainActor in
-                    model.addDroppedImage(image)
-                }
-            }
-            return true
-        }
-
-        if let textProvider = providers.first(where: {
-            $0.hasItemConformingToTypeIdentifier(UTType.utf8PlainText.identifier)
-        }) {
-            textProvider.loadItem(forTypeIdentifier: UTType.utf8PlainText.identifier) { item, _ in
-                let text: String?
-                if let str = item as? String {
-                    text = str
-                } else if let data = item as? Data {
-                    text = String(data: data, encoding: .utf8)
-                } else {
-                    text = nil
-                }
-
-                guard let text else { return }
-                Task { @MainActor in
-                    model.addDroppedText(text)
-                }
-            }
-            return true
-        }
-
-        return false
-    }
-}
-
-/// Thread-safe storage for file URLs delivered by `NSItemProvider` callbacks.
-private final class DroppedURLColector: @unchecked Sendable {
-    private let lock = NSLock()
-    private var storage: [Int: URL] = [:]
-
-    func set(_ url: URL, at index: Int) {
-        lock.lock()
-        defer { lock.unlock() }
-        storage[index] = url
-    }
-
-    func urls() -> [URL] {
-        lock.lock()
-        defer { lock.unlock() }
-        return storage.keys.sorted().compactMap { storage[$0] }
     }
 }
 

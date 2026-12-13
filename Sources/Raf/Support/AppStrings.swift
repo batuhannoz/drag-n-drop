@@ -1,4 +1,5 @@
 import Foundation
+import UniformTypeIdentifiers
 
 /// Languages the shelf UI can be shown in. English is the default; the user
 /// can switch from the status item menu.
@@ -154,6 +155,89 @@ struct AppStrings: Sendable {
     var removeFromShelf: String { isTurkish ? "Raftan Kaldır" : "Remove from Shelf" }
 
     var folder: String { isTurkish ? "Klasör" : "Folder" }
+
+    /// Localized description of a file's type, following the app
+    /// language. The system's `localizedTypeDescription` follows the
+    /// macOS language instead, so e.g. a Turkish UI on an English
+    /// system showed English types ("PDF Document", "JPEG image").
+    func fileTypeDescription(for url: URL, isDirectory: Bool) -> String {
+        if isDirectory {
+            return url.pathExtension.lowercased() == "app"
+                ? (isTurkish ? "Uygulama" : "Application")
+                : folder
+        }
+
+        let ext = url.pathExtension.lowercased()
+        let extUpper = url.pathExtension.uppercased()
+
+        // Well-known document/image formats get their proper names.
+        switch ext {
+        case "pdf": return isTurkish ? "PDF belgesi" : "PDF document"
+        case "jpg", "jpeg": return isTurkish ? "JPEG görseli" : "JPEG image"
+        case "png": return isTurkish ? "PNG görseli" : "PNG image"
+        case "heic", "heif": return isTurkish ? "HEIC görseli" : "HEIC image"
+        case "gif": return isTurkish ? "GIF görseli" : "GIF image"
+        case "tiff", "tif": return isTurkish ? "TIFF görseli" : "TIFF image"
+        case "webp": return isTurkish ? "WebP görseli" : "WebP image"
+        case "svg": return isTurkish ? "SVG görseli" : "SVG image"
+        case "avif": return isTurkish ? "AVIF görseli" : "AVIF image"
+        case "bmp": return isTurkish ? "BMP görseli" : "BMP image"
+        case "doc", "docx": return isTurkish ? "Word belgesi" : "Word document"
+        case "xls", "xlsx": return isTurkish ? "Excel tablosu" : "Excel spreadsheet"
+        case "ppt", "pptx": return isTurkish ? "PowerPoint sunumu" : "PowerPoint presentation"
+        case "pages": return isTurkish ? "Pages belgesi" : "Pages document"
+        case "numbers": return isTurkish ? "Numbers tablosu" : "Numbers spreadsheet"
+        case "key": return isTurkish ? "Keynote sunumu" : "Keynote presentation"
+        case "rtf": return isTurkish ? "RTF belgesi" : "RTF document"
+        case "odt": return isTurkish ? "ODT belgesi" : "ODT document"
+        case "ods": return isTurkish ? "ODS tablosu" : "ODS spreadsheet"
+        case "odp": return isTurkish ? "ODP sunumu" : "ODP presentation"
+        case "txt": return isTurkish ? "Metin belgesi" : "Plain text document"
+        case "md", "markdown": return isTurkish ? "Markdown belgesi" : "Markdown document"
+        case "html", "htm": return isTurkish ? "HTML belgesi" : "HTML document"
+        case "csv": return isTurkish ? "CSV dosyası" : "CSV file"
+        case "json": return isTurkish ? "JSON dosyası" : "JSON file"
+        case "xml": return isTurkish ? "XML dosyası" : "XML file"
+        case "log": return isTurkish ? "Günlük dosyası" : "Log file"
+        case "dmg": return isTurkish ? "Disk imajı" : "Disk image"
+        case "pkg": return isTurkish ? "Yükleyici paketi" : "Installer package"
+        case "zip": return isTurkish ? "ZIP arşivi" : "ZIP archive"
+        default: break
+        }
+
+        // Everything else by coarse UTI category, named after the
+        // extension ("MP4 videosu", "MP3 audio file", ...).
+        if let type = UTType(filenameExtension: ext) {
+            if type.conforms(to: .image) {
+                return isTurkish
+                    ? "\(extUpper.isEmpty ? "Görsel" : extUpper + " görseli")"
+                    : "\(extUpper.isEmpty ? "Image" : extUpper + " image")"
+            }
+            if type.conforms(to: .movie) || type.conforms(to: .video) {
+                return isTurkish
+                    ? "\(extUpper.isEmpty ? "Video" : extUpper + " videosu")"
+                    : "\(extUpper.isEmpty ? "Video" : extUpper + " video")"
+            }
+            if type.conforms(to: .audio) {
+                return isTurkish
+                    ? "\(extUpper.isEmpty ? "Ses dosyası" : extUpper + " ses dosyası")"
+                    : "\(extUpper.isEmpty ? "Audio file" : extUpper + " audio file")"
+            }
+            if type.conforms(to: .archive) {
+                return isTurkish
+                    ? "\(extUpper.isEmpty ? "Arşiv" : extUpper + " arşivi")"
+                    : "\(extUpper.isEmpty ? "Archive" : extUpper + " archive")"
+            }
+            if type.conforms(to: .text) || type.conforms(to: .sourceCode) {
+                return isTurkish ? "Metin belgesi" : "Text document"
+            }
+        }
+
+        if ext.isEmpty {
+            return fileLabel
+        }
+        return isTurkish ? "\(extUpper) dosyası" : "\(extUpper) file"
+    }
 
     // MARK: - Multi-selection & ZIP
 
@@ -978,8 +1062,22 @@ struct AppStrings: Sendable {
         isTurkish ? "Kapalı adada kedi gezsin" : "Show island cat"
     }
 
-    var desktopCatToggleTitle: String {
-        isTurkish ? "Masaüstünde kedi gezsin" : "Show desktop cat"
+    var dropRingToggleTitle: String {
+        isTurkish
+            ? "Dosyayı bekletince işlem halkası göster"
+            : "Show action ring when a drag pauses"
+    }
+
+    var dropRingConverting: String {
+        isTurkish ? "İşleniyor…" : "Processing…"
+    }
+
+    var dropRingDone: String {
+        isTurkish ? "Tamamlandı" : "Done"
+    }
+
+    var dropRingFailed: String {
+        isTurkish ? "İşlem başarısız" : "Processing failed"
     }
 
     var catAmbientToggleTitle: String {

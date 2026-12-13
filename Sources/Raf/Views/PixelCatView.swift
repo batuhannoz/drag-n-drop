@@ -139,14 +139,12 @@ struct PixelCatView: View {
                     .degrees(action == .playing && stepPhase ? -3 : (action == .grooming && stepPhase ? 2 : 0)),
                     anchor: .bottom
                 )
-                .shadow(color: .black.opacity(0.35), radius: 1.5, y: 1)
                 .animation(.spring(response: 0.22, dampingFraction: 0.58), value: stepPhase)
                 .animation(.easeInOut(duration: 0.3), value: action)
                 .animation(.spring(response: 0.58, dampingFraction: 0.76), value: dancingActive)
                 .animation(.easeInOut(duration: 1.7), value: sleepBreath)
         }
         .frame(width: ambientActive ? 44 : 20, height: ambientActive ? 28 : PixelCatSpriteLayout.artworkHeight)
-        .animation(.linear(duration: 0.16), value: stepPhase)
         .task(id: ambientActive) {
             guard ambientActive else { return }
             while !Task.isCancelled {

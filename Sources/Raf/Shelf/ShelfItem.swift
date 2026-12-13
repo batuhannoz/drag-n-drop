@@ -75,9 +75,10 @@ struct ShelfItem: Identifiable, Hashable {
 
     /// Creates a display model for an existing file URL.
     ///
-    /// Returns `nil` when the file no longer exists. `language` only affects
-    /// the fallback folder detail shown when the system provides no type
-    /// description.
+    /// Returns `nil` when the file no longer exists. The type
+    /// description in the detail follows `language` (the system's
+    /// own localized type description follows the macOS language,
+    /// which may differ from the app's).
     @MainActor
     static func make(
         url: URL,
@@ -96,31 +97,23 @@ struct ShelfItem: Identifiable, Hashable {
             return nil
         }
 
-        let resources = try? standardizedURL.resourceValues(
-            forKeys: [.fileSizeKey, .localizedTypeDescriptionKey]
-        )
+        let resources = try? standardizedURL.resourceValues(forKeys: [.fileSizeKey])
         let icon = NSWorkspace.shared.icon(forFile: standardizedURL.path)
         icon.size = NSSize(width: 32, height: 32)
 
         let name = FileManager.default.displayName(atPath: standardizedURL.path)
-        let typeDescription = resources?.localizedTypeDescription
+        let typeDescription = AppStrings(language: language).fileTypeDescription(
+            for: standardizedURL,
+            isDirectory: isDirectory.boolValue
+        )
         let detail: String
 
         if isDirectory.boolValue {
-            if let type = typeDescription, !type.isEmpty {
-                detail = type
-            } else {
-                detail = AppStrings(language: language).folder
-            }
+            detail = typeDescription
         } else {
             let byteCount = Int64(resources?.fileSize ?? 0)
             let size = ByteCountFormatter.string(fromByteCount: byteCount, countStyle: .file)
-
-            if let type = typeDescription, !type.isEmpty {
-                detail = "\(size) · \(type)"
-            } else {
-                detail = size
-            }
+            detail = "\(size) · \(typeDescription)"
         }
 
         return ShelfItem(

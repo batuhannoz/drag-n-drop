@@ -55,6 +55,14 @@ DeepSeek V4.1 Flash model.
   starts while it sleeps, it angrily runs to the other wing (red anger mark
   overhead). Toggle it and trigger its animations for testing in
   Settings → Music & Island.
+- **File action ring:** Pause a file drag over the island to reveal actions
+  suited to that file type. Choose a ring slice to convert, resize, archive, or
+  process the file; dropping in the center keeps the regular shelf behavior.
+
+### New features demo
+
+[Watch the file action ring demo](docs/assets/raf-new-features.mp4)
+
 - **Post-add keep-alive:** After a new item is added, the shelf stays open about
   1 second even if the mouse leaves immediately, then closes.
 - **Drag out:** Drag shelf items to Finder or other apps to copy them.

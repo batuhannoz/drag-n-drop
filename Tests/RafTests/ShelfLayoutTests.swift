@@ -71,11 +71,11 @@ struct ShelfLayoutTests {
         #expect(ShelfLayout.expandedWidth == ShelfLayout.width + (ShelfLayout.topCornerRadius * 2))
     }
 
-    @Test("The window matches the island height exactly, without shadow padding")
+    @Test("The window matches the island height plus the reserved toast strip")
     func windowHeightMatchesIsland() {
         let size = ShelfLayout.windowSize(forItemCount: 3, topInset: 24)
         let bubble = ShelfLayout.bubbleHeight(forItemCount: 3, topInset: 24)
-        #expect(size.height == bubble)
+        #expect(size.height == bubble + ShelfLayout.toastReservedHeight)
     }
 
     @Test("The intelligence chat bar adds its height to the panel")
@@ -261,28 +261,23 @@ struct ShelfLayoutTests {
         #expect(large == ClosedIslandGeometry(wingWidth: 76, outerInset: 20, widgetSpacing: 11, islandHeight: 0))
     }
 
-    @Test("The toast docks above the footer expanded and below the notch collapsed")
+    @Test("The toast drops just below the island, expanded or collapsed")
     func toastPadding() {
         let bubble: CGFloat = 300
         let collapsed: CGFloat = 38
 
-        // Expanded: pill bottom sits toastFooterGap above the footer,
-        // so it stays inside the island above the footer row.
+        // Expanded: pill starts just below the island bubble, in the
+        // reserved toast strip under it.
         let expanded = ShelfLayout.toastTopPadding(
             isExpanded: true, bubbleHeight: bubble, collapsedHeight: collapsed)
-        #expect(expanded == bubble - ShelfLayout.footerHeight - ShelfLayout.toastFooterGap - ShelfLayout.toastHeight)
-        #expect(expanded + ShelfLayout.toastHeight == bubble - ShelfLayout.footerHeight - ShelfLayout.toastFooterGap)
+        #expect(expanded == bubble + ShelfLayout.toastCollapsedGap)
+        #expect(expanded + ShelfLayout.toastHeight == bubble + ShelfLayout.toastReservedHeight)
 
-        // Collapsed: pill starts just below the collapsed island, in
-        // the transparent space under the notch (window stays tall).
+        // Collapsed: pill starts just below the collapsed island/notch.
         let closed = ShelfLayout.toastTopPadding(
             isExpanded: false, bubbleHeight: bubble, collapsedHeight: collapsed)
         #expect(closed == collapsed + ShelfLayout.toastCollapsedGap)
-        #expect(closed + ShelfLayout.toastHeight < bubble)
-
-        // Degenerate heights never go negative.
-        #expect(
-            ShelfLayout.toastTopPadding(isExpanded: true, bubbleHeight: 10, collapsedHeight: collapsed) == 0)
+        #expect(closed + ShelfLayout.toastHeight < bubble + ShelfLayout.toastReservedHeight)
     }
 
     @Test("The window grows horizontally when the closed island is wider than the shelf")

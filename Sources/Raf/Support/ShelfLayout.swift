@@ -42,16 +42,21 @@ enum ShelfLayout {
     static let toastHeight: CGFloat = 28
     /// Vertical gap between the toast pill and the footer when expanded.
     static let toastFooterGap: CGFloat = 10
-    /// Vertical gap between the collapsed island and the toast pill that
-    /// drops below it (still inside the tall, transparent window).
+    /// Vertical gap between the island (expanded or collapsed) and the
+    /// toast pill that drops below it, in the transparent space under
+    /// the island.
     static let toastCollapsedGap: CGFloat = 8
+    /// Transparent strip the window always reserves below the island
+    /// so the toast pill can sit fully below it — expanded or not —
+    /// without the window having to resize when a toast appears.
+    static let toastReservedHeight: CGFloat = toastCollapsedGap + toastHeight
 
-    /// Top padding that positions the toast pill: just above the footer
-    /// while expanded, and just below the collapsed island/notch while
-    /// closed, so notifications stay visible in both modes.
+    /// Top padding that positions the toast pill just below the
+    /// island: below the expanded bubble, and below the collapsed
+    /// island/notch while closed.
     static func toastTopPadding(isExpanded: Bool, bubbleHeight: CGFloat, collapsedHeight: CGFloat) -> CGFloat {
         if isExpanded {
-            return max(0, bubbleHeight - footerHeight - toastFooterGap - toastHeight)
+            return bubbleHeight + toastCollapsedGap
         }
         return collapsedHeight + toastCollapsedGap
     }
@@ -163,7 +168,8 @@ enum ShelfLayout {
             )
     }
 
-    /// The window exactly matches the island; there is no shadow padding.
+    /// The window matches the island plus the reserved toast strip
+    /// below it (transparent, click-through); there is no shadow padding.
     static func windowSize(
         forItemCount count: Int,
         topInset: CGFloat,
@@ -196,7 +202,7 @@ enum ShelfLayout {
                 intelligenceChatHeight: intelligenceChatHeight,
                 viewMode: viewMode,
                 groupCount: groupCount
-            )
+            ) + toastReservedHeight
         )
     }
 

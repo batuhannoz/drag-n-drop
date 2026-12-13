@@ -33,6 +33,39 @@ struct AppStringsTests {
         #expect(strings.folder == "Klasör")
     }
 
+    @Test("File type descriptions follow the app language, not the system")
+    func fileTypeDescriptions() {
+        let english = AppStrings(language: .english)
+        let turkish = AppStrings(language: .turkish)
+
+        func type(_ name: String, _ strings: AppStrings, isDirectory: Bool = false) -> String {
+            strings.fileTypeDescription(
+                for: URL(fileURLWithPath: "/tmp/\(name)"),
+                isDirectory: isDirectory
+            )
+        }
+
+        #expect(type("report.pdf", english) == "PDF document")
+        #expect(type("report.pdf", turkish) == "PDF belgesi")
+        #expect(type("photo.jpg", english) == "JPEG image")
+        #expect(type("photo.jpg", turkish) == "JPEG görseli")
+        #expect(type("photo.heic", turkish) == "HEIC görseli")
+        #expect(type("clip.mp4", english) == "MP4 video")
+        #expect(type("clip.mp4", turkish) == "MP4 videosu")
+        #expect(type("song.mp3", english) == "MP3 audio file")
+        #expect(type("song.mp3", turkish) == "MP3 ses dosyası")
+        #expect(type("notes.zip", english) == "ZIP archive")
+        #expect(type("notes.zip", turkish) == "ZIP arşivi")
+        #expect(type("letter.docx", turkish) == "Word belgesi")
+        #expect(type("data.xyzq", english) == "XYZQ file")
+        #expect(type("data.xyzq", turkish) == "XYZQ dosyası")
+        #expect(type("LICENSE", turkish) == "Dosya")
+        #expect(type("projects", turkish, isDirectory: true) == "Klasör")
+        #expect(type("projects", english, isDirectory: true) == "Folder")
+        #expect(type("Raf.app", turkish, isDirectory: true) == "Uygulama")
+        #expect(type("Raf.app", english, isDirectory: true) == "Application")
+    }
+
     @Test("A fresh model defaults to English")
     @MainActor
     func modelDefaultsToEnglish() {

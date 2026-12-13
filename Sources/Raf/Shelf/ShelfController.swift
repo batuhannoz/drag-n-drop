@@ -27,7 +27,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private let panel = ShelfPanel()
     /// Created lazily in `start()` so its model subscriptions begin
     /// with the rest of the app lifecycle.
-    private lazy var desktopCat = DesktopCatController(model: model)
+    private lazy var dropRing = DropRingController(model: model)
 
     private var settingsWindow: NSWindow?
     private var onboardingWindow: NSWindow?
@@ -97,7 +97,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             showPanel(on: preferredScreen(), keepAlive: 4)
         }
 
-        _ = desktopCat
+        _ = dropRing
         configurePanel()
         configureStatusItem()
         configureHotkey()
@@ -223,6 +223,28 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             )
         )
         hostingView.sizingOptions = []
+        hostingView.registerForDraggedTypes([.fileURL, .png, .tiff, .string])
+        hostingView.dropRingController = dropRing
+        hostingView.onDropTargetedChanged = { [weak self] targeted in
+            self?.model.isDropTargeted = targeted
+        }
+        hostingView.onPlainDrop = { [weak self] info in
+            guard let self else { return false }
+            let urls = self.dropRing.fileURLs(in: info)
+            if !urls.isEmpty {
+                self.model.add(urls: urls)
+                return true
+            }
+            if let image = NSImage(pasteboard: info.draggingPasteboard) {
+                self.model.addDroppedImage(image)
+                return true
+            }
+            if let text = info.draggingPasteboard.string(forType: .string), !text.isEmpty {
+                self.model.addDroppedText(text)
+                return true
+            }
+            return false
+        }
 
         panel.contentView = hostingView
 
@@ -959,17 +981,20 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         )
     }
 
-    /// The fully expanded island rectangle.
+    /// The fully expanded island rectangle. The window is taller than
+    /// the island by the reserved toast strip below it; that strip is
+    /// not part of the bubble, so hover/clicks there stay click-through.
     private func currentBubbleRect() -> NSRect {
         guard let screen = activeScreen else { return .zero }
 
         let size = currentWindowSize()
+        let islandHeight = size.height - ShelfLayout.toastReservedHeight
 
         return NSRect(
             x: screen.frame.midX - (size.width / 2),
-            y: screen.frame.maxY - size.height,
+            y: screen.frame.maxY - islandHeight,
             width: size.width,
-            height: size.height
+            height: islandHeight
         )
     }
 
