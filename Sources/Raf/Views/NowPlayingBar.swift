@@ -2,6 +2,7 @@ import SwiftUI
 
 /// Compact media bar shown inside the expanded island when Music or Spotify is active.
 struct NowPlayingBar: View {
+    private let mediaCornerRadius: CGFloat = 12
     @ObservedObject var nowPlaying: NowPlayingController
     let strings: AppStrings
     var animateVisualizer: Bool = true
@@ -22,25 +23,25 @@ struct NowPlayingBar: View {
             item.artworkData.flatMap { NSImage(data: $0) }
             ?? (isSelected ? nowPlaying.artworkImage : nil)
 
-        return HStack(spacing: 9) {
+        return HStack(spacing: 11) {
             artwork(for: state, image: artImage)
 
-            VStack(alignment: .leading, spacing: 2) {
-                HStack(spacing: 5) {
-                    Text(state.title)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-
-                    if state.isPlaying {
-                        AudioVisualizerView(isAnimating: animateVisualizer)
-                    }
-                }
-
-                Text(state.artist)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(Color.white.opacity(0.55))
+            VStack(alignment: .leading, spacing: 4) {
+                Text(state.title)
+                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .foregroundStyle(.white)
                     .lineLimit(1)
+
+                HStack(spacing: 5) {
+                    AudioVisualizerView(
+                        isAnimating: state.isPlaying && animateVisualizer,
+                        tint: state.isPlaying ? .accentColor : Color.white.opacity(0.42)
+                    )
+                    Text(state.artist.isEmpty ? state.app.rawValue : state.artist)
+                        .font(.system(size: 10.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.60))
+                        .lineLimit(1)
+                }
             }
 
             Spacer(minLength: 4)
@@ -53,17 +54,16 @@ struct NowPlayingBar: View {
                     nowPlaying.togglePlayPause(for: state)
                 } label: {
                     Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 11, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 28, height: 28)
-                        .background(Circle().fill(LinearGradient.rafAccent))
-                        .overlay(Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 1))
-                        .shadow(color: Color.accentColor.opacity(0.35), radius: 6, y: 2)
+                        .font(.system(size: 10.5, weight: .heavy))
+                        .foregroundStyle(Color.black.opacity(0.88))
+                        .frame(width: 29, height: 29)
+                        .background(Circle().fill(Color.white.opacity(0.94)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.48), lineWidth: 1))
                         .contentShape(Circle())
                         .contentTransition(.symbolEffect(.replace))
                 }
                 .buttonStyle(RafPressButtonStyle(scale: 0.90))
-                .animation(RafAnimation.pop, value: state.isPlaying)
+                .animation(RafAnimation.snappy, value: state.isPlaying)
                 .help(strings.playPause)
 
                 mediaButton(systemImage: "forward.fill", help: strings.nextTrack) {
@@ -71,36 +71,34 @@ struct NowPlayingBar: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: ShelfLayout.mediaBarHeight)
+        .padding(.horizontal, 11)
+        .frame(height: ShelfLayout.mediaBarHeight - 2)
         .background {
-            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: isSelected
-                            ? [
-                                Color.white.opacity(0.10),
-                                Color.white.opacity(0.045),
-                            ]
-                            : [
-                                Color.white.opacity(0.055),
-                                Color.white.opacity(0.02),
-                            ],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
+            ZStack {
+                RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: isSelected
+                                ? [Color.white.opacity(0.045), Color.white.opacity(0.022)]
+                                : [Color.white.opacity(0.026), Color.white.opacity(0.012)],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
                     )
-                )
-                .padding(.horizontal, 4)
-                .padding(.vertical, 3)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous))
+            .padding(.horizontal, 4)
+            .padding(.vertical, 2)
+            .allowsHitTesting(false)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+            RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous)
                 .strokeBorder(
-                    Color.white.opacity(isSelected ? 0.12 : 0.06),
+                    isSelected ? Color.accentColor.opacity(0.34) : Color.white.opacity(0.08),
                     lineWidth: 1
                 )
                 .padding(.horizontal, 4)
-                .padding(.vertical, 3)
+                .padding(.vertical, 2)
         }
     }
 
@@ -110,26 +108,27 @@ struct NowPlayingBar: View {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 32, height: 32)
-                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .frame(width: 40, height: 40)
+                .clipShape(RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous))
                 .overlay {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                    RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                 }
-                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
+                .shadow(color: .black.opacity(0.24), radius: 5, y: 2)
         } else if let icon = nowPlaying.applicationIcon(for: state.app) {
             Image(nsImage: icon)
                 .resizable()
-                .frame(width: 30, height: 30)
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 40, height: 40)
         } else {
             ZStack {
-                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous)
                     .fill(LinearGradient.rafAccent)
                 Image(systemName: "music.quarternote.3")
                     .font(.system(size: 13, weight: .bold))
                     .foregroundStyle(.white)
             }
-            .frame(width: 32, height: 32)
+            .frame(width: 40, height: 40)
         }
     }
 
@@ -147,10 +146,11 @@ struct NowPlayingBar: View {
 /// Animated 3-bar mini audio equalizer, or a static music icon when animation is disabled.
 struct AudioVisualizerView: View {
     var isAnimating: Bool = true
+    var tint: Color = .accentColor
     @State private var phase = false
 
     var body: some View {
-        if isAnimating {
+        if isAnimating && !RafAnimation.reducesMotion {
             HStack(alignment: .bottom, spacing: 1.5) {
                 bar(height: phase ? 10 : 4, delay: 0)
                 bar(height: phase ? 5 : 11, delay: 0.12)
@@ -165,14 +165,14 @@ struct AudioVisualizerView: View {
         } else {
             Image(systemName: "music.note")
                 .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.accentColor)
+                .foregroundStyle(tint)
                 .frame(height: 11)
         }
     }
 
     private func bar(height: CGFloat, delay: Double) -> some View {
         RoundedRectangle(cornerRadius: 1, style: .continuous)
-            .fill(Color.accentColor)
+            .fill(tint)
             .frame(width: 2, height: height)
             .animation(
                 .easeInOut(duration: 0.45).repeatForever(autoreverses: true).delay(delay),

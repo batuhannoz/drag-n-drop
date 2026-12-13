@@ -189,12 +189,23 @@ enum CatAnimationIntensity: String, CaseIterable, Sendable {
         }
     }
 
+    /// Keep the mascot's motion readable while reducing frame work in Low Power Mode.
+    var effectiveMovementIntervalNanoseconds: UInt64 {
+        let multiplier = ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.75 : 1
+        return UInt64(Double(movementIntervalNanoseconds) * multiplier)
+    }
+
     var ambientIntervalNanoseconds: UInt64 {
         switch self {
         case .gentle: 260_000_000
         case .normal: 160_000_000
         case .lively: 120_000_000
         }
+    }
+
+    var effectiveAmbientIntervalNanoseconds: UInt64 {
+        let multiplier = ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.75 : 1
+        return UInt64(Double(ambientIntervalNanoseconds) * multiplier)
     }
 
     var ambientParticleCount: Int {

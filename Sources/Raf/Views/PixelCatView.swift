@@ -51,6 +51,7 @@ struct PixelCatView: View {
     /// Drives the ambient particle drift (snow, leaves, petals, sparkles).
     @State private var ambientTick = 0
     @State private var sleepBreath = false
+    @State private var lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
 
     /// Season-matched ambient effect; a bare cat still gets the current
     /// season's weather-so-far (snow in winter, leaves in autumn, …).
@@ -60,7 +61,7 @@ struct PixelCatView: View {
     }
 
     private var ambientActive: Bool {
-        ambientEnabled && action == .walking && ambientEffect != .none
+        ambientEnabled && action == .walking && ambientEffect != .none && !lowPowerMode
     }
 
     private var dancingActive: Bool {
@@ -139,19 +140,22 @@ struct PixelCatView: View {
                     .degrees(action == .playing && stepPhase ? -3 : (action == .grooming && stepPhase ? 2 : 0)),
                     anchor: .bottom
                 )
-                .animation(.spring(response: 0.22, dampingFraction: 0.58), value: stepPhase)
+                .animation(RafAnimation.pop, value: stepPhase)
                 .animation(.easeInOut(duration: 0.3), value: action)
-                .animation(.spring(response: 0.58, dampingFraction: 0.76), value: dancingActive)
+                .animation(RafAnimation.gentle, value: dancingActive)
                 .animation(.easeInOut(duration: 1.7), value: sleepBreath)
         }
         .frame(width: ambientActive ? 44 : 20, height: ambientActive ? 28 : PixelCatSpriteLayout.artworkHeight)
         .task(id: ambientActive) {
             guard ambientActive else { return }
             while !Task.isCancelled {
-                try? await Task.sleep(nanoseconds: animationIntensity.ambientIntervalNanoseconds)
+                try? await Task.sleep(nanoseconds: animationIntensity.effectiveAmbientIntervalNanoseconds)
                 guard !Task.isCancelled else { return }
                 ambientTick += 1
             }
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange)) { _ in
+            lowPowerMode = ProcessInfo.processInfo.isLowPowerModeEnabled
         }
         .task(id: action == .sleeping) {
             guard action == .sleeping else { return }
@@ -781,7 +785,7 @@ struct IntelligenceCatIndicatorView: View {
                 )
                 // Little celebration hops while the hearts bob.
                 .offset(y: isCelebrating && stepPhase ? -3 : 0)
-                .animation(.spring(response: 0.28, dampingFraction: 0.55), value: stepPhase)
+                .animation(RafAnimation.pop, value: stepPhase)
             }
         }
         .task(id: phaseID) {

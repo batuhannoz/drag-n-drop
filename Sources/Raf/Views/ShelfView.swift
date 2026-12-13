@@ -257,7 +257,7 @@ struct ShelfView: View {
         // drag events before the drop ring could observe them.
         .environment(\.colorScheme, .dark)
         .animation(.easeOut(duration: 0.15), value: model.isDropTargeted)
-        .animation(.spring(response: 0.3, dampingFraction: 0.85), value: model.toast)
+        .animation(RafAnimation.snappy, value: model.toast)
         .onReceive(NotificationCenter.default.publisher(for: .rafTriggerIslandCat)) { note in
             islandCat.triggerNow(action: note.object as? IslandCatController.Action)
         }

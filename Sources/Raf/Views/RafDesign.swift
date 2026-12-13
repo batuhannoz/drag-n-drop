@@ -1,3 +1,4 @@
+import AppKit
 import SwiftUI
 
 /// Shared Liquid Glass design tokens for the whole app.
@@ -10,6 +11,29 @@ import SwiftUI
 /// hovers, presses, toasts, badges — uses the springs below, which is
 /// what keeps the redesign animated without layout jitter.
 enum RafAnimation {
+    /// Follow macOS accessibility preferences for large and small motion.
+    static var reducesMotion: Bool {
+        NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+    }
+
+    /// A settled entrance for major surfaces: no overshoot or long tail.
+    static var surfaceOpen: Animation {
+        reducesMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.36, dampingFraction: 1)
+    }
+
+    /// A quicker, controlled exit so content clears before its container closes.
+    static var surfaceClose: Animation {
+        reducesMotion ? .easeInOut(duration: 0.14) : .spring(response: 0.3, dampingFraction: 0.94)
+    }
+
+    /// Bring content in after its surface has started opening; fade only when
+    /// Reduce Motion is enabled so controls never outrun the panel edge.
+    static var contentIn: Animation {
+        reducesMotion ? .easeOut(duration: 0.15).delay(0.08) : .easeOut(duration: 0.22).delay(0.14)
+    }
+
+    static let contentOut = Animation.easeOut(duration: 0.1)
+
     /// Height-morph sync with the animated window resize (see above).
     static let morphHeight: Animation = .easeInOut(duration: 0.22)
     /// Width-morph for the closed island growing/shrinking wings.
@@ -17,13 +41,21 @@ enum RafAnimation {
     /// List insert/remove sync, matched to the window resize.
     static let listSync: Animation = .easeInOut(duration: 0.22)
     /// Micro-interactions: hovers, icon buttons, chips.
-    static let snappy: Animation = .spring(response: 0.34, dampingFraction: 0.86)
+    static var snappy: Animation {
+        reducesMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.86)
+    }
     /// Larger surface changes that do not affect layout size.
-    static let gentle: Animation = .spring(response: 0.46, dampingFraction: 0.9)
+    static var gentle: Animation {
+        reducesMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.46, dampingFraction: 0.9)
+    }
     /// Playful pops: drop-target feedback, badges, checkmarks.
-    static let pop: Animation = .spring(response: 0.28, dampingFraction: 0.62)
+    static var pop: Animation {
+        reducesMotion ? .easeOut(duration: 0.16) : .spring(response: 0.28, dampingFraction: 0.62)
+    }
     /// Short fades.
-    static let micro: Animation = .easeOut(duration: 0.16)
+    static var micro: Animation {
+        .easeOut(duration: 0.16)
+    }
 }
 
 enum RafRadius {
@@ -65,7 +97,7 @@ struct RafPressButtonStyle: ButtonStyle {
 
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .scaleEffect(configuration.isPressed ? scale : 1)
+            .scaleEffect(configuration.isPressed && !RafAnimation.reducesMotion ? scale : 1)
             .opacity(configuration.isPressed ? 0.85 : 1)
             .animation(RafAnimation.snappy, value: configuration.isPressed)
     }
@@ -82,18 +114,30 @@ struct RafGlassCardModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .background {
-                RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
-                    .fill(backgroundFill)
-                    .shadow(
-                        color: shadowColor,
-                        radius: elevated ? 10 : 6,
-                        y: elevated ? 4 : 2
-                    )
+                cardSurface
             }
             .overlay {
                 RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
                     .strokeBorder(strokeColor, lineWidth: highlighted ? 1.25 : 1)
             }
+    }
+
+    @ViewBuilder
+    private var cardSurface: some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        if #available(macOS 26.0, *) {
+            shape
+                .fill(.clear)
+                .glassEffect(
+                    .regular.tint(highlighted ? Color.accentColor.opacity(0.22) : Color.black.opacity(0.22)),
+                    in: shape
+                )
+                .shadow(color: shadowColor, radius: elevated ? 10 : 6, y: elevated ? 4 : 2)
+        } else {
+            shape
+                .fill(backgroundFill)
+                .shadow(color: shadowColor, radius: elevated ? 10 : 6, y: elevated ? 4 : 2)
+        }
     }
 
     private var backgroundFill: LinearGradient {
@@ -171,7 +215,7 @@ struct RafIconButton: View {
                 .frame(width: size, height: size)
                 .background { background }
                 .overlay { Circle().strokeBorder(strokeColor, lineWidth: 1) }
-                .scaleEffect(isActive ? 1 : (isHovered ? 1.06 : 1))
+                .scaleEffect(isActive || RafAnimation.reducesMotion ? 1 : (isHovered ? 1.04 : 1))
                 .contentShape(Circle())
                 .contentTransition(.symbolEffect(.replace))
         }

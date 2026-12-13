@@ -10,11 +10,11 @@ import UserNotifications
 /// Owns the floating island panel, the status bar item, and the hover monitor.
 @MainActor
 final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelDelegate {
-    private static let openAnimation = Animation.spring(response: 0.26, dampingFraction: 0.72)
+    private static var openAnimation: Animation { RafAnimation.surfaceOpen }
     // Critically damped so the island settles at the notch size instead of
     // disappearing while still slightly too wide.
-    private static let closeAnimation = Animation.spring(response: 0.18, dampingFraction: 1)
-    private static let closeDuration = Duration.milliseconds(240)
+    private static var closeAnimation: Animation { RafAnimation.surfaceClose }
+    private static let closeDuration = Duration.milliseconds(320)
     private static let addedItemKeepAlive: TimeInterval = 1.0
 
     private let model = ShelfModel()

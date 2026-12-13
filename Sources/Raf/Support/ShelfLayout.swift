@@ -37,7 +37,7 @@ enum ShelfLayout {
 
     static let headerHeight: CGFloat = 44
     static let mediaBarHeight: CGFloat = 48
-    static let timerBarHeight: CGFloat = 38
+    static let timerBarHeight: CGFloat = 46
     static let clipboardBarHeight: CGFloat = 92
     static let intelligenceChatHeight: CGFloat = 296
     /// Bounds for the user-resizable intelligence chat area (dragged

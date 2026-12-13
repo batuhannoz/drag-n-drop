@@ -369,6 +369,13 @@ struct ShelfFeaturesTests {
         #expect(reloaded.notebooks.first(where: { $0.id == second.id })?.name == "Diary")
         #expect(reloaded.notebooks.first(where: { $0.id == second.id })?.text == "dear diary")
 
+        // Writing after switching notebooks lands in the selected
+        // notebook only — the editor must never keep writing into
+        // the previously open one.
+        reloaded.updateText(id: reloaded.selectedNotebook!.id, text: "idea two")
+        #expect(reloaded.notebooks.first(where: { $0.id == first.id })?.text == "idea two")
+        #expect(reloaded.notebooks.first(where: { $0.id == second.id })?.text == "dear diary")
+
         // Deleting the selected notebook falls back to a remaining one.
         reloaded.deleteNotebook(id: first.id)
         #expect(reloaded.notebooks.count == 1)

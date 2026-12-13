@@ -56,6 +56,8 @@ final class IslandCatController: ObservableObject {
     private var scheduleTimer: Timer?
     private var walkTask: Task<Void, Never>?
     private var lastAppearance = Date.distantPast
+    /// Continue from the edge the previous full stroll ended on.
+    private var nextWalkStartsOnRight: Bool?
     private var isEnabled = true
     private var animationIntensity: CatAnimationIntensity = .normal
     private var hasWidgets = false
@@ -256,7 +258,7 @@ final class IslandCatController: ObservableObject {
                 let t = CGFloat(step) / CGFloat(steps)
                 progress = start + (target - start) * t
                 stepPhase.toggle()
-                try? await Task.sleep(nanoseconds: animationIntensity.movementIntervalNanoseconds)
+                try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
             }
             guard !Task.isCancelled else { return }
             isVisible = false
@@ -275,7 +277,8 @@ final class IslandCatController: ObservableObject {
                 case .normal: 760_000_000
                 case .lively: 500_000_000
                 }
-            try? await Task.sleep(nanoseconds: interval)
+            let powerScale = ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.75 : 1.0
+            try? await Task.sleep(nanoseconds: UInt64(Double(interval) * powerScale))
         }
     }
 
@@ -313,7 +316,7 @@ final class IslandCatController: ObservableObject {
                     let t = CGFloat(step) / CGFloat(walkSteps)
                     progress = start + (targetProgress - start) * t
                     stepPhase.toggle()
-                    try? await Task.sleep(nanoseconds: animationIntensity.movementIntervalNanoseconds)
+                    try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
                 }
 
                 action = .sleeping
@@ -337,8 +340,9 @@ final class IslandCatController: ObservableObject {
     private func startWalk(forcedAction: Action? = nil) {
         walkTask?.cancel()
         lastAppearance = Date()
-        facingRight = Bool.random()
-        progress = facingRight ? 0.0 : 1.0
+        let startsOnRight = nextWalkStartsOnRight ?? Bool.random()
+        facingRight = !startsOnRight
+        progress = startsOnRight ? 1.0 : 0.0
         action = .walking
         isVisible = true
 
@@ -359,7 +363,6 @@ final class IslandCatController: ObservableObject {
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
             let totalSteps = 44
-            let stepDuration = animationIntensity.movementIntervalNanoseconds
             var didPause = false
 
             for step in 0...totalSteps {
@@ -379,17 +382,20 @@ final class IslandCatController: ObservableObject {
                         await sleepLoop()
                         return
                     }
-                    for _ in 0..<20 {
+                    // Vary each stop so the cat does not repeat the same mechanical beat.
+                    let pauseSteps = Int.random(in: 16...27)
+                    for _ in 0..<pauseSteps {
                         if Task.isCancelled { return }
                         stepPhase.toggle()
-                        try? await Task.sleep(nanoseconds: animationIntensity.movementIntervalNanoseconds)
+                        try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
                     }
                     action = .walking
                 }
 
-                try? await Task.sleep(nanoseconds: stepDuration)
+                try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
             }
 
+            nextWalkStartsOnRight = !startsOnRight
             isVisible = false
             walkTask = nil
         }

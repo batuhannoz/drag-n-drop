@@ -131,8 +131,13 @@ struct NotepadView: View {
     private func editor(for notebook: Notebook) -> some View {
         ZStack(alignment: .topLeading) {
             NotepadTextEditor(
+                // Look the text up live by id instead of capturing
+                // the notebook value: the representable (and its
+                // coordinator) is reused across notebook switches,
+                // and a captured snapshot would keep reading/writing
+                // the previously selected notebook.
                 text: Binding(
-                    get: { notebook.text },
+                    get: { store.notebooks.first(where: { $0.id == notebook.id })?.text ?? "" },
                     set: { store.updateText(id: notebook.id, text: $0) }
                 )
             )
@@ -237,9 +242,19 @@ private struct NotepadTextEditor: NSViewRepresentable {
     }
 
     func updateNSView(_ scrollView: NSScrollView, context: Context) {
-        guard let textView = scrollView.documentView as? NSTextView,
-            textView.string != text
-        else { return }
+        // `makeCoordinator` runs only once, so point its binding at
+        // the currently selected notebook on every update. Without
+        // this, keystrokes after a switch were written into the
+        // previous notebook's binding — and the re-render then reset
+        // the editor to the new notebook's saved text, so typed
+        // characters appeared and immediately vanished.
+        context.coordinator.rebind(to: $text)
+
+        guard let textView = scrollView.documentView as? NSTextView else { return }
+        if textView.window?.firstResponder === textView {
+            context.coordinator.editorHadFocus = true
+        }
+        guard textView.string != text else { return }
 
         // Preserve the caret/selection across external text changes
         // (e.g. switching notebooks); our own keystrokes arrive here
@@ -250,6 +265,16 @@ private struct NotepadTextEditor: NSViewRepresentable {
         let location = min(selected.location, length)
         let selectionLength = min(selected.length, length - location)
         textView.setSelectedRange(NSRange(location: location, length: selectionLength))
+
+        // Switching notebooks happens via the toolbar menu, which
+        // can drop first-responder status; put the caret back so
+        // writing can continue without an extra click.
+        if context.coordinator.editorHadFocus {
+            DispatchQueue.main.async { [weak textView] in
+                guard let textView, textView.window?.firstResponder !== textView else { return }
+                textView.window?.makeFirstResponder(textView)
+            }
+        }
     }
 
     func makeCoordinator() -> Coordinator {
@@ -258,13 +283,24 @@ private struct NotepadTextEditor: NSViewRepresentable {
 
     final class Coordinator: NSObject, NSTextViewDelegate {
         @Binding var text: String
+        /// Set once the user has typed (or focuses the editor), so a
+        /// notebook switch can restore first-responder status.
+        var editorHadFocus = false
 
         init(text: Binding<String>) {
             _text = text
         }
 
+        /// Points the delegate's binding at the currently selected
+        /// notebook (called from `updateNSView` on every pass, since
+        /// the coordinator is created only once per editor).
+        func rebind(to binding: Binding<String>) {
+            _text = binding
+        }
+
         func textDidChange(_ notification: Notification) {
             guard let textView = notification.object as? NSTextView else { return }
+            editorHadFocus = true
             text = textView.string
         }
 

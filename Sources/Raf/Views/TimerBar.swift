@@ -93,7 +93,43 @@ struct TimerBar: View {
                 }
             }
         }
-        .padding(.horizontal, 12)
-        .frame(height: ShelfLayout.timerBarHeight)
+        .padding(.horizontal, 11)
+        .frame(height: ShelfLayout.timerBarHeight - 4)
+        .background {
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .fill(Color.black.opacity(0.26))
+                .overlay {
+                    if #available(macOS 26.0, *) {
+                        RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                            .fill(.clear)
+                            .glassEffect(
+                                .regular.tint(Color.orange.opacity(0.10)),
+                                in: RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                            )
+                    }
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                }
+        }
+        .overlay(alignment: .bottom) {
+            GeometryReader { geometry in
+                let progress = timer.totalSeconds > 0
+                    ? 1 - CGFloat(timer.remainingSeconds) / CGFloat(timer.totalSeconds)
+                    : 0
+                ZStack(alignment: .leading) {
+                    Capsule().fill(Color.white.opacity(0.08))
+                    Capsule()
+                        .fill(timer.isPomodoro ? Color.orange : Color.accentColor)
+                        .frame(width: max(3, geometry.size.width * progress))
+                }
+                .frame(height: 2)
+            }
+            .frame(height: 2)
+            .padding(.horizontal, 12)
+            .padding(.bottom, 2)
+        }
+        .padding(.horizontal, 4)
     }
 }

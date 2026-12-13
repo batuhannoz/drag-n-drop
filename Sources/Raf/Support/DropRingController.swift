@@ -235,9 +235,12 @@ final class DropRingController {
             height: Self.size
         )
         panel.setFrame(frame, display: true)
-        panel.orderFrontRegardless()
+        // Publish the hit-testable state before making the panel visible.
+        // AppKit may deliver `draggingEntered` synchronously from the
+        // order-front transition when the ring opens under the pointer.
         isRingOpen = true
         openedAt = Date()
+        panel.orderFrontRegardless()
         updateSelection(NSEvent.mouseLocation)
         startPolling()
     }
@@ -266,6 +269,8 @@ final class DropRingController {
         panel.backgroundColor = .clear
         panel.isOpaque = false
         panel.hasShadow = false
+        panel.ignoresMouseEvents = false
+        panel.acceptsMouseMovedEvents = true
         panel.isReleasedWhenClosed = false
         panel.level = NSWindow.Level(rawValue: Int(CGWindowLevelForKey(.statusWindow)) + 1)
         panel.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary, .ignoresCycle, .stationary]
