@@ -216,13 +216,13 @@ struct ShelfView: View {
         .overlay { dropHighlight }
         .clipShape(IslandShape())
         .offset(x: model.isExpanded ? 0 : containerOffsetX)
-        .animation(.easeInOut(duration: 0.25), value: islandWidth)
+        .animation(RafAnimation.morphWidth, value: islandWidth)
         // Height changes (add/remove item, selection bar, ...) ease on this
         // curve — matching the animated window resize in ShelfController.
         // Being innermost, it also wins over the toast spring below, which
         // previously sprang the height whenever a toast fired in the same
         // transaction as a deletion, overshooting the island's bottom edge.
-        .animation(.easeInOut(duration: 0.22), value: bubbleHeight)
+        .animation(RafAnimation.morphHeight, value: bubbleHeight)
         .frame(width: ShelfLayout.expandedWidth, height: bubbleHeight, alignment: .top)
         // The toast lives OUTSIDE the clipped island container: when
         // collapsed the container is only notch-tall, so a pill pinned
@@ -690,29 +690,31 @@ struct ShelfView: View {
 
     private var header: some View {
         HStack(spacing: 9) {
-            HStack(spacing: 7) {
+            HStack(spacing: 8) {
                 Image(systemName: "tray.full.fill")
-                    .font(.system(size: 11, weight: .bold))
+                    .font(.system(size: 11.5, weight: .bold))
                     .foregroundStyle(.white)
-                    .frame(width: 25, height: 25)
+                    .frame(width: 27, height: 27)
                     .background {
-                        RoundedRectangle(cornerRadius: 8, style: .continuous)
-                            .fill(
-                                LinearGradient(
-                                    colors: [Color.accentColor, Color.accentColor.opacity(0.55)],
-                                    startPoint: .topLeading,
-                                    endPoint: .bottomTrailing
-                                ))
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .fill(LinearGradient.rafAccent)
                     }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 9, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    }
+                    .shadow(color: Color.accentColor.opacity(0.35), radius: 6, y: 2)
 
-                VStack(alignment: .leading, spacing: 0) {
+                VStack(alignment: .leading, spacing: 1) {
                     Text("Raf")
-                        .font(.system(size: 12.5, weight: .bold, design: .rounded))
+                        .font(.system(size: 13, weight: .bold, design: .rounded))
                         .foregroundStyle(.white)
                     Text(model.countText)
-                        .font(.system(size: 9, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.48))
+                        .font(.system(size: 9.5, weight: .medium))
+                        .foregroundStyle(Color.white.opacity(0.5))
                         .lineLimit(1)
+                        .contentTransition(.numericText())
+                        .animation(RafAnimation.snappy, value: model.items.count)
                 }
             }
 
@@ -758,146 +760,89 @@ struct ShelfView: View {
     }
 
     private var intelligenceChatButton: some View {
-        Button {
+        RafIconButton(
+            systemImage: "sparkles",
+            isActive: model.isIntelligenceChatVisible,
+            activeGradientColors: [
+                Color(red: 0.62, green: 0.35, blue: 0.98),
+                Color(red: 0.20, green: 0.55, blue: 1.0),
+            ],
+            help: model.strings.intelligenceChatHelp
+        ) {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 onToggleIntelligenceChat()
             }
-        } label: {
-            Image(systemName: "sparkles")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(
-                    model.isIntelligenceChatVisible
-                        ? Color.accentColor
-                        : Color.white.opacity(0.75)
-                )
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle().fill(Color.white.opacity(model.isIntelligenceChatVisible ? 0.22 : 0.08))
-                )
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .help(model.strings.intelligenceChatHelp)
     }
 
     private var clipboardButton: some View {
-        Button {
+        RafIconButton(
+            systemImage: "list.clipboard",
+            isActive: model.isClipboardHistoryVisible,
+            help: model.strings.clipboardHistoryHelp
+        ) {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 onToggleClipboardHistory()
             }
-        } label: {
-            Image(systemName: "list.clipboard")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(
-                    model.isClipboardHistoryVisible
-                        ? Color.accentColor
-                        : Color.white.opacity(0.75)
-                )
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle().fill(Color.white.opacity(model.isClipboardHistoryVisible ? 0.22 : 0.08))
-                )
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .help(model.strings.clipboardHistoryHelp)
     }
 
     private var notepadButton: some View {
-        Button {
+        RafIconButton(
+            systemImage: "note.text",
+            isActive: model.isNotepadVisible,
+            help: model.strings.notepadHelp
+        ) {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 onToggleNotepad()
             }
-        } label: {
-            Image(systemName: "note.text")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(
-                    model.isNotepadVisible
-                        ? Color.accentColor
-                        : Color.white.opacity(0.75)
-                )
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle().fill(Color.white.opacity(model.isNotepadVisible ? 0.22 : 0.08))
-                )
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .help(model.strings.notepadHelp)
     }
 
     private var dropAreaButton: some View {
-        Button {
+        RafIconButton(
+            systemImage: "tray.and.arrow.down",
+            isActive: model.isDropAreaVisible,
+            help: model.strings.dropAreaHelp
+        ) {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 onToggleDropArea()
             }
-        } label: {
-            Image(systemName: "tray.and.arrow.down")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(
-                    model.isDropAreaVisible
-                        ? Color.accentColor
-                        : Color.white.opacity(0.75)
-                )
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle().fill(Color.white.opacity(model.isDropAreaVisible ? 0.22 : 0.08))
-                )
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .help(model.strings.dropAreaHelp)
     }
 
     private var pasteButton: some View {
-        Button {
+        RafIconButton(systemImage: "doc.on.clipboard", help: model.strings.pasteHelp) {
             model.pasteFromPasteboard()
-        } label: {
-            Image(systemName: "doc.on.clipboard")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.75))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .help(model.strings.pasteHelp)
     }
 
     private var screenshotButton: some View {
-        Button(action: captureScreenshotToShelf) {
-            Image(systemName: "camera.viewfinder")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.75))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .contentShape(Circle())
+        RafIconButton(
+            systemImage: "camera.viewfinder",
+            iconSize: 11,
+            help: model.strings.screenshotHelp
+        ) {
+            captureScreenshotToShelf()
         }
-        .buttonStyle(.plain)
-        .help(model.strings.screenshotHelp)
-        .accessibilityLabel(model.strings.screenshotHelp)
     }
 
     private var eyedropperButton: some View {
-        Button(action: pickColorFromScreen) {
-            Image(systemName: "eyedropper")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.75))
-                .frame(width: 28, height: 28)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .contentShape(Circle())
+        RafIconButton(
+            systemImage: "eyedropper",
+            iconSize: 11,
+            help: model.strings.pickColorHelp
+        ) {
+            pickColorFromScreen()
         }
-        .buttonStyle(.plain)
-        .help(model.strings.pickColorHelp)
-        .accessibilityLabel(model.strings.pickColorHelp)
     }
 
     private func captureScreenshotToShelf() {
@@ -937,15 +882,31 @@ struct ShelfView: View {
         }
     }
 
+    private var timerFill: LinearGradient {
+        timer.isActive
+            ? LinearGradient(
+                colors: [Color.orange, Color.orange.opacity(0.6)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            : LinearGradient(
+                colors: [Color.white.opacity(0.09), Color.white.opacity(0.05)],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+    }
+
     private var timerMenu: some View {
         ZStack {
             Circle()
-                .fill(Color.white.opacity(timer.isActive ? 0.22 : 0.08))
+                .fill(timerFill)
                 .frame(width: 28, height: 28)
+                .overlay(Circle().strokeBorder(Color.white.opacity(timer.isActive ? 0.22 : 0.07), lineWidth: 1))
+                .animation(RafAnimation.snappy, value: timer.isActive)
 
             Image(systemName: "timer")
                 .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(timer.isActive ? Color.orange : Color.white.opacity(0.75))
+                .foregroundStyle(timer.isActive ? Color.white : Color.white.opacity(0.72))
 
             Menu {
                 if timer.isActive {
@@ -1060,28 +1021,17 @@ struct ShelfView: View {
     }
 
     private var mediaToggleButton: some View {
-        Button {
+        RafIconButton(
+            systemImage: "play.circle",
+            isActive: model.isMediaBarVisible,
+            help: model.language == .turkish ? "Şimdi Çalıyor" : "Now Playing"
+        ) {
             var transaction = Transaction()
             transaction.disablesAnimations = true
             withTransaction(transaction) {
                 onToggleMediaBar()
             }
-        } label: {
-            Image(systemName: "play.circle")
-                .font(.system(size: 11.5, weight: .semibold))
-                .foregroundStyle(
-                    model.isMediaBarVisible
-                        ? Color.accentColor
-                        : Color.white.opacity(0.75)
-                )
-                .frame(width: 28, height: 28)
-                .background(
-                    Circle().fill(Color.white.opacity(model.isMediaBarVisible ? 0.22 : 0.08))
-                )
-                .contentShape(Circle())
         }
-        .buttonStyle(.plain)
-        .help(model.language == .turkish ? "Şimdi Çalıyor" : "Now Playing")
     }
 
     // MARK: - Content
@@ -1097,17 +1047,53 @@ struct ShelfView: View {
         }
     }
 
+    /// Row appearance: fade + a slight settle from the top. Removal is
+    /// fade + shrink only (no move), so a deleting row never overshoots
+    /// the island's animated bottom edge while the window resizes.
+    private var itemTransition: AnyTransition {
+        .asymmetric(
+            insertion: .opacity.combined(with: .scale(scale: 0.97, anchor: .top)),
+            removal: .opacity.combined(with: .scale(scale: 0.96, anchor: .top))
+        )
+    }
+
     private var itemList: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: ShelfLayout.rowSpacing) {
                 ForEach(model.displaySections) { section in
                     if !section.title.isEmpty {
-                        Text(section.title.uppercased())
-                            .font(.system(size: 10, weight: .semibold))
-                            .foregroundStyle(Color.white.opacity(0.45))
-                            .padding(.horizontal, 4)
-                            .padding(.top, 6)
-                            .padding(.bottom, 2)
+                        HStack(spacing: 8) {
+                            Text(section.title.uppercased())
+                                .font(.system(size: 10, weight: .bold))
+                                .foregroundStyle(Color.white.opacity(0.5))
+                                .tracking(0.6)
+
+                            Text("\(section.items.count)")
+                                .font(.system(size: 9, weight: .bold, design: .rounded))
+                                .foregroundStyle(Color.white.opacity(0.55))
+                                .padding(.horizontal, 5)
+                                .padding(.vertical, 1.5)
+                                .background(Capsule().fill(Color.white.opacity(0.08)))
+                                .overlay {
+                                    Capsule().strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+                                }
+
+                            Rectangle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: [
+                                            Color.white.opacity(0.10),
+                                            Color.white.opacity(0.01),
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                )
+                                .frame(height: 1)
+                        }
+                        .padding(.horizontal, 4)
+                        .padding(.top, 6)
+                        .padding(.bottom, 2)
                     }
 
                     if model.shelfViewMode == .grid {
@@ -1120,14 +1106,14 @@ struct ShelfView: View {
                         ) {
                             ForEach(section.items) { item in
                                 itemCell(item)
-                                    .transition(.opacity)
+                                    .transition(itemTransition)
                             }
                         }
                     } else {
                         VStack(alignment: .leading, spacing: ShelfLayout.rowSpacing) {
                             ForEach(section.items) { item in
                                 itemRow(item)
-                                    .transition(.opacity)
+                                    .transition(itemTransition)
                             }
                         }
                     }
@@ -1137,7 +1123,7 @@ struct ShelfView: View {
             .padding(.vertical, ShelfLayout.listPadding)
             // Remaining rows slide up to fill the gap when one is deleted,
             // and re-sorts/groupings animate instead of jumping.
-            .animation(.easeInOut(duration: 0.22), value: model.displaySignature)
+            .animation(RafAnimation.listSync, value: model.displaySignature)
         }
     }
 
@@ -1212,18 +1198,52 @@ struct ShelfView: View {
     }
 
     private var emptyState: some View {
-        VStack(spacing: 7) {
-            Image(systemName: model.isDropTargeted ? "arrow.down.circle.fill" : "tray.and.arrow.down")
-                .font(.system(size: 30, weight: .light))
-                .foregroundStyle(
-                    model.isDropTargeted
-                        ? AnyShapeStyle(Color.accentColor)
-                        : AnyShapeStyle(Color.white.opacity(0.38))
-                )
-                .frame(height: 34)
+        VStack(spacing: 8) {
+            Image(
+                systemName: model.isDropTargeted
+                    ? "arrow.down.circle.fill" : "tray.and.arrow.down"
+            )
+            .font(.system(size: 24, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: 56, height: 56)
+            .background {
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .fill(
+                        model.isDropTargeted
+                            ? AnyShapeStyle(LinearGradient.rafAccent)
+                            : AnyShapeStyle(
+                                LinearGradient(
+                                    colors: [
+                                        Color.white.opacity(0.10),
+                                        Color.white.opacity(0.04),
+                                    ],
+                                    startPoint: .topLeading,
+                                    endPoint: .bottomTrailing
+                                )
+                            )
+                    )
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 17, style: .continuous)
+                    .strokeBorder(
+                        model.isDropTargeted
+                            ? Color.white.opacity(0.35)
+                            : Color.white.opacity(0.12),
+                        lineWidth: 1
+                    )
+            }
+            .shadow(
+                color: model.isDropTargeted
+                    ? Color.accentColor.opacity(0.45) : .clear,
+                radius: 12,
+                y: 4
+            )
+            .scaleEffect(model.isDropTargeted ? 1.07 : 1)
+            .contentTransition(.symbolEffect(.replace))
+            .animation(RafAnimation.pop, value: model.isDropTargeted)
 
             Text(model.strings.dropFilesHere)
-                .font(.system(size: 12.5, weight: .medium))
+                .font(.system(size: 13, weight: .semibold, design: .rounded))
                 .foregroundStyle(.white)
 
             Text(model.strings.emptyStateSubtitle)
@@ -1236,19 +1256,28 @@ struct ShelfView: View {
             ) {
                 onAddFiles()
             }
-            .padding(.top, 2)
+            .padding(.top, 3)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background {
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .fill(Color.white.opacity(model.isDropTargeted ? 0.035 : 0.012))
+                .padding(10)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
                 .strokeBorder(
                     model.isDropTargeted
                         ? AnyShapeStyle(Color.accentColor)
                         : AnyShapeStyle(Color.white.opacity(0.16)),
-                    style: StrokeStyle(lineWidth: 1.5, dash: [5, 4])
+                    style: StrokeStyle(
+                        lineWidth: model.isDropTargeted ? 2 : 1.5,
+                        dash: model.isDropTargeted ? [] : [5, 4]
+                    )
                 )
                 .padding(10)
         }
+        .animation(RafAnimation.snappy, value: model.isDropTargeted)
     }
 
     // MARK: - Selection bar
@@ -1256,8 +1285,10 @@ struct ShelfView: View {
     private var selectionBar: some View {
         HStack(spacing: 6) {
             Text(model.strings.selectedCountText(model.selectedIDs.count))
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.7))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.8))
+                .contentTransition(.numericText())
+                .animation(RafAnimation.snappy, value: model.selectedIDs.count)
 
             Spacer(minLength: 4)
 
@@ -1298,8 +1329,10 @@ struct ShelfView: View {
     private var footer: some View {
         HStack(spacing: 6) {
             Text(model.countText)
-                .font(.system(size: 11))
-                .foregroundStyle(Color.white.opacity(0.45))
+                .font(.system(size: 11, weight: .medium))
+                .foregroundStyle(Color.white.opacity(0.5))
+                .contentTransition(.numericText())
+                .animation(RafAnimation.snappy, value: model.items.count)
                 .onTapGesture {
                     model.clearSelection()
                 }
@@ -1313,10 +1346,12 @@ struct ShelfView: View {
                 footerIconButton(
                     systemImage: "arrow.uturn.backward",
                     tint: Color.accentColor,
-                    title: model.strings.undoTitle
+                    title: model.strings.undoTitle,
+                    isHighlighted: true
                 ) {
                     model.undoLastRemoval()
                 }
+                .transition(.opacity.combined(with: .scale(scale: 0.7)))
             }
 
             footerIconButton(
@@ -1386,22 +1421,26 @@ struct ShelfView: View {
         .frame(height: ShelfLayout.footerHeight)
     }
 
-    /// Uniform 24×24 icon button for the footer's right-side cluster.
+    /// Uniform 24×24 glass icon button for the footer's right-side cluster.
+    /// `tint` is the idle glyph color; the accent-tinted undo button reads
+    /// as active so it draws the eye while a removal can be undone.
     private func footerIconButton(
         systemImage: String,
         tint: Color,
         title: String,
+        isHighlighted: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .medium))
-                .frame(width: 24, height: 24)
-                .contentShape(Rectangle())
+        RafIconButton(
+            systemImage: systemImage,
+            size: 24,
+            iconSize: 10.5,
+            isActive: isHighlighted,
+            tint: tint,
+            help: title
+        ) {
+            action()
         }
-        .buttonStyle(.plain)
-        .foregroundStyle(tint)
-        .help(title)
     }
 
     /// Icon-only dropdown for the footer's sort/group controls. Uses the
@@ -1417,8 +1456,11 @@ struct ShelfView: View {
     ) -> some View {
         ZStack {
             Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.65))
+                .font(.system(size: 10.5, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.72))
+                .frame(width: 24, height: 24)
+                .background(Circle().fill(Color.white.opacity(0.07)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.07), lineWidth: 1))
 
             Menu(content: content) {
                 Color.clear
@@ -1460,11 +1502,23 @@ struct ShelfView: View {
                 ZStack {
                     VisualEffectBackground()
                     RadialGradient(
-                        colors: [Color.accentColor.opacity(0.08), .clear],
+                        colors: [Color.accentColor.opacity(0.10), .clear],
                         center: .bottomTrailing,
                         startRadius: 0,
                         endRadius: 260
                     )
+                    // Specular sheen along the top edge, matching the
+                    // Liquid Glass surface so both glass modes read alike.
+                    LinearGradient(
+                        stops: [
+                            .init(color: Color.white.opacity(0.12), location: 0.0),
+                            .init(color: Color.white.opacity(0.03), location: 0.14),
+                            .init(color: Color.clear, location: 0.3),
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .allowsHitTesting(false)
                 }
             case .liquidGlass:
                 LiquidGlassBackground()
@@ -1476,17 +1530,25 @@ struct ShelfView: View {
         IslandBorderShape()
             // Keep the outline uniform on both wings; a diagonal highlight
             // made the leading edge visibly brighter on asymmetric layouts.
-            .stroke(Color.white.opacity(0.065), lineWidth: 1)
+            .stroke(Color.white.opacity(0.09), lineWidth: 1)
             .allowsHitTesting(false)
     }
 
     private var dropHighlight: some View {
         ZStack {
             IslandShape()
-                .fill(Color.accentColor.opacity(0.1))
+                .fill(Color.accentColor.opacity(0.08))
 
             IslandBorderShape()
-                .stroke(Color.accentColor, lineWidth: 2)
+                .stroke(
+                    LinearGradient(
+                        colors: [Color.accentColor, Color.accentColor.opacity(0.45)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    ),
+                    lineWidth: 2
+                )
+                .shadow(color: Color.accentColor.opacity(0.45), radius: 10)
         }
         .opacity(model.isDropTargeted ? 1 : 0)
         .allowsHitTesting(false)
@@ -1498,21 +1560,38 @@ struct ShelfView: View {
     @ViewBuilder
     private func toast(bubbleHeight: CGFloat, collapsedHeight: CGFloat) -> some View {
         if let toast = model.toast {
-            HStack(spacing: 5) {
+            HStack(spacing: 7) {
                 Image(systemName: toast.symbol)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(.system(size: 9.5, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 19, height: 19)
+                    .background(Circle().fill(LinearGradient.rafAccent))
+                    .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
 
                 Text(toast.text)
-                    .font(.system(size: 11, weight: .medium))
+                    .font(.system(size: 11, weight: .semibold))
                     .foregroundStyle(.white)
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 8)
+            .padding(.trailing, 12)
             .frame(height: ShelfLayout.toastHeight)
-            .background(Color(white: 0.16), in: Capsule())
+            .background {
+                Capsule()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.16),
+                                Color.white.opacity(0.08),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .shadow(color: .black.opacity(0.3), radius: 8, y: 3)
+            }
             .overlay {
                 Capsule()
-                    .strokeBorder(Color.white.opacity(0.1), lineWidth: 1)
+                    .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
             }
             .padding(
                 .top,
@@ -1523,7 +1602,9 @@ struct ShelfView: View {
                 )
             )
             .transition(
-                .move(edge: model.isExpanded ? .bottom : .top).combined(with: .opacity)
+                .move(edge: model.isExpanded ? .bottom : .top)
+                    .combined(with: .opacity)
+                    .combined(with: .scale(scale: 0.9))
             )
             .allowsHitTesting(false)
         }

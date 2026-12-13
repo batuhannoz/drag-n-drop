@@ -15,12 +15,34 @@ struct OnboardingView: View {
         VStack(spacing: 0) {
             content
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.easeInOut(duration: 0.2), value: page)
+                .animation(RafAnimation.gentle, value: page)
+                .transition(.opacity.combined(with: .scale(scale: 0.985)))
 
             Divider()
             footer
         }
         .frame(width: 580, height: 480)
+        .tint(Color.accentColor)
+        .background {
+            ZStack {
+                Color(nsColor: .windowBackgroundColor)
+
+                RadialGradient(
+                    colors: [Color.accentColor.opacity(0.16), .clear],
+                    center: .topLeading,
+                    startRadius: 10,
+                    endRadius: 340
+                )
+
+                RadialGradient(
+                    colors: [Color(red: 0.62, green: 0.35, blue: 0.98).opacity(0.10), .clear],
+                    center: .bottomTrailing,
+                    startRadius: 10,
+                    endRadius: 340
+                )
+            }
+            .ignoresSafeArea()
+        }
     }
 
     // MARK: - Pages
@@ -42,19 +64,13 @@ struct OnboardingView: View {
                 .frame(width: 68, height: 68)
                 .background {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .fill(
-                            LinearGradient(
-                                colors: [Color.black, Color(white: 0.16)],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
+                        .fill(LinearGradient.rafAccent)
+                        .shadow(color: Color.accentColor.opacity(0.4), radius: 12, y: 5)
                 }
                 .overlay {
                     RoundedRectangle(cornerRadius: 18, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                        .strokeBorder(Color.white.opacity(0.25), lineWidth: 1)
                 }
-                .shadow(color: .black.opacity(0.22), radius: 10, y: 4)
 
             VStack(spacing: 6) {
                 Text(model.strings.onboardingWelcomeTitle)
@@ -85,7 +101,7 @@ struct OnboardingView: View {
             .frame(maxWidth: 440, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(.regularMaterial)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -164,7 +180,7 @@ struct OnboardingView: View {
         .padding(11)
         .background {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(Color(nsColor: .controlBackgroundColor))
+                .fill(.regularMaterial)
         }
         .overlay {
             RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -265,6 +281,7 @@ struct OnboardingView: View {
                 HStack(spacing: 6) {
                     Image(systemName: isSelected ? "largecircle.fill.circle" : "circle")
                         .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
+                        .contentTransition(.symbolEffect(.replace))
 
                     Text(title)
                         .font(.system(size: 13, weight: .semibold))
@@ -281,7 +298,7 @@ struct OnboardingView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(Color(nsColor: .controlBackgroundColor))
+                    .fill(.regularMaterial)
             }
             .overlay {
                 RoundedRectangle(cornerRadius: 12, style: .continuous)
@@ -291,7 +308,8 @@ struct OnboardingView: View {
                     )
             }
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafPressButtonStyle(scale: 0.98))
+        .animation(RafAnimation.snappy, value: isSelected)
     }
 
     /// A proportional sketch of the closed island for the current values:
@@ -309,6 +327,11 @@ struct OnboardingView: View {
                 RoundedRectangle(cornerRadius: 16, style: .continuous)
                     .fill(Color.black)
                     .frame(width: totalWidth * scale, height: height * scale)
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 16, style: .continuous)
+                            .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
+                    }
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 5)
 
                 // The physical notch.
                 RoundedRectangle(cornerRadius: 4, style: .continuous)
@@ -361,11 +384,12 @@ struct OnboardingView: View {
 
             HStack(spacing: 5) {
                 ForEach(0..<pageCount, id: \.self) { index in
-                    Circle()
-                        .fill(index == page ? Color.accentColor : Color.secondary.opacity(0.4))
-                        .frame(width: 7, height: 7)
+                    Capsule()
+                        .fill(index == page ? Color.accentColor : Color.secondary.opacity(0.35))
+                        .frame(width: index == page ? 20 : 7, height: 7)
                 }
             }
+            .animation(RafAnimation.snappy, value: page)
 
             Spacer(minLength: 8)
 

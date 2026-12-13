@@ -73,10 +73,19 @@ struct NotepadView: View {
                     Label(strings.notepadNewNotebook, systemImage: "plus")
                 }
             } label: {
-                HStack(spacing: 5) {
+                HStack(spacing: 7) {
                     Image(systemName: "book.closed")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(Color.accentColor)
+                        .font(.system(size: 10, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 22, height: 22)
+                        .background {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .fill(LinearGradient.rafAccent)
+                        }
+                        .overlay {
+                            RoundedRectangle(cornerRadius: 7, style: .continuous)
+                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                        }
 
                     Text(selected?.name ?? strings.notepadTitle)
                         .font(.system(size: 12, weight: .semibold))
@@ -112,16 +121,9 @@ struct NotepadView: View {
     }
 
     private func toolbarButton(symbol: String, help: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.8))
-                .frame(width: 24, height: 24)
-                .background(Circle().fill(Color.white.opacity(0.08)))
-                .contentShape(Circle())
+        RafIconButton(systemImage: symbol, size: 24, iconSize: 10, help: help) {
+            action()
         }
-        .buttonStyle(.plain)
-        .help(help)
     }
 
     // MARK: - Editor
@@ -134,8 +136,24 @@ struct NotepadView: View {
                     set: { store.updateText(id: notebook.id, text: $0) }
                 )
             )
-            .background(Color.white.opacity(0.04))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .background {
+                RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.055),
+                                Color.white.opacity(0.025),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+            }
+            .clipShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
 
             if notebook.text.isEmpty {
                 // Matches the text view's inset (12pt) plus its default
@@ -153,8 +171,18 @@ struct NotepadView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "note.text")
-                .font(.system(size: 22, weight: .light))
-                .foregroundStyle(Color.white.opacity(0.4))
+                .font(.system(size: 20, weight: .semibold))
+                .foregroundStyle(.white)
+                .frame(width: 46, height: 46)
+                .background {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .fill(LinearGradient.rafAccent)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
+                }
+                .shadow(color: Color.accentColor.opacity(0.3), radius: 8, y: 3)
 
             Text(strings.notepadEmpty)
                 .font(.system(size: 11.5))

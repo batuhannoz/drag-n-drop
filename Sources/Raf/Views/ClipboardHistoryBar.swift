@@ -14,19 +14,29 @@ struct ClipboardHistoryBar: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack(spacing: 5) {
+            HStack(spacing: 6) {
                 Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(.system(size: 9, weight: .bold))
+                    .foregroundStyle(.white)
+                    .frame(width: 18, height: 18)
+                    .background(Circle().fill(LinearGradient.rafAccent))
 
                 Text(strings.clipboardHistoryTitle)
                     .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.72))
+                    .foregroundStyle(Color.white.opacity(0.78))
 
                 if !history.entries.isEmpty {
                     Text("\(history.entries.count)")
                         .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.42))
+                        .foregroundStyle(Color.white.opacity(0.6))
+                        .padding(.horizontal, 6)
+                        .padding(.vertical, 2)
+                        .background(Capsule().fill(Color.white.opacity(0.09)))
+                        .overlay {
+                            Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+                        }
+                        .contentTransition(.numericText())
+                        .animation(RafAnimation.snappy, value: history.entries.count)
                 }
 
                 Spacer(minLength: 4)
@@ -86,19 +96,29 @@ struct ClipboardHistoryBar: View {
 
                 Spacer(minLength: 0)
             }
-            .padding(.horizontal, 7)
-            .frame(width: 132, height: 54)
+            .padding(.horizontal, 8)
+            .frame(width: 136, height: 54)
             .background {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .fill(Color.white.opacity(0.065))
+                RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.095),
+                                Color.white.opacity(0.04),
+                            ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        )
+                    )
+                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
             }
             .overlay {
-                RoundedRectangle(cornerRadius: 8, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 0.5)
+                RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
             }
-            .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+            .contentShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafPressButtonStyle(scale: 0.96))
         .help(entry.title)
         .contextMenu {
             Button(strings.copy) { onCopy(entry) }
@@ -134,7 +154,7 @@ struct ClipboardHistoryBar: View {
                     .resizable()
                     .aspectRatio(contentMode: .fill)
                     .frame(width: 32, height: 32)
-                    .clipShape(RoundedRectangle(cornerRadius: 5, style: .continuous))
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             } else {
                 placeholder(symbol: "photo")
             }
@@ -153,13 +173,26 @@ struct ClipboardHistoryBar: View {
 
     private func placeholder(symbol: String) -> some View {
         ZStack {
-            RoundedRectangle(cornerRadius: 5, style: .continuous)
-                .fill(Color.white.opacity(0.08))
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [
+                            Color.accentColor.opacity(0.22),
+                            Color.accentColor.opacity(0.08),
+                        ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
             Image(systemName: symbol)
                 .font(.system(size: 12, weight: .semibold))
                 .foregroundStyle(Color.accentColor)
         }
         .frame(width: 32, height: 32)
+        .overlay {
+            RoundedRectangle(cornerRadius: 8, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+        }
     }
 
     private func displayTitle(for entry: ClipboardEntry) -> String {

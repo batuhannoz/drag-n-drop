@@ -47,6 +47,7 @@ struct SettingsView: View {
                 }
         }
         .frame(width: 560, height: 420)
+        .tint(Color.accentColor)
     }
 
     // MARK: - Tabs
@@ -647,6 +648,11 @@ struct SettingsView: View {
             .background {
                 RoundedRectangle(cornerRadius: 10, style: .continuous)
                     .fill(backendTileColor)
+                    .shadow(color: .black.opacity(0.18), radius: 5, y: 2)
+            }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
             }
     }
 
@@ -820,10 +826,23 @@ struct NumericFieldRow: View {
             Spacer(minLength: 12)
 
             TextField("", text: $text)
-                .textFieldStyle(.roundedBorder)
+                .textFieldStyle(.plain)
                 .multilineTextAlignment(.trailing)
-                .font(.system(size: 12))
+                .font(.system(size: 12, weight: .medium))
                 .frame(width: 76)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 4)
+                .background {
+                    RoundedRectangle(cornerRadius: RafRadius.chip, style: .continuous)
+                        .fill(Color(nsColor: .controlBackgroundColor))
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: RafRadius.chip, style: .continuous)
+                        .strokeBorder(
+                            focused ? Color.accentColor.opacity(0.6) : Color.secondary.opacity(0.25),
+                            lineWidth: focused ? 1.25 : 1)
+                }
+                .animation(RafAnimation.snappy, value: focused)
                 .focused($focused)
                 .onSubmit(commit)
                 // Live-apply every valid keystroke so the change is visible

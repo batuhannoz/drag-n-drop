@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A compact, borderless text button styled like the controls inside a
-/// system popover.
+/// A compact glass pill button used for the island's inline actions
+/// (selection bar, footer, empty state). The tinted fill brightens on
+/// hover and the pill shrinks slightly while pressed.
 struct ShelfTextButton: View {
     let title: String
     let systemImage: String
@@ -12,25 +13,31 @@ struct ShelfTextButton: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 4) {
+            HStack(spacing: 5) {
                 Image(systemName: systemImage)
+                    .font(.system(size: 10.5, weight: .semibold))
                 Text(title)
+                    .font(.system(size: 11, weight: .semibold))
             }
-            .font(.system(size: 11, weight: .medium))
             .foregroundStyle(tint)
-            .padding(.horizontal, 6)
-            .padding(.vertical, 4)
+            .padding(.horizontal, 9)
+            .padding(.vertical, 5)
             .background {
-                RoundedRectangle(cornerRadius: 5, style: .continuous)
-                    .fill(Color.white.opacity(isHovered ? 0.12 : 0))
+                Capsule()
+                    .fill(tint.opacity(isHovered ? 0.22 : 0.12))
             }
-            .contentShape(Rectangle())
+            .overlay {
+                Capsule()
+                    .strokeBorder(tint.opacity(isHovered ? 0.38 : 0.22), lineWidth: 1)
+            }
+            .contentShape(Capsule())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafPressButtonStyle(scale: 0.94))
         .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) {
+            withAnimation(RafAnimation.snappy) {
                 isHovered = hovering
             }
         }
+        .help(title)
     }
 }

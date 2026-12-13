@@ -139,6 +139,7 @@ struct IntelligenceChatView: View {
         .padding(.vertical, 10)
         .frame(height: height)
         .overlay { chatDropOverlay }
+        .animation(RafAnimation.snappy, value: isChatDropTargeted)
         .overlay(alignment: .bottom) { resizeHandle }
         .onDrop(
             of: [UTType.fileURL, UTType.image],
@@ -246,12 +247,17 @@ struct IntelligenceChatView: View {
     private var header: some View {
         HStack(spacing: 7) {
             Image(systemName: "sparkles")
-                .font(.system(size: 10, weight: .bold))
+                .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
-                .frame(width: 20, height: 20)
+                .frame(width: 24, height: 24)
                 .background {
-                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
                         .fill(intelligenceGradient)
+                        .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.4), radius: 6, y: 2)
+                }
+                .overlay {
+                    RoundedRectangle(cornerRadius: 8, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
                 }
 
             Text(showingHistory ? strings.chatHistoryTitle : chatHeading)
@@ -291,20 +297,19 @@ struct IntelligenceChatView: View {
         isActive: Bool = false,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(isActive ? 1 : 0.65))
-                .frame(width: 22, height: 22)
-                .background(
-                    Circle().fill(
-                        Color.white.opacity(isActive ? 0.22 : 0.07)
-                    )
-                )
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
+        RafIconButton(
+            systemImage: symbol,
+            size: 22,
+            iconSize: 10,
+            isActive: isActive,
+            tint: Color.white.opacity(0.7),
+            activeGradientColors: [
+                Color(red: 0.62, green: 0.35, blue: 0.98),
+                Color(red: 0.20, green: 0.55, blue: 1.0),
+            ],
+            help: help,
+            action: action
+        )
     }
 
     private var intelligenceGradient: LinearGradient {
@@ -374,7 +379,7 @@ struct IntelligenceChatView: View {
                         .frame(width: 20, height: 20)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafPressButtonStyle(scale: 0.9))
                 .help(strings.chatRefreshModels)
                 .accessibilityLabel(strings.chatRefreshModels)
             }
@@ -472,10 +477,11 @@ struct IntelligenceChatView: View {
     private var unavailableState: some View {
         VStack(spacing: 8) {
             Image(systemName: "sparkles.slash")
-                .font(.system(size: 16, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.4))
-                .frame(width: 40, height: 40)
-                .background(Circle().fill(Color.white.opacity(0.06)))
+                .font(.system(size: 17, weight: .semibold))
+                .foregroundStyle(Color.white.opacity(0.55))
+                .frame(width: 44, height: 44)
+                .background(Circle().fill(Color.white.opacity(0.07)))
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
 
             Text(strings.intelligenceChatUnavailable)
                 .font(.system(size: 11))
@@ -497,7 +503,14 @@ struct IntelligenceChatView: View {
                 .font(.system(size: compact ? 12 : 17, weight: .semibold))
                 .foregroundStyle(.white)
                 .frame(width: compact ? 30 : 42, height: compact ? 30 : 42)
-                .background(Circle().fill(intelligenceGradient))
+                .background(
+                    Circle()
+                        .fill(LinearGradient.rafIntelligence)
+                        .shadow(
+                            color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.45), radius: compact ? 6 : 10,
+                            y: 3)
+                )
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
 
             Text(configuration.usesAppleIntelligence ? strings.intelligenceChatTitle : strings.chatTitle)
                 .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
@@ -522,12 +535,16 @@ struct IntelligenceChatView: View {
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
                     .background {
-                        Capsule().fill(Color.white.opacity(0.07))
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: [Color.white.opacity(0.10), Color.white.opacity(0.05)], startPoint: .topLeading,
+                                endPoint: .bottomTrailing)
+                        )
                     }
                     .overlay {
-                        Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                        Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(RafPressButtonStyle(scale: 0.94))
                     .disabled(chat.isResponding || appleUnavailable)
                 }
             }
@@ -543,10 +560,11 @@ struct IntelligenceChatView: View {
             if chat.conversations.isEmpty {
                 VStack(spacing: 8) {
                     Image(systemName: "clock.arrow.circlepath")
-                        .font(.system(size: 16, weight: .medium))
-                        .foregroundStyle(Color.white.opacity(0.4))
-                        .frame(width: 40, height: 40)
-                        .background(Circle().fill(Color.white.opacity(0.06)))
+                        .font(.system(size: 17, weight: .semibold))
+                        .foregroundStyle(Color.white.opacity(0.55))
+                        .frame(width: 44, height: 44)
+                        .background(Circle().fill(Color.white.opacity(0.07)))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.10), lineWidth: 1))
 
                     Text(strings.chatNoHistory)
                         .font(.system(size: 11))
@@ -592,6 +610,7 @@ struct IntelligenceChatView: View {
                                         .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1)
                                 }
                             }
+                            .animation(RafAnimation.snappy, value: targetedHistoryGroup)
                             .contentShape(Rectangle())
                             .onDrop(
                                 of: [UTType.fileURL],
@@ -670,11 +689,8 @@ struct IntelligenceChatView: View {
         }
         .padding(.horizontal, 10)
         .padding(.vertical, 7)
-        .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Color.white.opacity(isActive ? 0.11 : 0.05))
-        }
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .rafGlassCard(cornerRadius: RafRadius.inner, highlighted: isActive)
+        .contentShape(RoundedRectangle(cornerRadius: RafRadius.inner, style: .continuous))
         .onTapGesture {
             openConversation(conversation.id)
         }
@@ -830,7 +846,7 @@ struct IntelligenceChatView: View {
                                 .shadow(color: .black.opacity(0.55), radius: 6, y: 2)
                                 .contentShape(Circle())
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(RafPressButtonStyle(scale: 0.9))
                         .help(strings.chatScrollToBottom)
                         .accessibilityLabel(strings.chatScrollToBottom)
                         .padding(.bottom, 10)
@@ -838,7 +854,7 @@ struct IntelligenceChatView: View {
                     }
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-                .animation(.easeInOut(duration: 0.18), value: isNearBottom)
+                .animation(RafAnimation.snappy, value: isNearBottom)
                 .onPreferenceChange(ChatBottomSentinelKey.self) { visible in
                     isNearBottom = visible
                 }
@@ -877,8 +893,11 @@ struct IntelligenceChatView: View {
                         ForEach(message.attachmentNames, id: \.self) { name in
                             Label(name, systemImage: "paperclip")
                                 .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(Color.white.opacity(0.85))
+                                .foregroundStyle(Color.white.opacity(0.9))
                                 .lineLimit(1)
+                                .padding(.horizontal, 6)
+                                .padding(.vertical, 2)
+                                .background(Capsule().fill(Color.white.opacity(0.18)))
                         }
                     }
                 }
@@ -892,7 +911,18 @@ struct IntelligenceChatView: View {
                         topTrailingRadius: 16,
                         style: .continuous
                     )
-                    .fill(Color.accentColor)
+                    .fill(intelligenceGradient)
+                    .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.35), radius: 8, y: 3)
+                }
+                .overlay {
+                    UnevenRoundedRectangle(
+                        topLeadingRadius: 16,
+                        bottomLeadingRadius: 16,
+                        bottomTrailingRadius: 4,
+                        topTrailingRadius: 16,
+                        style: .continuous
+                    )
+                    .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
                 }
                 .frame(maxWidth: 320, alignment: .trailing)
             }
@@ -951,7 +981,28 @@ struct IntelligenceChatView: View {
                                 topTrailingRadius: 16,
                                 style: .continuous
                             )
-                            .fill(isError ? Color.red.opacity(0.16) : Color.white.opacity(0.08))
+                            .fill(
+                                isError
+                                    ? AnyShapeStyle(
+                                        LinearGradient(
+                                            colors: [Color.red.opacity(0.20), Color.red.opacity(0.10)],
+                                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                                    : AnyShapeStyle(
+                                        LinearGradient(
+                                            colors: [Color.white.opacity(0.10), Color.white.opacity(0.045)],
+                                            startPoint: .topLeading, endPoint: .bottomTrailing))
+                            )
+                            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+                        }
+                        .overlay {
+                            UnevenRoundedRectangle(
+                                topLeadingRadius: 16,
+                                bottomLeadingRadius: 4,
+                                bottomTrailingRadius: 16,
+                                topTrailingRadius: 16,
+                                style: .continuous
+                            )
+                            .strokeBorder(isError ? Color.red.opacity(0.30) : Color.white.opacity(0.09), lineWidth: 1)
                         }
                         .frame(maxWidth: 320, alignment: .leading)
                     }
@@ -1071,17 +1122,15 @@ struct IntelligenceChatView: View {
         help: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 9, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.6))
-                .frame(width: 20, height: 20)
-                .background(Circle().fill(Color.white.opacity(0.07)))
-                .contentShape(Circle())
-        }
-        .buttonStyle(.plain)
-        .help(help)
-        .accessibilityLabel(help)
+        RafIconButton(
+            systemImage: systemImage,
+            size: 20,
+            iconSize: 9,
+            isActive: systemImage == "checkmark",
+            tint: Color.white.opacity(0.65),
+            help: help,
+            action: action
+        )
     }
 
     // MARK: - Tool calls (above the bubble)
@@ -1098,7 +1147,7 @@ struct IntelligenceChatView: View {
             }
         }
         .frame(maxWidth: 320, alignment: .leading)
-        .animation(.easeInOut(duration: 0.18), value: expandedToolCallIDs)
+        .animation(RafAnimation.snappy, value: expandedToolCallIDs)
     }
 
     private func toolCallRow(_ record: ChatToolCallRecord) -> some View {
@@ -1171,11 +1220,16 @@ struct IntelligenceChatView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.white.opacity(0.05))
+            RoundedRectangle(cornerRadius: RafRadius.chip, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.07), Color.white.opacity(0.03)], startPoint: .topLeading,
+                        endPoint: .bottomTrailing)
+                )
+                .shadow(color: .black.opacity(0.12), radius: 5, y: 2)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: RafRadius.chip, style: .continuous)
                 .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
         }
         .frame(maxWidth: 320, alignment: .leading)
@@ -1266,7 +1320,22 @@ struct IntelligenceChatView: View {
                 topTrailingRadius: 16,
                 style: .continuous
             )
-            .fill(Color.white.opacity(0.08))
+            .fill(
+                LinearGradient(
+                    colors: [Color.white.opacity(0.10), Color.white.opacity(0.045)], startPoint: .topLeading,
+                    endPoint: .bottomTrailing)
+            )
+            .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
+        }
+        .overlay {
+            UnevenRoundedRectangle(
+                topLeadingRadius: 16,
+                bottomLeadingRadius: 4,
+                bottomTrailingRadius: 16,
+                topTrailingRadius: 16,
+                style: .continuous
+            )
+            .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
         }
     }
 
@@ -1289,6 +1358,7 @@ struct IntelligenceChatView: View {
                 systemName: attachment.isDirectory ? "folder" : (attachment.isImage ? "photo" : "doc")
             )
             .font(.system(size: 9.5, weight: .semibold))
+            .foregroundStyle(Color.accentColor)
 
             Text(attachment.name)
                 .lineLimit(1)
@@ -1306,7 +1376,7 @@ struct IntelligenceChatView: View {
                         .font(.system(size: 8.5, weight: .bold))
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafPressButtonStyle(scale: 0.85))
                 .help(strings.chatRemoveAttachment)
             }
         }
@@ -1314,9 +1384,15 @@ struct IntelligenceChatView: View {
         .foregroundStyle(Color.white.opacity(0.9))
         .padding(.horizontal, 8)
         .padding(.vertical, 4)
-        .background(Capsule().fill(Color.white.opacity(0.09)))
+        .background {
+            Capsule().fill(
+                LinearGradient(
+                    colors: [Color.accentColor.opacity(0.18), Color.white.opacity(0.06)], startPoint: .topLeading,
+                    endPoint: .bottomTrailing)
+            )
+        }
         .overlay {
-            Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+            Capsule().strokeBorder(Color.accentColor.opacity(0.28), lineWidth: 1)
         }
     }
 
@@ -1324,21 +1400,32 @@ struct IntelligenceChatView: View {
     private var chatDropOverlay: some View {
         if isChatDropTargeted {
             ZStack {
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .fill(Color.accentColor.opacity(0.14))
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .fill(Color.accentColor.opacity(0.10))
 
-                RoundedRectangle(cornerRadius: 14, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.75), lineWidth: 1.5)
+                RoundedRectangle(cornerRadius: 18, style: .continuous)
+                    .strokeBorder(LinearGradient.rafAccent, lineWidth: 1.5)
+                    .shadow(color: Color.accentColor.opacity(0.4), radius: 10)
 
                 Label(strings.chatDropToAttach, systemImage: "tray.and.arrow.down")
                     .font(.system(size: 11.5, weight: .semibold))
                     .foregroundStyle(.white)
                     .padding(.horizontal, 10)
                     .padding(.vertical, 6)
-                    .background(Capsule().fill(Color.black.opacity(0.55)))
+                    .background {
+                        Capsule().fill(
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.65), Color.black.opacity(0.45)], startPoint: .topLeading,
+                                endPoint: .bottomTrailing)
+                        )
+                    }
+                    .overlay {
+                        Capsule().strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+                    }
             }
             .padding(4)
             .allowsHitTesting(false)
+            .transition(.opacity.combined(with: .scale(scale: 0.97)))
         }
     }
 
@@ -1447,7 +1534,7 @@ struct IntelligenceChatView: View {
                     .frame(width: 26, height: 28)
                     .contentShape(Rectangle())
             }
-            .buttonStyle(.plain)
+            .buttonStyle(RafPressButtonStyle(scale: 0.9))
             .disabled(appleUnavailable || chat.isResponding)
             .help(strings.chatAttachFile)
 
@@ -1465,13 +1552,21 @@ struct IntelligenceChatView: View {
         .padding(.trailing, 4)
         .padding(.vertical, 4)
         .background {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .fill(Color.white.opacity(0.07))
+            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.09), Color.white.opacity(0.04)], startPoint: .topLeading,
+                        endPoint: .bottomTrailing)
+                )
+                .shadow(color: .black.opacity(inputFocused ? 0.22 : 0.12), radius: inputFocused ? 10 : 6, y: 2)
         }
         .overlay {
-            RoundedRectangle(cornerRadius: 17, style: .continuous)
-                .strokeBorder(Color.white.opacity(inputFocused ? 0.28 : 0.12), lineWidth: 1)
+            RoundedRectangle(cornerRadius: 19, style: .continuous)
+                .strokeBorder(
+                    inputFocused ? Color.accentColor.opacity(0.55) : Color.white.opacity(0.12),
+                    lineWidth: inputFocused ? 1.25 : 1)
         }
+        .animation(RafAnimation.snappy, value: inputFocused)
     }
 
     private var sendButton: some View {
@@ -1482,11 +1577,17 @@ struct IntelligenceChatView: View {
                 .font(.system(size: 11, weight: .bold))
                 .foregroundStyle(.white)
                 .frame(width: 28, height: 28)
-                .background(Circle().fill(intelligenceGradient))
+                .background(
+                    Circle()
+                        .fill(intelligenceGradient)
+                        .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.4), radius: 6, y: 2)
+                )
+                .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
                 .contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafPressButtonStyle(scale: 0.88))
         .opacity(canSend ? 1 : 0.35)
+        .animation(RafAnimation.snappy, value: canSend)
         .disabled(!canSend)
         .help(strings.intelligenceChatSend)
         .accessibilityLabel(strings.intelligenceChatSend)
@@ -1590,7 +1691,7 @@ private struct ChatCodeBlockView: View {
                         .frame(width: 18, height: 18)
                         .contentShape(Rectangle())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(RafPressButtonStyle(scale: 0.9))
                 .help(copyTitle)
                 .accessibilityLabel(copyTitle)
             }
@@ -1606,8 +1707,16 @@ private struct ChatCodeBlockView: View {
         .padding(.horizontal, 8)
         .padding(.vertical, 6)
         .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .fill(Color.black.opacity(0.35))
+            RoundedRectangle(cornerRadius: RafRadius.chip, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [Color.black.opacity(0.45), Color.black.opacity(0.28)], startPoint: .topLeading,
+                        endPoint: .bottomTrailing)
+                )
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: RafRadius.chip, style: .continuous)
+                .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

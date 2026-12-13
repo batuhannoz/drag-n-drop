@@ -25,10 +25,10 @@ struct NowPlayingBar: View {
         return HStack(spacing: 9) {
             artwork(for: state, image: artImage)
 
-            VStack(alignment: .leading, spacing: 1) {
+            VStack(alignment: .leading, spacing: 2) {
                 HStack(spacing: 5) {
                     Text(state.title)
-                        .font(.system(size: 11.5, weight: .semibold))
+                        .font(.system(size: 12, weight: .semibold))
                         .foregroundStyle(.white)
                         .lineLimit(1)
 
@@ -38,14 +38,14 @@ struct NowPlayingBar: View {
                 }
 
                 Text(state.artist)
-                    .font(.system(size: 10))
+                    .font(.system(size: 10.5))
                     .foregroundStyle(Color.white.opacity(0.55))
                     .lineLimit(1)
             }
 
             Spacer(minLength: 4)
 
-            HStack(spacing: 2) {
+            HStack(spacing: 4) {
                 mediaButton(systemImage: "backward.fill", help: strings.previousTrack) {
                     nowPlaying.previousTrack(for: state)
                 }
@@ -53,14 +53,17 @@ struct NowPlayingBar: View {
                     nowPlaying.togglePlayPause(for: state)
                 } label: {
                     Image(systemName: state.isPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.white.opacity(0.85))
-                        .frame(width: 24, height: 24)
+                        .font(.system(size: 11, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 28, height: 28)
+                        .background(Circle().fill(LinearGradient.rafAccent))
+                        .overlay(Circle().strokeBorder(Color.white.opacity(0.20), lineWidth: 1))
+                        .shadow(color: Color.accentColor.opacity(0.35), radius: 6, y: 2)
                         .contentShape(Circle())
                         .contentTransition(.symbolEffect(.replace))
                 }
-                .buttonStyle(.plain)
-                .animation(.spring(response: 0.28, dampingFraction: 0.72), value: state.isPlaying)
+                .buttonStyle(RafPressButtonStyle(scale: 0.90))
+                .animation(RafAnimation.pop, value: state.isPlaying)
                 .help(strings.playPause)
 
                 mediaButton(systemImage: "forward.fill", help: strings.nextTrack) {
@@ -70,6 +73,35 @@ struct NowPlayingBar: View {
         }
         .padding(.horizontal, 12)
         .frame(height: ShelfLayout.mediaBarHeight)
+        .background {
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: isSelected
+                            ? [
+                                Color.white.opacity(0.10),
+                                Color.white.opacity(0.045),
+                            ]
+                            : [
+                                Color.white.opacity(0.055),
+                                Color.white.opacity(0.02),
+                            ],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .strokeBorder(
+                    Color.white.opacity(isSelected ? 0.12 : 0.06),
+                    lineWidth: 1
+                )
+                .padding(.horizontal, 4)
+                .padding(.vertical, 3)
+        }
     }
 
     @ViewBuilder
@@ -78,21 +110,26 @@ struct NowPlayingBar: View {
             Image(nsImage: image)
                 .resizable()
                 .aspectRatio(contentMode: .fill)
-                .frame(width: 30, height: 30)
-                .clipShape(RoundedRectangle(cornerRadius: 6, style: .continuous))
+                .frame(width: 32, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 9, style: .continuous)
+                        .strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
+                }
+                .shadow(color: .black.opacity(0.3), radius: 4, y: 2)
         } else if let icon = nowPlaying.applicationIcon(for: state.app) {
             Image(nsImage: icon)
                 .resizable()
                 .frame(width: 30, height: 30)
         } else {
             ZStack {
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(Color.white.opacity(0.1))
+                RoundedRectangle(cornerRadius: 9, style: .continuous)
+                    .fill(LinearGradient.rafAccent)
                 Image(systemName: "music.quarternote.3")
-                    .font(.system(size: 13, weight: .semibold))
-                    .foregroundStyle(Color.accentColor)
+                    .font(.system(size: 13, weight: .bold))
+                    .foregroundStyle(.white)
             }
-            .frame(width: 30, height: 30)
+            .frame(width: 32, height: 32)
         }
     }
 
@@ -101,15 +138,9 @@ struct NowPlayingBar: View {
         help: String,
         action: @escaping () -> Void
     ) -> some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.white.opacity(0.85))
-                .frame(width: 24, height: 24)
-                .contentShape(Circle())
+        RafIconButton(systemImage: systemImage, size: 24, iconSize: 11, help: help) {
+            action()
         }
-        .buttonStyle(.plain)
-        .help(help)
     }
 }
 

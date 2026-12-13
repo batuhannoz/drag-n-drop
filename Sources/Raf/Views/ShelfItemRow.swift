@@ -27,8 +27,18 @@ private struct ShelfItemThumbnail: View {
                 }
             }
             .frame(width: size, height: size)
-            .background(.white.opacity(0.065))
-            .clipShape(RoundedRectangle(cornerRadius: size * 0.22, style: .continuous))
+            .background(
+                LinearGradient(
+                    colors: [Color.white.opacity(0.10), Color.white.opacity(0.04)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .overlay {
+                RoundedRectangle(cornerRadius: size * 0.26, style: .continuous)
+                    .strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
+            }
 
             if item.isDirectory {
                 Image(systemName: "folder.fill")
@@ -79,11 +89,11 @@ struct ShelfItemRow: View {
     @State private var copyFeedbackTask: Task<Void, Never>?
 
     var body: some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 11) {
             ShelfItemThumbnail(item: item, size: 38)
 
-            VStack(alignment: .leading, spacing: 1) {
-                HStack(spacing: 4) {
+            VStack(alignment: .leading, spacing: 2) {
+                HStack(spacing: 5) {
                     if item.isPinned {
                         Image(systemName: "pin.fill")
                             .font(.system(size: 9.5, weight: .semibold))
@@ -91,14 +101,15 @@ struct ShelfItemRow: View {
                     }
 
                     Text(item.name)
-                        .font(.system(size: 12.5, weight: .medium))
+                        .font(.system(size: 12.5, weight: .semibold))
+                        .foregroundStyle(.white)
                         .lineLimit(1)
                         .truncationMode(.middle)
                 }
 
                 Text(item.detail)
                     .font(.system(size: 10.5))
-                    .foregroundStyle(Color.white.opacity(0.5))
+                    .foregroundStyle(Color.white.opacity(0.48))
                     .lineLimit(1)
             }
 
@@ -106,13 +117,15 @@ struct ShelfItemRow: View {
 
             actions
                 .opacity(isHovered ? 1 : 0)
+                .offset(x: isHovered ? 0 : 6)
+                .scaleEffect(isHovered ? 1 : 0.92)
                 .allowsHitTesting(isHovered)
         }
-        .padding(.leading, 8)
-        .padding(.trailing, 6)
+        .padding(.leading, 9)
+        .padding(.trailing, 7)
         .frame(height: ShelfLayout.rowHeight)
         .background {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
+            RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
                 .fill(
                     LinearGradient(
                         colors: [rowBackgroundColor, rowBackgroundColor.opacity(0.52)],
@@ -120,20 +133,31 @@ struct ShelfItemRow: View {
                         endPoint: .bottomTrailing
                     )
                 )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.accentColor.opacity(0.7) : Color.white.opacity(isHovered ? 0.11 : 0.035),
-                    lineWidth: 1
+                .shadow(
+                    color: isSelected || isHovered
+                        ? (isSelected ? Color.accentColor.opacity(0.22) : Color.black.opacity(0.22))
+                        : .clear,
+                    radius: isSelected ? 10 : 6,
+                    y: 2
                 )
         }
-        .contentShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
+                .strokeBorder(
+                    isSelected
+                        ? Color.accentColor.opacity(0.75)
+                        : Color.white.opacity(isHovered ? 0.14 : 0.045),
+                    lineWidth: isSelected ? 1.25 : 1
+                )
+        }
+        .contentShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
         .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) {
+            withAnimation(RafAnimation.snappy) {
                 isHovered = hovering
             }
         }
+        .animation(RafAnimation.snappy, value: isHovered)
+        .animation(RafAnimation.snappy, value: isSelected)
         .onTapGesture(count: 2) {
             onOpen()
         }
@@ -169,9 +193,9 @@ struct ShelfItemRow: View {
 
     private var rowBackgroundColor: Color {
         if isSelected {
-            return Color.accentColor.opacity(0.19)
+            return Color.accentColor.opacity(0.20)
         }
-        return Color.white.opacity(isHovered ? 0.075 : 0.025)
+        return Color.white.opacity(isHovered ? 0.085 : 0.03)
     }
 
     private var actions: some View {
@@ -227,7 +251,7 @@ struct ShelfItemRow: View {
     private func showCopyFeedback() {
         copyFeedbackTask?.cancel()
 
-        withAnimation(.easeOut(duration: 0.12)) {
+        withAnimation(RafAnimation.micro) {
             didCopy = true
         }
 
@@ -235,7 +259,7 @@ struct ShelfItemRow: View {
             try? await Task.sleep(for: .milliseconds(1_100))
             guard !Task.isCancelled else { return }
 
-            withAnimation(.easeOut(duration: 0.12)) {
+            withAnimation(RafAnimation.micro) {
                 didCopy = false
             }
         }
@@ -309,7 +333,8 @@ struct ShelfItemGridCell: View {
             }
 
             Text(item.name)
-                .font(.system(size: 11, weight: .medium))
+                .font(.system(size: 11, weight: .semibold))
+                .foregroundStyle(.white)
                 .lineLimit(2)
                 .multilineTextAlignment(.center)
                 .truncationMode(.middle)
@@ -317,7 +342,7 @@ struct ShelfItemGridCell: View {
 
             Text(item.detail)
                 .font(.system(size: 9.5))
-                .foregroundStyle(Color.white.opacity(0.5))
+                .foregroundStyle(Color.white.opacity(0.48))
                 .lineLimit(1)
                 .truncationMode(.middle)
         }
@@ -326,21 +351,33 @@ struct ShelfItemGridCell: View {
         .frame(maxWidth: .infinity)
         .frame(height: ShelfLayout.gridCellHeight - 6)
         .background {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(cellBackgroundColor)
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .fill(
+                    LinearGradient(
+                        colors: [cellBackgroundColor, cellBackgroundColor.opacity(0.55)],
+                        startPoint: .topLeading,
+                        endPoint: .bottomTrailing
+                    )
+                )
+                .shadow(
+                    color: isSelected
+                        ? Color.accentColor.opacity(0.20)
+                        : (isHovered ? Color.black.opacity(0.20) : .clear),
+                    radius: 8,
+                    y: 2
+                )
         }
         .overlay {
-            if isSelected {
-                RoundedRectangle(cornerRadius: 10, style: .continuous)
-                    .strokeBorder(Color.accentColor.opacity(0.65), lineWidth: 1)
-            }
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .strokeBorder(cellStrokeColor, lineWidth: isSelected ? 1.25 : 1)
         }
-        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+        .contentShape(RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous))
         .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) {
+            withAnimation(RafAnimation.snappy) {
                 isHovered = hovering
             }
         }
+        .animation(RafAnimation.snappy, value: isSelected)
         .onTapGesture(count: 2) {
             onOpen()
         }
@@ -373,9 +410,16 @@ struct ShelfItemGridCell: View {
 
     private var cellBackgroundColor: Color {
         if isSelected {
-            return Color.accentColor.opacity(0.18)
+            return Color.accentColor.opacity(0.19)
         }
-        return Color.white.opacity(isHovered ? 0.08 : 0)
+        return Color.white.opacity(isHovered ? 0.085 : 0.03)
+    }
+
+    private var cellStrokeColor: Color {
+        if isSelected {
+            return Color.accentColor.opacity(0.7)
+        }
+        return Color.white.opacity(isHovered ? 0.14 : 0.05)
     }
 }
 
@@ -392,17 +436,23 @@ private struct RowActionButton: View {
         Button(action: action) {
             Image(systemName: systemImage)
                 .font(.system(size: 10.5, weight: .semibold))
-                .foregroundStyle(tint ?? Color.white.opacity(0.7))
-                .frame(width: 21, height: 21)
+                .foregroundStyle(tint ?? Color.white.opacity(isHovered ? 0.95 : 0.72))
+                .frame(width: 22, height: 22)
                 .background {
                     Circle()
-                        .fill(Color.white.opacity(isHovered ? 0.12 : 0))
+                        .fill(Color.white.opacity(isHovered ? 0.14 : 0.05))
                 }
+                .overlay {
+                    Circle()
+                        .strokeBorder(Color.white.opacity(isHovered ? 0.16 : 0.06), lineWidth: 1)
+                }
+                .scaleEffect(isHovered ? 1.08 : 1)
                 .contentShape(Circle())
+                .contentTransition(.symbolEffect(.replace))
         }
-        .buttonStyle(.plain)
+        .buttonStyle(RafPressButtonStyle(scale: 0.88))
         .onHover { hovering in
-            withAnimation(.easeOut(duration: 0.12)) {
+            withAnimation(RafAnimation.snappy) {
                 isHovered = hovering
             }
         }

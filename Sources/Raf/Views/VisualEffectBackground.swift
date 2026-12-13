@@ -84,6 +84,19 @@ struct LiquidGlassBackground: View {
                 endPoint: .bottom
             )
             .allowsHitTesting(false)
+
+            // Specular sheen along the top edge: the fake "glass thickness"
+            // highlight that sells the material depth without a border.
+            LinearGradient(
+                stops: [
+                    .init(color: Color.white.opacity(0.13), location: 0.0),
+                    .init(color: Color.white.opacity(0.04), location: 0.14),
+                    .init(color: Color.clear, location: 0.3),
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .allowsHitTesting(false)
         }
     }
 }

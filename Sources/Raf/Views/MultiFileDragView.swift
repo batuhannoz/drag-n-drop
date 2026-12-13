@@ -30,8 +30,11 @@ final class MultiDragPillNSView: NSView, NSDraggingSource {
         super.init(frame: .zero)
 
         wantsLayer = true
-        layer?.cornerRadius = 5
-        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.22).cgColor
+        layer?.cornerRadius = 11
+        layer?.masksToBounds = true
+        layer?.backgroundColor = NSColor.controlAccentColor.withAlphaComponent(0.16).cgColor
+        layer?.borderWidth = 1
+        layer?.borderColor = NSColor.controlAccentColor.withAlphaComponent(0.35).cgColor
 
         label.stringValue = title
         label.font = .systemFont(ofSize: 10.5, weight: .semibold)
