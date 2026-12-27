@@ -583,6 +583,25 @@ final class IntelligenceChatController: ObservableObject {
             )
         }
 
+        if configuration.backend == .claudeCode {
+            let turns = conversation.messages
+                .filter { $0.text != "__chat_error__" && !$0.text.isEmpty }
+                .map { LLMChatTurn(role: $0.isUser ? "user" : "assistant", content: $0.modelText) }
+            let reply = await ClaudeCode.reply(
+                model: configuration.modelName.trimmingCharacters(in: .whitespacesAndNewlines),
+                systemPrompt: """
+                    You are a helpful assistant inside Raf, a small macOS shelf app. \
+                    Answer concisely in the same language as the user.
+
+                    \(ChatRuntimeContext.block(attachedFolders: roots, attachedFiles: attachedFiles))
+                    """,
+                turns: turns,
+                folders: roots,
+                onChunk: onStreamChunk
+            )
+            return (reply, [])
+        }
+
         // Computer tools are always available, so local backends go
         // through the tool loop even without an attached folder. If
         // the round comes back unparsable on the first try (a model

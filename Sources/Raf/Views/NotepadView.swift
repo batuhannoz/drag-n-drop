@@ -75,17 +75,8 @@ struct NotepadView: View {
             } label: {
                 HStack(spacing: 7) {
                     Image(systemName: "book.closed")
-                        .font(.system(size: 10, weight: .bold))
-                        .foregroundStyle(.white)
-                        .frame(width: 22, height: 22)
-                        .background {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .fill(LinearGradient.rafAccent)
-                        }
-                        .overlay {
-                            RoundedRectangle(cornerRadius: 7, style: .continuous)
-                                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
-                        }
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(RafColor.secondaryLabel)
 
                     Text(selected?.name ?? strings.notepadTitle)
                         .font(.system(size: 12, weight: .semibold))
@@ -143,20 +134,7 @@ struct NotepadView: View {
             )
             .background {
                 RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.055),
-                                Color.white.opacity(0.025),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
+                    .fill(RafColor.quaternaryFill)
             }
             .clipShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
 
@@ -176,18 +154,8 @@ struct NotepadView: View {
     private var emptyState: some View {
         VStack(spacing: 10) {
             Image(systemName: "note.text")
-                .font(.system(size: 20, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 46, height: 46)
-                .background {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .fill(LinearGradient.rafAccent)
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.2), lineWidth: 1)
-                }
-                .shadow(color: Color.accentColor.opacity(0.3), radius: 8, y: 3)
+                .font(.system(size: 28, weight: .regular))
+                .foregroundStyle(RafColor.secondaryLabel)
 
             Text(strings.notepadEmpty)
                 .font(.system(size: 11.5))

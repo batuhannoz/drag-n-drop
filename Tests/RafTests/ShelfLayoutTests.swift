@@ -124,50 +124,14 @@ struct ShelfLayoutTests {
         #expect(width > 54)
     }
 
-    @Test("The closed island width sums compact width and both wings")
-    func closedIslandWidthSumsWings() {
-        // Left group (items, 27) vs right group (timer + battery, 83): the
-        // 56pt difference splits as a 28pt mirror extra on the narrower
-        // left wing, so left = 27 + 0 + 6 + 28 = 61 (past the 54 target).
-        // Right: 31 + 44 + 8 spacing + 0 inset + 6 notch inset = 89.
-        let width = ShelfLayout.closedIslandWidth(
-            compactWidth: 220,
-            leftWidgets: [.items],
-            rightWidgets: [.timer, .battery],
-            minimumWingWidth: 54
-        )
-        #expect(width == CGFloat(220 + 61 + 89))
-    }
-
-    @Test("Mirror extras center narrower wing groups symmetrically")
-    func wingMirrorExtras() {
-        // items group is 27 wide (1 digit), battery 44: narrower side gets
-        // half the difference as extra notch-side gap.
-        let extras = ShelfLayout.closedWingMirrorExtras(
-            leftWidgets: [.items],
-            rightWidgets: [.battery],
-            itemCount: 1
-        )
-        #expect(extras.left == 8.5)
-        #expect(extras.right == 0)
-
-        // Reversed: the wide side gets nothing, the narrow side the half.
-        let reversed = ShelfLayout.closedWingMirrorExtras(
-            leftWidgets: [.battery],
-            rightWidgets: [.items],
-            itemCount: 1
-        )
-        #expect(reversed.left == 0)
-        #expect(reversed.right == 8.5)
-
-        // An empty wing has nothing to center against.
-        let oneSided = ShelfLayout.closedWingMirrorExtras(
-            leftWidgets: [.items],
-            rightWidgets: [],
-            itemCount: 1
-        )
-        #expect(oneSided.left == 0)
-        #expect(oneSided.right == 0)
+    @Test("Both wings share one width and open a lane for the cat")
+    func wingSlotIsMirrored() {
+        #expect(ShelfLayout.closedWingSlotWidth(left: 33, right: 89, catVisible: false) == 89)
+        #expect(ShelfLayout.closedWingSlotWidth(left: 0, right: 0, catVisible: false) == 0)
+        #expect(
+            ShelfLayout.closedWingSlotWidth(left: 33, right: 89, catVisible: true)
+                == 89 + ShelfLayout.catLaneWidth)
+        #expect(ShelfLayout.closedWingSlotWidth(left: 0, right: 0, catVisible: true) == 40)
     }
 
     @Test("Wing width follows content, inset, spacing, and the target setting")
@@ -357,73 +321,18 @@ struct ShelfLayoutTests {
         #expect(gate.isCurrent(nextClose))
     }
 
-    @Test("The cat stays in the wings and pixel-reveals across the notch")
-    func catPortalNeverRendersBehindNotch() {
-        let atHandoff = ShelfLayout.catPortalPose(
-            progress: 0.36,
-            movingRight: true,
-            leftWingWidth: 64,
-            rightWingWidth: 52,
-            notchWidth: 220,
-            catWidth: ShelfLayout.islandCatPixelWidth
-        )
-        let halfway = ShelfLayout.catPortalPose(
-            progress: 0.5,
-            movingRight: true,
-            leftWingWidth: 64,
-            rightWingWidth: 52,
-            notchWidth: 220,
-            catWidth: ShelfLayout.islandCatPixelWidth
-        )
-        let complete = ShelfLayout.catPortalPose(
-            progress: 0.64,
-            movingRight: true,
-            leftWingWidth: 64,
-            rightWingWidth: 52,
-            notchWidth: 220,
-            catWidth: ShelfLayout.islandCatPixelWidth
-        )
+    @Test("The cat hides behind the notch and stops inside its own lane")
+    func catCenterStaysOutOfWidgets() {
+        let notch: CGFloat = 220
+        let halfCat = ShelfLayout.islandCatPixelWidth / 2
+        for side: CGFloat in [-1, 1] {
+            let hidden = ShelfLayout.catCenter(side: side, depth: 0, notchWidth: notch)
+            #expect(abs(hidden) + halfCat <= notch / 2 + 0.001)
 
-        // The source stays within the left wing; the incoming sprite starts
-        // fully within the right wing, never occupying the notch.
-        #expect(abs(atHandoff.outgoingCenter + 113.6) < 0.001)
-        #expect(abs(atHandoff.incomingCenter - 125.6) < 0.001)
-        #expect(atHandoff.reveal == 0)
-        #expect(abs(halfway.reveal - 0.5) < 0.001)
-        #expect(complete.reveal == 1)
-        let sourcePixelColumns = 12 * (1 - halfway.reveal)
-        let destinationPixelColumns = 12 * halfway.reveal
-        #expect(sourcePixelColumns == 6)
-        #expect(destinationPixelColumns == 6)
-        #expect(sourcePixelColumns + destinationPixelColumns == 12)
-
-        let reversed = ShelfLayout.catPortalPose(
-            progress: 0.36,
-            movingRight: false,
-            leftWingWidth: 64,
-            rightWingWidth: 52,
-            notchWidth: 220,
-            catWidth: ShelfLayout.islandCatPixelWidth
-        )
-        #expect(abs(reversed.outgoingCenter - 125.6) < 0.001)
-        #expect(abs(reversed.incomingCenter + 113.6) < 0.001)
-    }
-
-    @Test("A sleeping cat centers in a wing instead of using transit progress")
-    func sleepingCatWingCenter() {
-        let leftCenter = ShelfLayout.sleepingCatCenter(
-            progress: 0.25,
-            leftWingWidth: 64,
-            rightWingWidth: 52,
-            notchWidth: 220
-        )
-        let rightCenter = ShelfLayout.sleepingCatCenter(
-            progress: 0.75,
-            leftWingWidth: 64,
-            rightWingWidth: 52,
-            notchWidth: 220
-        )
-        #expect(leftCenter == -136)
-        #expect(rightCenter == 142)
+            let out = ShelfLayout.catCenter(side: side, depth: 1, notchWidth: notch)
+            #expect(abs(out) - halfCat >= notch / 2)
+            #expect(abs(out) + halfCat <= notch / 2 + ShelfLayout.catLaneWidth)
+            #expect(out * side > 0)
+        }
     }
 }

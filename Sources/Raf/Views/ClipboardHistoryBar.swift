@@ -12,29 +12,15 @@ struct ClipboardHistoryBar: View {
     let onRecognizeText: (ClipboardEntry) -> Void
     let onSummarize: (ClipboardEntry) -> Void
 
+    @State private var hoveredID: ClipboardEntry.ID?
+
     var body: some View {
         VStack(spacing: 0) {
             HStack(spacing: 6) {
-                Image(systemName: "clock.arrow.circlepath")
-                    .font(.system(size: 9, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: 18, height: 18)
-                    .background(Circle().fill(LinearGradient.rafAccent))
-
-                Text(strings.clipboardHistoryTitle)
-                    .font(.system(size: 10.5, weight: .semibold))
-                    .foregroundStyle(Color.white.opacity(0.78))
-
                 if !history.entries.isEmpty {
-                    Text("\(history.entries.count)")
-                        .font(.system(size: 9.5, weight: .bold, design: .rounded))
-                        .foregroundStyle(Color.white.opacity(0.6))
-                        .padding(.horizontal, 6)
-                        .padding(.vertical, 2)
-                        .background(Capsule().fill(Color.white.opacity(0.09)))
-                        .overlay {
-                            Capsule().strokeBorder(Color.white.opacity(0.10), lineWidth: 1)
-                        }
+                    Text("\(history.entries.count) " + (strings.language == .turkish ? "kayıt" : "items"))
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(RafColor.secondaryLabel)
                         .contentTransition(.numericText())
                         .animation(RafAnimation.snappy, value: history.entries.count)
                 }
@@ -46,12 +32,13 @@ struct ClipboardHistoryBar: View {
                         onClear()
                     }
                     .buttonStyle(.plain)
-                    .font(.system(size: 9.5, weight: .medium))
-                    .foregroundStyle(Color.white.opacity(0.55))
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(RafColor.secondaryLabel)
                 }
             }
-            .padding(.horizontal, 12)
-            .frame(height: 22)
+            .padding(.horizontal, 20)
+            .padding(.top, 6)
+            .frame(height: 28, alignment: .bottom)
 
             if history.entries.isEmpty {
                 Text(strings.clipboardHistoryEmpty)
@@ -59,16 +46,18 @@ struct ClipboardHistoryBar: View {
                     .foregroundStyle(Color.white.opacity(0.38))
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 6) {
+                ScrollView(.vertical, showsIndicators: false) {
+                    LazyVStack(spacing: 2) {
                         ForEach(history.entries) { entry in
                             card(for: entry)
                         }
                     }
-                    .padding(.horizontal, 12)
+                    .padding(6)
                 }
-                .frame(height: 64)
-                .padding(.bottom, 6)
+                // Keep rows inside the rounded surface.
+                .clipShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
+                .padding(.horizontal, 8)
+                .padding(.bottom, 4)
             }
         }
         .frame(height: ShelfLayout.clipboardBarHeight)
@@ -83,13 +72,12 @@ struct ClipboardHistoryBar: View {
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(displayTitle(for: entry))
-                        .font(.system(size: 10, weight: .medium))
+                        .font(.system(size: 12, weight: .medium))
                         .foregroundStyle(.white)
-                        .lineLimit(2)
-                        .multilineTextAlignment(.leading)
+                        .lineLimit(1)
 
                     Text(displaySubtitle(for: entry))
-                        .font(.system(size: 8.5))
+                        .font(.system(size: 10))
                         .foregroundStyle(Color.white.opacity(0.42))
                         .lineLimit(1)
                 }
@@ -97,29 +85,17 @@ struct ClipboardHistoryBar: View {
                 Spacer(minLength: 0)
             }
             .padding(.horizontal, 8)
-            .frame(width: 136, height: 54)
+            .frame(height: 44)
+            .frame(maxWidth: .infinity)
             .background {
                 RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: [
-                                Color.white.opacity(0.095),
-                                Color.white.opacity(0.04),
-                            ],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-                    .shadow(color: .black.opacity(0.18), radius: 6, y: 2)
-            }
-            .overlay {
-                RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
-                    .strokeBorder(Color.white.opacity(0.09), lineWidth: 1)
+                    .fill(hoveredID == entry.id ? RafColor.tertiaryFill : .clear)
             }
             .contentShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
         }
         .buttonStyle(RafPressButtonStyle(scale: 0.96))
         .help(entry.title)
+        .onHover { hoveredID = $0 ? entry.id : (hoveredID == entry.id ? nil : hoveredID) }
         .contextMenu {
             Button(strings.copy) { onCopy(entry) }
             Button(entry.isPinned ? strings.unpinFromHistory : strings.pinToHistory) {
@@ -138,7 +114,7 @@ struct ClipboardHistoryBar: View {
                 Image(systemName: "pin.fill")
                     .font(.system(size: 8, weight: .semibold))
                     .foregroundStyle(Color.accentColor)
-                    .offset(x: -4, y: 4)
+                    .offset(x: -8, y: 8)
             }
         }
     }

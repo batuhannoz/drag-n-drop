@@ -125,6 +125,10 @@ final class ShelfModel: ObservableObject {
     /// `isResponding` transitions: the mini cat bats yarn while a
     /// request runs and celebrates (or falls asleep) when it ends.
     @Published private(set) var intelligenceWingActivity: IntelligenceWingActivity = .none
+    /// Whether a working Claude Code session puts the cat in the wing.
+    @Published private(set) var claudeCodeActivityEnabled = true
+    private var isClaudeCodeBusy = false
+    private var isChatRequestActive = false
 
     /// Whether a tiny completion sound plays when an intelligence
     /// response finishes. Persisted, off by default.
@@ -190,6 +194,7 @@ final class ShelfModel: ObservableObject {
     private static let dropAreaVisibleKey = "raf.dropAreaVisible.v1"
     private static let intelligenceChatHeightKey = "raf.intelligenceChatHeight.v1"
     private static let disabledChatToolsKey = "raf.chatTools.disabled.v1"
+    private static let claudeCodeActivityKey = "raf.claudeCodeActivity.v1"
     private static let intelligenceCompletionSoundKey = "raf.intelligenceCompletionSound.v1"
     /// One-time migration so existing installs gain the intelligence
     /// wing widget without losing the widgets they already chose.
@@ -228,6 +233,7 @@ final class ShelfModel: ObservableObject {
 
     init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
+        claudeCodeActivityEnabled = defaults.object(forKey: Self.claudeCodeActivityKey) as? Bool ?? true
         let storedLanguage = defaults.string(forKey: Self.languageKey)
         self.language = storedLanguage.flatMap(AppLanguage.init(rawValue:)) ?? .english
 
@@ -289,8 +295,7 @@ final class ShelfModel: ObservableObject {
         self.llmBaseURL =
             defaults.string(forKey: Self.llmBaseURLKey(for: initialChatBackend))
             ?? initialChatBackend.defaultBaseURL
-        self.llmModelName =
-            defaults.string(forKey: Self.llmModelKey(for: initialChatBackend)) ?? ""
+        self.llmModelName = Self.storedModelName(for: initialChatBackend, in: defaults)
         self.disabledChatTools = Set(
             (defaults.stringArray(forKey: Self.disabledChatToolsKey) ?? [])
                 .filter { ChatFolderTools.allToolNames.contains($0) })
@@ -568,6 +573,34 @@ final class ShelfModel: ObservableObject {
     /// switches to its working state. Cancels any pending "finished"
     /// flash from the previous request.
     func beginIntelligenceRequest() {
+        isChatRequestActive = true
+        showIntelligenceWorking()
+    }
+
+    /// Claude Code started or stopped working. Returns true when this
+    /// ended the wing's work (so the caller may play the done sound).
+    @discardableResult
+    func setClaudeCodeBusy(_ busy: Bool) -> Bool {
+        let busy = busy && claudeCodeActivityEnabled
+        guard busy != isClaudeCodeBusy else { return false }
+        isClaudeCodeBusy = busy
+        if busy {
+            showIntelligenceWorking()
+            return false
+        }
+        guard !isChatRequestActive else { return false }
+        flashIntelligenceFinished(succeeded: true)
+        return true
+    }
+
+    func setClaudeCodeActivityEnabled(_ enabled: Bool) {
+        guard claudeCodeActivityEnabled != enabled else { return }
+        if !enabled { setClaudeCodeBusy(false) }
+        claudeCodeActivityEnabled = enabled
+        defaults.set(enabled, forKey: Self.claudeCodeActivityKey)
+    }
+
+    private func showIntelligenceWorking() {
         // Rotating the ID invalidates any pending finished-flash
         // expiry scheduled by `finishIntelligenceRequest`.
         intelligenceFinishID = UUID()
@@ -579,6 +612,13 @@ final class ShelfModel: ObservableObject {
     /// briefly (hearts on success, asleep on failure), then clear
     /// back to none so the indicator leaves the wing.
     func finishIntelligenceRequest(succeeded: Bool) {
+        isChatRequestActive = false
+        // Claude Code is still at it: the cat keeps working.
+        guard !isClaudeCodeBusy else { return }
+        flashIntelligenceFinished(succeeded: succeeded)
+    }
+
+    private func flashIntelligenceFinished(succeeded: Bool) {
         let finishID = UUID()
         intelligenceFinishID = finishID
         intelligenceWingActivity = .finished(succeeded: succeeded)
@@ -586,7 +626,7 @@ final class ShelfModel: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + 1.4) { [weak self] in
             MainActor.assumeIsolated {
                 guard let self, self.intelligenceFinishID == finishID else { return }
-                self.intelligenceWingActivity = .none
+                self.intelligenceWingActivity = self.isClaudeCodeBusy ? .working : .none
             }
         }
     }
@@ -606,13 +646,19 @@ final class ShelfModel: ObservableObject {
         llmBaseURL =
             defaults.string(forKey: Self.llmBaseURLKey(for: newBackend))
             ?? newBackend.defaultBaseURL
-        llmModelName = defaults.string(forKey: Self.llmModelKey(for: newBackend)) ?? ""
+        llmModelName = Self.storedModelName(for: newBackend, in: defaults)
     }
 
     func setLLMBaseURL(_ value: String) {
         guard llmBaseURL != value else { return }
         llmBaseURL = value
         defaults.set(value, forKey: Self.llmBaseURLKey(for: chatBackend))
+    }
+
+    /// The saved model, or the backend's default when none was picked.
+    private static func storedModelName(for backend: ChatBackend, in defaults: UserDefaults) -> String {
+        let stored = defaults.string(forKey: llmModelKey(for: backend)) ?? ""
+        return stored.isEmpty ? backend.defaultModelName : stored
     }
 
     func setLLMModelName(_ value: String) {
@@ -923,6 +969,21 @@ final class ShelfModel: ObservableObject {
         defaults.set(intensity.rawValue, forKey: Self.catAnimationIntensityKey)
     }
 
+    /// The one section the expanded island shows.
+    var activeTab: ShelfTab {
+        if isIntelligenceChatVisible { return .chat }
+        if isNotepadVisible { return .notes }
+        if isClipboardHistoryVisible { return .clipboard }
+        return .files
+    }
+
+    func selectTab(_ tab: ShelfTab) {
+        if isIntelligenceChatVisible != (tab == .chat) { isIntelligenceChatVisible = tab == .chat }
+        if isNotepadVisible != (tab == .notes) { isNotepadVisible = tab == .notes }
+        if isClipboardHistoryVisible != (tab == .clipboard) { isClipboardHistoryVisible = tab == .clipboard }
+        if tab == .files { setDropAreaVisible(true) }
+    }
+
     func isHeaderToolEnabled(_ tool: HeaderTool) -> Bool {
         enabledHeaderTools.contains(tool)
     }
@@ -1185,7 +1246,7 @@ final class ShelfModel: ObservableObject {
         items.insert(contentsOf: newItems, at: 0)
         // A file landing on the shelf belongs in view: reopen the drop
         // area if the user had closed it.
-        setDropAreaVisible(true)
+        selectTab(.files)
         persist()
         showToast(
             strings.itemsAddedText(newItems.count),

@@ -37,7 +37,13 @@ final class IslandCatController: ObservableObject {
             }
         }
     }
-    @Published private(set) var progress: CGFloat = 0
+    /// Which side of the notch the cat is on: -1 left, 1 right.
+    @Published private(set) var side: CGFloat = -1
+    /// 0 = hidden behind the notch, 1 = out in its lane.
+    @Published private(set) var depth: CGFloat = 0
+    /// Duration of the walk that `depth` is currently animating through.
+    @Published private(set) var travelDuration: TimeInterval = 1
+    @Published private(set) var isMoving = false
     @Published private(set) var facingRight = true
     @Published private(set) var action: Action = .walking
     @Published private(set) var stepPhase = false
@@ -50,31 +56,26 @@ final class IslandCatController: ObservableObject {
     @Published private(set) var forceDance = false
 
     private var danceTask: Task<Void, Never>?
-
     private var lovedTask: Task<Void, Never>?
-
     private var scheduleTimer: Timer?
     private var walkTask: Task<Void, Never>?
     private var lastAppearance = Date.distantPast
-    /// Continue from the edge the previous full stroll ended on.
-    private var nextWalkStartsOnRight: Bool?
+    private var nextSide: CGFloat = Bool.random() ? 1 : -1
     private var isEnabled = true
     private var animationIntensity: CatAnimationIntensity = .normal
     private var hasWidgets = false
-    private var leftHasWidgets = false
-    private var rightHasWidgets = false
+
+    /// Time the wings need to open before the cat steps out.
+    private static let wingOpenSeconds: TimeInterval = 0.35
 
     func configure(
         enabled: Bool,
-        leftHasWidgets: Bool,
-        rightHasWidgets: Bool,
+        hasWidgets: Bool,
         animationIntensity: CatAnimationIntensity = .normal
     ) {
         self.isEnabled = enabled
-        self.leftHasWidgets = leftHasWidgets
-        self.rightHasWidgets = rightHasWidgets
+        self.hasWidgets = hasWidgets
         self.animationIntensity = animationIntensity
-        self.hasWidgets = leftHasWidgets || rightHasWidgets
 
         if !enabled {
             stop()
@@ -93,11 +94,7 @@ final class IslandCatController: ObservableObject {
     /// Immediately sends the cat out for a stroll or specific action (used by Settings test buttons).
     func triggerNow(action forcedAction: Action? = nil) {
         guard isEnabled else { return }
-        if forcedAction == .sleeping {
-            startNapOnWing()
-        } else {
-            startWalk(forcedAction: forcedAction)
-        }
+        startStroll(forcedAction: forcedAction)
     }
 
     /// Summons the cat and makes it dance for a few seconds (test button).
@@ -124,14 +121,14 @@ final class IslandCatController: ObservableObject {
         scheduleTimer?.invalidate()
         scheduleTimer = nil
         isVisible = false
+        isMoving = false
         isLoved = false
+        depth = 0
     }
 
     /// The user petted the cat: show hearts, a happy face, and a meow
-    /// notification. The underlying walk continues uninterrupted — except
-    /// when the cat is asleep: a sleeping cat that's tapped either
-    /// angrily runs off to the other wing or affectionately walks away
-    /// with hearts overhead. Either way it does not go back to sleep.
+    /// notification. The stroll continues — except when the cat is asleep:
+    /// then it either moves to the other side or leaves with hearts.
     func pet() {
         guard isVisible, action != .fleeing else { return }
 
@@ -143,6 +140,11 @@ final class IslandCatController: ObservableObject {
             }
             return
         }
+        showLove()
+        postMeowNotification()
+    }
+
+    private func showLove() {
         heartBurstID += 1
         isLoved = true
         lovedTask?.cancel()
@@ -153,50 +155,18 @@ final class IslandCatController: ObservableObject {
                 stepPhase.toggle()
                 try? await Task.sleep(nanoseconds: 200_000_000)
             }
+            guard !Task.isCancelled else { return }
             isLoved = false
             lovedTask = nil
         }
-        postMeowNotification()
     }
 
-    /// The loved variant of the sleeping tap: hearts overhead and a happy
-    /// face while it walks off the nearest edge, gone for good (no
-    /// returning to the nap).
     private func leaveLoved() {
-        walkTask?.cancel()
-        lastAppearance = Date()
-        heartBurstID += 1
-        isLoved = true
+        showLove()
         postMeowNotification()
-
-        lovedTask?.cancel()
-        lovedTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            try? await Task.sleep(nanoseconds: 1_400_000_000)
-            guard !Task.isCancelled else { return }
-            isLoved = false
-            lovedTask = nil
-        }
-
-        let start = progress
-        let target: CGFloat = progress <= 0.5 ? 0.0 : 1.0
-        facingRight = target > start
-        action = .walking
-
-        walkTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let steps = max(12, Int(abs(target - start) * 48))
-            for step in 0...steps {
-                if Task.isCancelled { return }
-                let t = CGFloat(step) / CGFloat(steps)
-                progress = start + (target - start) * t
-                stepPhase.toggle()
-                try? await Task.sleep(nanoseconds: 110_000_000)
-            }
-            guard !Task.isCancelled else { return }
-            isVisible = false
-            isLoved = false
-            walkTask = nil
+        run { cat in
+            guard await cat.travel(to: 0) else { return }
+            cat.leave()
         }
     }
 
@@ -214,56 +184,129 @@ final class IslandCatController: ObservableObject {
     }
 
     /// Wakes a sleeping cat (a new closed-island icon appeared). The cat
-    /// stretches briefly, then wanders off.
+    /// stretches briefly, then walks back behind the notch.
     func wakeUp() {
         guard isVisible, action == .sleeping else { return }
-        walkTask?.cancel()
         action = .stretching
-        lastAppearance = Date()
-
-        walkTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            try? await Task.sleep(nanoseconds: 900_000_000)
-            guard !Task.isCancelled else { return }
-            isVisible = false
-            walkTask = nil
+        run { cat in
+            guard await cat.hold(0.9), await cat.travel(to: 0) else { return }
+            cat.leave()
         }
     }
 
-    /// When music starts while the cat sleeps, it stretches, then calmly
-    /// wanders to the other wing and starts bobbing along with the music.
+    /// When music starts while the cat sleeps, it stretches, slips behind
+    /// the notch to the other side and bobs along for a moment.
     func fleeToOtherWing() {
         // Also accept .stretching: wakeUp() may run first on the same icon
-        // change and start the wake stretch — the angry run overrides it.
+        // change and start the wake stretch — this overrides it.
         guard isVisible, action == .sleeping || action == .stretching else { return }
-        walkTask?.cancel()
         lovedTask?.cancel()
         lovedTask = nil
         isLoved = false
-        lastAppearance = Date()
-
-        let start = progress
-        let target: CGFloat = progress <= 0.5 ? 1.0 : 0.0
-        facingRight = target > start
         action = .stretching
 
+        run { cat in
+            guard await cat.hold(0.65), await cat.travel(to: 0) else { return }
+            cat.side = -cat.side
+            guard await cat.hold(0.4), await cat.travel(to: 1) else { return }
+            cat.action = .grooming
+            guard await cat.hold(3), await cat.travel(to: 0) else { return }
+            cat.leave()
+        }
+    }
+
+    private func checkSchedule() {
+        guard isEnabled, !isVisible else { return }
+        // Let the island breathe between visits: ten minutes without widgets,
+        // twenty when the wings already have activity.
+        let baseInterval: TimeInterval = hasWidgets ? 1_200 : 600
+        let interval = baseInterval * animationIntensity.appearanceIntervalMultiplier
+        if Date().timeIntervalSince(lastAppearance) >= interval {
+            startStroll()
+        }
+    }
+
+    /// Out on one side, do something, slip behind the notch, peek out on
+    /// the other side, and go home.
+    private func startStroll(forcedAction: Action? = nil) {
+        let pauseAction: Action? =
+            forcedAction == .walking
+            ? nil
+            : (forcedAction
+                ?? [.eating, .sleeping, .stretching, .playing, .grooming].randomElement())
+
+        if !isVisible {
+            side = nextSide
+            nextSide = -side
+            depth = 0
+            facingRight = side > 0
+        }
+        action = .walking
+        isLoved = false
+        isVisible = true
+
+        run { cat in
+            guard await cat.hold(Self.wingOpenSeconds), await cat.travel(to: 1) else { return }
+            if let pauseAction {
+                cat.action = pauseAction
+                if pauseAction == .sleeping {
+                    // Stays asleep until woken or petted.
+                    await cat.sleepLoop()
+                    return
+                }
+                guard await cat.hold(Double.random(in: 3...4.5), stepping: true) else { return }
+            }
+            guard await cat.travel(to: 0) else { return }
+            cat.side = -cat.side
+            guard await cat.hold(0.5), await cat.travel(to: 1) else { return }
+            cat.action = .grooming
+            guard await cat.hold(1.6, stepping: true), await cat.travel(to: 0) else { return }
+            cat.leave()
+        }
+    }
+
+    private func run(_ script: @escaping @MainActor (IslandCatController) async -> Void) {
+        walkTask?.cancel()
+        isMoving = false
+        lastAppearance = Date()
         walkTask = Task { @MainActor [weak self] in
             guard let self else { return }
-            try? await Task.sleep(nanoseconds: 650_000_000)
-            guard !Task.isCancelled else { return }
-            action = .walking
-            let steps = 28
-            for step in 0...steps {
-                if Task.isCancelled { return }
-                let t = CGFloat(step) / CGFloat(steps)
-                progress = start + (target - start) * t
-                stepPhase.toggle()
-                try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
-            }
-            guard !Task.isCancelled else { return }
-            isVisible = false
-            walkTask = nil
+            await script(self)
         }
+    }
+
+    private func leave() {
+        isVisible = false
+        isLoved = false
+        walkTask = nil
+    }
+
+    /// Walks to `target` depth; returns false if the walk was cancelled.
+    private func travel(to target: CGFloat) async -> Bool {
+        let interval = animationIntensity.effectiveMovementIntervalNanoseconds
+        let seconds = Double(interval) * 8 / 1_000_000_000 * Double(abs(target - depth))
+        facingRight = (target > depth) == (side > 0)
+        action = .walking
+        travelDuration = seconds
+        isMoving = true
+        depth = target
+        let finished = await hold(seconds, stepping: true)
+        if finished { isMoving = false }
+        return finished
+    }
+
+    /// Waits, optionally advancing animation frames; false when cancelled.
+    private func hold(_ seconds: TimeInterval, stepping: Bool = false) async -> Bool {
+        let interval = animationIntensity.effectiveMovementIntervalNanoseconds
+        var remaining = UInt64(max(0, seconds) * 1_000_000_000)
+        while remaining > 0 {
+            let slice = stepping ? min(interval, remaining) : remaining
+            try? await Task.sleep(nanoseconds: slice)
+            if Task.isCancelled { return false }
+            if stepping { stepPhase.toggle() }
+            remaining -= slice
+        }
+        return true
     }
 
     /// Once asleep, the cat stays asleep (animated zZ) until `wakeUp()`
@@ -279,125 +322,6 @@ final class IslandCatController: ObservableObject {
                 }
             let powerScale = ProcessInfo.processInfo.isLowPowerModeEnabled ? 1.75 : 1.0
             try? await Task.sleep(nanoseconds: UInt64(Double(interval) * powerScale))
-        }
-    }
-
-    private func checkSchedule() {
-        guard isEnabled, !isVisible else { return }
-        // Let the island breathe between visits: ten minutes without widgets,
-        // twenty when the wings already have activity.
-        let baseInterval: TimeInterval = hasWidgets ? 1_200 : 600
-        let interval = baseInterval * animationIntensity.appearanceIntervalMultiplier
-        if Date().timeIntervalSince(lastAppearance) >= interval {
-            startWalk()
-        }
-    }
-
-    private func startNapOnWing() {
-        walkTask?.cancel()
-        lastAppearance = Date()
-
-        // If one wing has icons and the other is empty, walk from the
-        // occupied wing across the notch into the empty wing and nap there.
-        if leftHasWidgets != rightHasWidgets {
-            let walkRight = leftHasWidgets
-            facingRight = walkRight
-            progress = walkRight ? 0.25 : 0.75
-            let targetProgress: CGFloat = walkRight ? 0.75 : 0.25
-            action = .walking
-            isVisible = true
-
-            walkTask = Task { @MainActor [weak self] in
-                guard let self else { return }
-                let walkSteps = 22
-                let start = progress
-                for step in 0...walkSteps {
-                    if Task.isCancelled { return }
-                    let t = CGFloat(step) / CGFloat(walkSteps)
-                    progress = start + (targetProgress - start) * t
-                    stepPhase.toggle()
-                    try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
-                }
-
-                action = .sleeping
-                await sleepLoop()
-            }
-            return
-        }
-
-        facingRight = Bool.random()
-        // Sit centered in the left (0.25) or right (0.75) wing.
-        progress = facingRight ? 0.25 : 0.75
-        action = .sleeping
-        isVisible = true
-
-        walkTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            await sleepLoop()
-        }
-    }
-
-    private func startWalk(forcedAction: Action? = nil) {
-        walkTask?.cancel()
-        lastAppearance = Date()
-        let startsOnRight = nextWalkStartsOnRight ?? Bool.random()
-        facingRight = !startsOnRight
-        progress = startsOnRight ? 1.0 : 0.0
-        action = .walking
-        isVisible = true
-
-        let pauseAction: Action? =
-            forcedAction == .walking
-            ? nil
-            : (forcedAction
-                ?? ([.eating, .sleeping, .stretching, .playing, .grooming].randomElement() ?? .eating))
-        // Pause in the middle of one of the two wings (0.25 or 0.75), never
-        // behind the notch. When exactly one wing holds icons, pause in the
-        // empty wing so the cat never sits on top of an existing icon.
-        let pauseProgress: CGFloat =
-            leftHasWidgets != rightHasWidgets
-            ? (leftHasWidgets ? 0.75 : 0.25)
-            : (Bool.random() ? 0.25 : 0.75)
-        let pauseAt: CGFloat = facingRight ? pauseProgress : 1 - pauseProgress
-
-        walkTask = Task { @MainActor [weak self] in
-            guard let self else { return }
-            let totalSteps = 44
-            var didPause = false
-
-            for step in 0...totalSteps {
-                if Task.isCancelled { return }
-
-                let t = CGFloat(step) / CGFloat(totalSteps)
-                let current = facingRight ? t : (1.0 - t)
-                progress = current
-                stepPhase.toggle()
-
-                if let pauseAction, !didPause, t >= pauseAt {
-                    didPause = true
-                    action = pauseAction
-                    if pauseAction == .sleeping {
-                        // Fall asleep here and stay asleep until a new icon
-                        // appears (wakeUp); the walk does not resume.
-                        await sleepLoop()
-                        return
-                    }
-                    // Vary each stop so the cat does not repeat the same mechanical beat.
-                    let pauseSteps = Int.random(in: 16...27)
-                    for _ in 0..<pauseSteps {
-                        if Task.isCancelled { return }
-                        stepPhase.toggle()
-                        try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
-                    }
-                    action = .walking
-                }
-
-                try? await Task.sleep(nanoseconds: animationIntensity.effectiveMovementIntervalNanoseconds)
-            }
-
-            nextWalkStartsOnRight = !startsOnRight
-            isVisible = false
-            walkTask = nil
         }
     }
 }

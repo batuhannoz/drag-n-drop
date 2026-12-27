@@ -44,6 +44,8 @@ struct PixelCatView: View {
     var dance: Bool = false
     /// Just petted: happy face with floating hearts.
     var loved: Bool = false
+    /// Walking between two spots: legs win over the dance and happy poses.
+    var isMoving: Bool = false
     /// Seasonal ambient particles (snow, leaves, petals…) while walking.
     var ambientEnabled: Bool = true
     var animationIntensity: CatAnimationIntensity = .normal
@@ -88,11 +90,6 @@ struct PixelCatView: View {
 
     var body: some View {
         ZStack {
-            if ambientActive {
-                ambientCanvas
-                    .frame(width: 44, height: 28)
-            }
-
             spriteCanvas
                 .overlay {
                     ZStack {
@@ -128,24 +125,22 @@ struct PixelCatView: View {
                 }
                 .offset(y: dancingActive && stepPhase ? -1.5 * animationIntensity.motionScale : 0)
                 .scaleEffect(
-                    x: action == .sleeping
-                        ? 1 - (sleepBreath ? 0.006 : 0) * animationIntensity.motionScale
-                        : (action == .walking && stepPhase ? 1 + 0.012 * animationIntensity.motionScale : 1),
-                    y: action == .sleeping
-                        ? 1 + (sleepBreath ? 0.012 : 0) * animationIntensity.motionScale
-                        : (action == .walking && stepPhase ? 1 - 0.035 * animationIntensity.motionScale : 1),
+                    y: action == .sleeping && sleepBreath ? 1 + 0.03 * animationIntensity.motionScale : 1,
                     anchor: .bottom
                 )
-                .rotationEffect(
-                    .degrees(action == .playing && stepPhase ? -3 : (action == .grooming && stepPhase ? 2 : 0)),
-                    anchor: .bottom
-                )
-                .animation(RafAnimation.pop, value: stepPhase)
-                .animation(.easeInOut(duration: 0.3), value: action)
-                .animation(RafAnimation.gentle, value: dancingActive)
+                // Pixel art switches frames crisply; interpolating them smears.
+                .animation(nil, value: stepPhase)
                 .animation(.easeInOut(duration: 1.7), value: sleepBreath)
         }
-        .frame(width: ambientActive ? 44 : 20, height: ambientActive ? 28 : PixelCatSpriteLayout.artworkHeight)
+        // A fixed frame: particles must not resize the cat when it stops.
+        .frame(width: 20, height: PixelCatSpriteLayout.artworkHeight)
+        .background {
+            if ambientActive {
+                ambientCanvas
+                    .frame(width: 44, height: 28)
+                    .allowsHitTesting(false)
+            }
+        }
         .task(id: ambientActive) {
             guard ambientActive else { return }
             while !Task.isCancelled {
@@ -542,10 +537,10 @@ struct PixelCatView: View {
     /// Grid actually drawn: petted/dancing poses override the base action
     /// (except while sleeping or fleeing, which keep their own poses).
     private var displayGrid: [[Int]] {
-        if lovedActive, action == .walking {
+        if lovedActive, action == .walking, !isMoving {
             return lovedGrid
         }
-        if dancingActive {
+        if dancingActive, !isMoving {
             return dancingGrid
         }
         return currentGrid

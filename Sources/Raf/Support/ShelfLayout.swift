@@ -8,6 +8,7 @@ enum ShelfLayout {
     static let width: CGFloat = 408
     static let topCornerRadius: CGFloat = 6
     static let bottomCornerRadius: CGFloat = 14
+    static let expandedBottomCornerRadius: CGFloat = 28
     static let minimumTopInset: CGFloat = 8
 
     static var expandedWidth: CGFloat {
@@ -36,9 +37,11 @@ enum ShelfLayout {
     static let minimumCompactHeight: CGFloat = 12
 
     static let headerHeight: CGFloat = 44
+    /// Space under the content on tabs that have no footer.
+    static let tabBottomPadding: CGFloat = 10
     static let mediaBarHeight: CGFloat = 48
     static let timerBarHeight: CGFloat = 46
-    static let clipboardBarHeight: CGFloat = 92
+    static let clipboardBarHeight: CGFloat = 240
     static let intelligenceChatHeight: CGFloat = 296
     /// Bounds for the user-resizable intelligence chat area (dragged
     /// from its bottom edge inside the island).
@@ -127,9 +130,10 @@ enum ShelfLayout {
         hasNotepad: Bool = false,
         intelligenceChatHeight: CGFloat = ShelfLayout.intelligenceChatHeight,
         viewMode: ShelfViewMode = .list,
-        groupCount: Int = 0
+        groupCount: Int = 0,
+        hasFooter: Bool = true
     ) -> CGFloat {
-        var height = headerHeight + 1 + 1 + footerHeight
+        var height = headerHeight + 1 + (hasFooter ? 1 + footerHeight : tabBottomPadding)
         if hasDropArea {
             height += listHeight(forItemCount: count, viewMode: viewMode, groupCount: groupCount)
         }
@@ -167,7 +171,8 @@ enum ShelfLayout {
         hasNotepad: Bool = false,
         intelligenceChatHeight: CGFloat = ShelfLayout.intelligenceChatHeight,
         viewMode: ShelfViewMode = .list,
-        groupCount: Int = 0
+        groupCount: Int = 0,
+        hasFooter: Bool = true
     ) -> CGFloat {
         topInset
             + panelHeight(
@@ -181,7 +186,8 @@ enum ShelfLayout {
                 hasNotepad: hasNotepad,
                 intelligenceChatHeight: intelligenceChatHeight,
                 viewMode: viewMode,
-                groupCount: groupCount
+                groupCount: groupCount,
+                hasFooter: hasFooter
             )
     }
 
@@ -200,7 +206,8 @@ enum ShelfLayout {
         intelligenceChatHeight: CGFloat = ShelfLayout.intelligenceChatHeight,
         closedWidth: CGFloat = 0,
         viewMode: ShelfViewMode = .list,
-        groupCount: Int = 0
+        groupCount: Int = 0,
+        hasFooter: Bool = true
     ) -> CGSize {
         CGSize(
             // A closed island with many widgets can be wider than the
@@ -219,7 +226,8 @@ enum ShelfLayout {
                 hasNotepad: hasNotepad,
                 intelligenceChatHeight: intelligenceChatHeight,
                 viewMode: viewMode,
-                groupCount: groupCount
+                groupCount: groupCount,
+                hasFooter: hasFooter
             ) + toastReservedHeight
         )
     }
@@ -230,9 +238,9 @@ enum ShelfLayout {
     static let closedWingNotchInset: CGFloat = 6
     /// The cat canvas is 12 columns at 1.6pt per pixel.
     static let islandCatPixelWidth: CGFloat = 19.2
-    static let islandCatSlotWidth: CGFloat = 44
-    static let catPortalHandoffStart: CGFloat = 0.36
-    static let catPortalHandoffEnd: CGFloat = 0.64
+    /// Space each wing opens next to the notch while the cat is out, so
+    /// it never walks over a widget.
+    static let catLaneWidth: CGFloat = 28
 
     /// Reference notch height the automatic layout is tuned for, with the
     /// geometry values it produces at that size. (A current notch Mac
@@ -306,33 +314,14 @@ enum ShelfLayout {
         return content + CGFloat(widgets.count - 1) * widgetSpacing
     }
 
-    /// Extra notch-side gap for each wing so both groups' centers sit at
-    /// the same distance from the island's center. Without this, a wider
-    /// group (e.g. icon + number) makes its center drift further from the
-    /// middle than a single icon on the other side, looking unbalanced.
-    static func closedWingMirrorExtras(
-        leftWidgets: [ClosedIslandWidget],
-        rightWidgets: [ClosedIslandWidget],
-        itemCount: Int = 1,
-        widgetSpacing: CGFloat = 8,
-        intelligenceActivity: IntelligenceWingActivity = .none,
-        batteryShowsPercent: Bool = true
-    ) -> (left: CGFloat, right: CGFloat) {
-        guard !leftWidgets.isEmpty, !rightWidgets.isEmpty else { return (0, 0) }
-
-        let left = closedWingGroupWidth(
-            widgets: leftWidgets,
-            itemCount: itemCount,
-            widgetSpacing: widgetSpacing,
-            intelligenceActivity: intelligenceActivity,
-            batteryShowsPercent: batteryShowsPercent)
-        let right = closedWingGroupWidth(
-            widgets: rightWidgets,
-            itemCount: itemCount,
-            widgetSpacing: widgetSpacing,
-            intelligenceActivity: intelligenceActivity,
-            batteryShowsPercent: batteryShowsPercent)
-        return (max(0, (right - left) / 2), max(0, (left - right) / 2))
+    /// The width both wings share. The island is always mirrored around
+    /// the notch: the wider group sets the size, and each group sits at
+    /// the same inset from its outer edge. A visible cat adds its own
+    /// lane on both sides.
+    static func closedWingSlotWidth(left: CGFloat, right: CGFloat, catVisible: Bool) -> CGFloat {
+        let base = max(left, right)
+        guard catVisible else { return base }
+        return base > 0 ? base + catLaneWidth : catLaneWidth + closedWingNotchInset * 2
     }
 
     /// Symmetric canvas width around the notch center. Both wings get the
@@ -348,64 +337,13 @@ enum ShelfLayout {
         (rightWingWidth - leftWingWidth) / 2
     }
 
-    struct CatPortalPose: Equatable {
-        let outgoingCenter: CGFloat
-        let incomingCenter: CGFloat
-        let reveal: CGFloat
-    }
-
-    /// Keeps the cat entirely inside the wings while handing it across the
-    /// notch with an overlapping pixel reveal, so neither wing is ever blank.
-    static func catPortalPose(
-        progress: CGFloat,
-        movingRight: Bool,
-        leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat,
-        notchWidth: CGFloat,
-        catWidth: CGFloat,
-        handoffStart: CGFloat = catPortalHandoffStart,
-        handoffEnd: CGFloat = catPortalHandoffEnd
-    ) -> CatPortalPose {
-        let width = leftWingWidth + notchWidth + rightWingWidth
-        let notchStart = leftWingWidth - width / 2
-        let notchEnd = leftWingWidth + notchWidth - width / 2
-        let halfCat = catWidth / 2
-        let leftOuter = -width / 2 + halfCat
-        let rightOuter = width / 2 - halfCat
-        let leftInner = notchStart - halfCat
-        let rightInner = notchEnd + halfCat
-        let travel = min(1, max(0, progress))
-        let sourceOuter = movingRight ? leftOuter : rightOuter
-        let sourceInner = movingRight ? leftInner : rightInner
-        let destinationInner = movingRight ? rightInner : leftInner
-        let destinationOuter = movingRight ? rightOuter : leftOuter
-        let sourceTravel = min(1, travel / handoffStart)
-        let destinationTravel = min(1, max(0, (travel - handoffStart) / (1 - handoffStart)))
-        let rawReveal = min(1, max(0, (travel - handoffStart) / (handoffEnd - handoffStart)))
-        // PixelCatView draws twelve 1.6pt columns; quantizing the wipe to
-        // those columns makes the head appear one crisp pixel at a time.
-        let reveal = (rawReveal * 12).rounded(.down) / 12
-
-        return CatPortalPose(
-            outgoingCenter: sourceOuter + (sourceInner - sourceOuter) * sourceTravel,
-            incomingCenter: destinationInner + (destinationOuter - destinationInner) * destinationTravel,
-            reveal: reveal
-        )
-    }
-
-    /// Sleeping cats choose the center of the occupied wing and stay there;
-    /// their position is independent of the transit portal's progress map.
-    static func sleepingCatCenter(
-        progress: CGFloat,
-        leftWingWidth: CGFloat,
-        rightWingWidth: CGFloat,
-        notchWidth: CGFloat
-    ) -> CGFloat {
-        let width = leftWingWidth + notchWidth + rightWingWidth
-        if progress < 0.5 {
-            return -width / 2 + leftWingWidth / 2
-        }
-        return width / 2 - rightWingWidth / 2
+    /// Horizontal cat position relative to the notch center. `side` is -1
+    /// (left) or 1 (right); `depth` runs from 0 (fully hidden behind the
+    /// notch) to 1 (centered in that side's cat lane).
+    static func catCenter(side: CGFloat, depth: CGFloat, notchWidth: CGFloat) -> CGFloat {
+        let hidden = notchWidth / 2 - islandCatPixelWidth / 2
+        let out = notchWidth / 2 + catLaneWidth / 2
+        return side * (hidden + (out - hidden) * min(1, max(0, depth)))
     }
 
     /// Positions the panel flush with the top edge of the selected display.
@@ -414,46 +352,6 @@ enum ShelfLayout {
         let height = size.height.rounded()
         let y = (screenFrame.maxY - height).rounded(.down)
         return CGRect(x: x, y: y, width: size.width, height: height)
-    }
-
-    /// Total closed-island width for the given left/right widget lists.
-    static func closedIslandWidth(
-        compactWidth: CGFloat,
-        leftWidgets: [ClosedIslandWidget],
-        rightWidgets: [ClosedIslandWidget],
-        minimumWingWidth: CGFloat,
-        itemCount: Int = 1,
-        padding: CGFloat = 0,
-        widgetSpacing: CGFloat = 8,
-        intelligenceActivity: IntelligenceWingActivity = .none,
-        batteryShowsPercent: Bool = true
-    ) -> CGFloat {
-        let mirror = closedWingMirrorExtras(
-            leftWidgets: leftWidgets,
-            rightWidgets: rightWidgets,
-            itemCount: itemCount,
-            widgetSpacing: widgetSpacing,
-            intelligenceActivity: intelligenceActivity,
-            batteryShowsPercent: batteryShowsPercent)
-        return compactWidth
-            + closedWingWidth(
-                widgets: leftWidgets,
-                minimumWidth: minimumWingWidth,
-                itemCount: itemCount,
-                padding: padding,
-                widgetSpacing: widgetSpacing,
-                mirrorExtra: mirror.left,
-                intelligenceActivity: intelligenceActivity,
-                batteryShowsPercent: batteryShowsPercent)
-            + closedWingWidth(
-                widgets: rightWidgets,
-                minimumWidth: minimumWingWidth,
-                itemCount: itemCount,
-                padding: padding,
-                widgetSpacing: widgetSpacing,
-                mirrorExtra: mirror.right,
-                intelligenceActivity: intelligenceActivity,
-                batteryShowsPercent: batteryShowsPercent)
     }
 
     /// The collapsed bar matches the physical notch when the display has one.

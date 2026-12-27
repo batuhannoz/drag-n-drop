@@ -867,6 +867,24 @@ struct AppStrings: Sendable {
 
     var chatTitle: String { isTurkish ? "Raf Sohbet" : "Raf Chat" }
 
+    var claudeCodePlaceholder: String { isTurkish ? "Claude'a mesaj yaz…" : "Message Claude…" }
+
+    var claudeCodeEmptyHint: String {
+        isTurkish
+            ? "Bir şey sor — yanıtlar Claude Code üzerinden gelir."
+            : "Ask anything — answers come through Claude Code."
+    }
+
+    var claudeCodeMissing: String {
+        isTurkish
+            ? "claude komutu bulunamadı. Claude Code'u kurup giriş yap."
+            : "The claude command was not found. Install Claude Code and sign in."
+    }
+
+    var claudeCodeActivityToggle: String {
+        isTurkish ? "Claude Code çalışırken kediyi göster" : "Show the cat while Claude Code is working"
+    }
+
     var chatLocalPlaceholder: String {
         isTurkish ? "Yerel modele mesaj yaz…" : "Message your local model…"
     }
@@ -1051,6 +1069,10 @@ struct AppStrings: Sendable {
             return isTurkish
                 ? "OpenAI uyumlu /v1/chat/completions API'si sunan herhangi bir yerel sunucu."
                 : "Any local server offering an OpenAI-compatible /v1/chat/completions API."
+        case .claudeCode:
+            return isTurkish
+                ? "Bu Mac'teki Claude Code'u kullanır. Mesajların Anthropic'e gönderilir ve planından düşer."
+                : "Uses Claude Code on this Mac. Messages are sent to Anthropic and count against your plan."
         }
     }
 
@@ -1074,6 +1096,7 @@ struct AppStrings: Sendable {
         case .ollama: return "Ollama"
         case .lmStudio: return "LM Studio"
         case .openAICompatible: return isTurkish ? "OpenAI Uyumlu" : "OpenAI-Compatible"
+        case .claudeCode: return "Claude Code"
         }
     }
 

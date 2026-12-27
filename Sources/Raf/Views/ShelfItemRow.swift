@@ -126,29 +126,7 @@ struct ShelfItemRow: View {
         .frame(height: ShelfLayout.rowHeight)
         .background {
             RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [rowBackgroundColor, rowBackgroundColor.opacity(0.52)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .shadow(
-                    color: isSelected || isHovered
-                        ? (isSelected ? Color.accentColor.opacity(0.22) : Color.black.opacity(0.22))
-                        : .clear,
-                    radius: isSelected ? 10 : 6,
-                    y: 2
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous)
-                .strokeBorder(
-                    isSelected
-                        ? Color.accentColor.opacity(0.75)
-                        : Color.white.opacity(isHovered ? 0.14 : 0.045),
-                    lineWidth: isSelected ? 1.25 : 1
-                )
+                .fill(rowBackgroundColor)
         }
         .contentShape(RoundedRectangle(cornerRadius: RafRadius.row, style: .continuous))
         .onHover { hovering in
@@ -193,9 +171,9 @@ struct ShelfItemRow: View {
 
     private var rowBackgroundColor: Color {
         if isSelected {
-            return Color.accentColor.opacity(0.20)
+            return Color.accentColor.opacity(0.32)
         }
-        return Color.white.opacity(isHovered ? 0.085 : 0.03)
+        return isHovered ? RafColor.tertiaryFill : .clear
     }
 
     private var actions: some View {
@@ -352,24 +330,7 @@ struct ShelfItemGridCell: View {
         .frame(height: ShelfLayout.gridCellHeight - 6)
         .background {
             RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                .fill(
-                    LinearGradient(
-                        colors: [cellBackgroundColor, cellBackgroundColor.opacity(0.55)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-                .shadow(
-                    color: isSelected
-                        ? Color.accentColor.opacity(0.20)
-                        : (isHovered ? Color.black.opacity(0.20) : .clear),
-                    radius: 8,
-                    y: 2
-                )
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                .strokeBorder(cellStrokeColor, lineWidth: isSelected ? 1.25 : 1)
+                .fill(cellBackgroundColor)
         }
         .contentShape(RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous))
         .onHover { hovering in
@@ -409,18 +370,10 @@ struct ShelfItemGridCell: View {
     }
 
     private var cellBackgroundColor: Color {
-        if isSelected {
-            return Color.accentColor.opacity(0.19)
-        }
-        return Color.white.opacity(isHovered ? 0.085 : 0.03)
+        if isSelected { return Color.accentColor.opacity(0.32) }
+        return isHovered ? RafColor.tertiaryFill : RafColor.quaternaryFill
     }
 
-    private var cellStrokeColor: Color {
-        if isSelected {
-            return Color.accentColor.opacity(0.7)
-        }
-        return Color.white.opacity(isHovered ? 0.14 : 0.05)
-    }
 }
 
 /// A circular, hover-highlighted icon button used inside a shelf row.

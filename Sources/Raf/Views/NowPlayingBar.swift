@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Compact media bar shown inside the expanded island when Music or Spotify is active.
 struct NowPlayingBar: View {
-    private let mediaCornerRadius: CGFloat = 12
+    private let mediaCornerRadius: CGFloat = 8
     @ObservedObject var nowPlaying: NowPlayingController
     let strings: AppStrings
     var animateVisualizer: Bool = true
@@ -28,7 +28,7 @@ struct NowPlayingBar: View {
 
             VStack(alignment: .leading, spacing: 4) {
                 Text(state.title)
-                    .font(.system(size: 12.5, weight: .semibold, design: .rounded))
+                    .font(.system(size: 13, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(1)
 
@@ -71,34 +71,14 @@ struct NowPlayingBar: View {
                 }
             }
         }
-        .padding(.horizontal, 11)
+        .padding(.horizontal, 16)
         .frame(height: ShelfLayout.mediaBarHeight - 2)
         .background {
-            ZStack {
-                RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous)
-                    .fill(
-                        LinearGradient(
-                            colors: isSelected
-                                ? [Color.white.opacity(0.045), Color.white.opacity(0.022)]
-                                : [Color.white.opacity(0.026), Color.white.opacity(0.012)],
-                            startPoint: .topLeading,
-                            endPoint: .bottomTrailing
-                        )
-                    )
-            }
-            .clipShape(RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous))
-            .padding(.horizontal, 4)
-            .padding(.vertical, 2)
-            .allowsHitTesting(false)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: mediaCornerRadius, style: .continuous)
-                .strokeBorder(
-                    isSelected ? Color.accentColor.opacity(0.34) : Color.white.opacity(0.08),
-                    lineWidth: 1
-                )
-                .padding(.horizontal, 4)
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .fill(isSelected ? RafColor.tertiaryFill : RafColor.quaternaryFill)
+                .padding(.horizontal, 8)
                 .padding(.vertical, 2)
+                .allowsHitTesting(false)
         }
     }
 

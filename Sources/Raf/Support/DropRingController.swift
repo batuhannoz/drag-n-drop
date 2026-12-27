@@ -223,6 +223,9 @@ final class DropRingController {
             actions: actions,
             titles: titles,
             fileIcon: icon,
+            fileLabel: trackedURLs.count == 1
+                ? trackedURLs[0].lastPathComponent
+                : model.strings.fileCountText(trackedURLs.count),
             panelSize: Self.size,
             deadzoneRadius: Self.deadzoneRadius
         )
@@ -240,7 +243,13 @@ final class DropRingController {
         // order-front transition when the ring opens under the pointer.
         isRingOpen = true
         openedAt = Date()
+        panel.alphaValue = 0
         panel.orderFrontRegardless()
+        NSAnimationContext.runAnimationGroup { context in
+            context.duration = 0.16
+            panel.animator().alphaValue = 1
+        }
+        ringView.animateIn()
         updateSelection(NSEvent.mouseLocation)
         startPolling()
     }
@@ -389,8 +398,10 @@ final class DropRingController {
     }
 }
 
-/// Draws the ring slices. Pure AppKit because the panel must be a
-/// plain drag destination with no SwiftUI sizing interference.
+/// Draws the ring: a dark HUD disc matching the island, one rounded
+/// segment per action and a center well naming what is being dragged.
+/// Pure AppKit because the panel must be a plain drag destination with no
+/// SwiftUI sizing interference.
 final class DropRingView: NSView {
     weak var controller: DropRingController?
 
@@ -401,167 +412,177 @@ final class DropRingView: NSView {
     private var actions: [DropRingAction] = []
     private var titles: [String] = []
     private var fileIcon: NSImage?
+    private var fileLabel = ""
     private var panelSize: CGFloat = 300
     private var deadzoneRadius: CGFloat = 56
+
+    override init(frame frameRect: NSRect) {
+        super.init(frame: frameRect)
+        wantsLayer = true
+    }
+
+    required init?(coder: NSCoder) {
+        super.init(coder: coder)
+        wantsLayer = true
+    }
 
     func configure(
         actions: [DropRingAction],
         titles: [String],
         fileIcon: NSImage?,
+        fileLabel: String,
         panelSize: CGFloat,
         deadzoneRadius: CGFloat
     ) {
         self.actions = actions
         self.titles = titles
         self.fileIcon = fileIcon
+        self.fileLabel = fileLabel
         self.panelSize = panelSize
         self.deadzoneRadius = deadzoneRadius
         selectedIndex = nil
         needsDisplay = true
     }
 
+    /// Springs the ring out from the cursor. Skipped with Reduce Motion.
+    func animateIn() {
+        guard !RafAnimation.reducesMotion, let layer else { return }
+        let from = CATransform3DConcat(
+            CATransform3DConcat(
+                CATransform3DMakeTranslation(-bounds.midX, -bounds.midY, 0),
+                CATransform3DMakeScale(0.82, 0.82, 1)),
+            CATransform3DMakeTranslation(bounds.midX, bounds.midY, 0))
+        let spring = CASpringAnimation(keyPath: "transform")
+        spring.fromValue = NSValue(caTransform3D: from)
+        spring.toValue = NSValue(caTransform3D: CATransform3DIdentity)
+        spring.mass = 1
+        spring.stiffness = 320
+        spring.damping = 26
+        spring.duration = spring.settlingDuration
+        layer.add(spring, forKey: "appear")
+    }
+
     override func draw(_ dirtyRect: NSRect) {
-        guard !actions.isEmpty else { return }
+        guard !actions.isEmpty, let context = NSGraphicsContext.current?.cgContext else { return }
         let center = NSPoint(x: bounds.midX, y: bounds.midY)
-        let outerRadius = panelSize / 2 - 6
-        let innerRadius = deadzoneRadius + 6
+        let outerRadius = panelSize / 2 - 14
+        let wellRadius = deadzoneRadius
         let count = actions.count
 
-        // Base disc behind the slices. Dark enough that the white
-        // icons stay legible over bright wallpapers/content.
-        let base = NSBezierPath(
-            ovalIn: NSRect(
-                x: center.x - outerRadius, y: center.y - outerRadius,
-                width: outerRadius * 2, height: outerRadius * 2
-            ))
-        NSColor.black.withAlphaComponent(0.74).setFill()
+        // Base disc with a soft drop shadow and a hairline rim.
+        let base = circle(center, outerRadius)
+        NSGraphicsContext.saveGraphicsState()
+        let shadow = NSShadow()
+        shadow.shadowColor = NSColor.black.withAlphaComponent(0.45)
+        shadow.shadowBlurRadius = 14
+        shadow.shadowOffset = NSSize(width: 0, height: -5)
+        shadow.set()
+        NSColor(white: 0.09, alpha: 0.96).setFill()
         base.fill()
-        NSColor.white.withAlphaComponent(0.14).setStroke()
+        NSGraphicsContext.restoreGraphicsState()
+        NSColor.white.withAlphaComponent(0.12).setStroke()
         base.lineWidth = 1
         base.stroke()
 
-        let gap: Double = 0.03
         for index in actions.indices {
             let mid = DropRingController.sliceMidAngle(index: index, count: count)
             let isSelected = index == selectedIndex
-            let wedge = wedgePath(
-                center: center, inner: innerRadius, outer: outerRadius,
-                mid: mid, half: DropRingController.sliceHalfWidth(count: count) - gap
-            )
-            if isSelected {
-                NSColor(calibratedRed: 0.42, green: 0.52, blue: 1.0, alpha: 1.0).setFill()
-            } else {
-                NSColor.white.withAlphaComponent(0.24).setFill()
-            }
-            wedge.fill()
-            NSColor.white.withAlphaComponent(isSelected ? 0.7 : 0.3).setStroke()
-            wedge.lineWidth = 1
-            wedge.stroke()
+            let half = DropRingController.sliceHalfWidth(count: count)
+            fillSegment(
+                context: context, center: center,
+                inner: wellRadius + 6, outer: outerRadius - 6, mid: mid, half: half,
+                color: isSelected ? NSColor.controlAccentColor : NSColor.white.withAlphaComponent(0.08))
 
-            let iconRadius = (innerRadius + outerRadius) / 2 + 14
+            let iconRadius = (wellRadius + outerRadius) / 2
             let iconPoint = NSPoint(
                 x: center.x + CGFloat(cos(mid)) * iconRadius,
                 y: center.y + CGFloat(sin(mid)) * iconRadius
             )
-            if let symbol = tintedSymbol(
-                actions[index].symbol,
-                pointSize: 21,
-                color: .white
-            ) {
-                NSGraphicsContext.saveGraphicsState()
-                let shadow = NSShadow()
-                shadow.shadowColor = NSColor.black.withAlphaComponent(0.55)
-                shadow.shadowBlurRadius = 3
-                shadow.shadowOffset = NSSize(width: 0, height: -1)
-                shadow.set()
-                symbol.draw(
-                    at: NSPoint(x: iconPoint.x - symbol.size.width / 2, y: iconPoint.y - symbol.size.height / 2),
-                    from: .zero,
-                    operation: .sourceOver,
-                    fraction: 1
-                )
-                NSGraphicsContext.restoreGraphicsState()
-            }
-
+            drawSymbol(
+                actions[index].symbol, at: iconPoint, pointSize: isSelected ? 24 : 20,
+                color: NSColor.white.withAlphaComponent(isSelected ? 1 : 0.75))
         }
 
-        // Slice labels are icon-only on the ring itself (titles
-        // overflowed the wedges). The hovered slice's purpose is
-        // spelled out in the center disc instead (see below).
+        NSColor.white.withAlphaComponent(0.06).setFill()
+        circle(center, wellRadius).fill()
 
-        // Center disc showing what is being dragged.
-        let disc = NSBezierPath(
-            ovalIn: NSRect(
-                x: center.x - deadzoneRadius, y: center.y - deadzoneRadius,
-                width: deadzoneRadius * 2, height: deadzoneRadius * 2
-            ))
-        NSColor.black.withAlphaComponent(0.9).setFill()
-        disc.fill()
-        NSColor.white.withAlphaComponent(0.28).setStroke()
-        disc.lineWidth = 1
-        disc.stroke()
-
-        let selectedTitle =
-            selectedIndex.flatMap { titles.indices.contains($0) ? titles[$0] : nil }
+        // Center well: the dragged files, or the hovered action's name.
+        let selectedTitle = selectedIndex.flatMap { titles.indices.contains($0) ? titles[$0] : nil }
         if let fileIcon {
-            // With a slice hovered, the icon rides up and the
-            // action's name sits under it in the disc.
-            let iconSize: CGFloat = selectedTitle == nil ? 38 : 30
-            let iconCenterY = selectedTitle == nil ? center.y : center.y + 15
+            let size: CGFloat = 40
+            let y = center.y + 10
             fileIcon.draw(
-                in: NSRect(
-                    x: center.x - iconSize / 2, y: iconCenterY - iconSize / 2,
-                    width: iconSize, height: iconSize
-                ),
-                from: .zero,
-                operation: .sourceOver,
-                fraction: 1
-            )
+                in: NSRect(x: center.x - size / 2, y: y - size / 2, width: size, height: size),
+                from: .zero, operation: .sourceOver, fraction: 1)
         }
 
-        if let selectedTitle {
-            let style = NSMutableParagraphStyle()
-            style.alignment = .center
-            style.lineBreakMode = .byTruncatingTail
-            let attrs: [NSAttributedString.Key: Any] = [
-                .font: NSFont.systemFont(ofSize: 11, weight: .semibold),
-                .foregroundColor: NSColor.white.withAlphaComponent(0.95),
-                .paragraphStyle: style,
-            ]
-            let titleRect = NSRect(
-                x: center.x - deadzoneRadius + 8,
-                y: center.y - 36,
-                width: (deadzoneRadius - 8) * 2,
-                height: 17
-            )
-            (selectedTitle as NSString).draw(in: titleRect, withAttributes: attrs)
-        }
+        let style = NSMutableParagraphStyle()
+        style.alignment = .center
+        style.lineBreakMode = .byTruncatingMiddle
+        let attributes: [NSAttributedString.Key: Any] = [
+            .font: NSFont.systemFont(ofSize: 11, weight: selectedTitle == nil ? .regular : .semibold),
+            .foregroundColor: NSColor.white.withAlphaComponent(selectedTitle == nil ? 0.6 : 1),
+            .paragraphStyle: style,
+        ]
+        ((selectedTitle ?? fileLabel) as NSString).draw(
+            in: NSRect(x: center.x - wellRadius + 6, y: center.y - 30, width: (wellRadius - 6) * 2, height: 15),
+            withAttributes: attributes)
     }
 
-    private func wedgePath(
-        center: NSPoint, inner: CGFloat, outer: CGFloat, mid: Double, half: Double
-    ) -> NSBezierPath {
-        let start = (mid + half) * 180 / Double.pi
-        let end = (mid - half) * 180 / Double.pi
-        let path = NSBezierPath()
-        path.appendArc(
-            withCenter: center, radius: outer, startAngle: CGFloat(start), endAngle: CGFloat(end), clockwise: true)
-        let innerEnd = NSPoint(
-            x: center.x + CGFloat(cos(mid - half)) * inner,
-            y: center.y + CGFloat(sin(mid - half)) * inner
-        )
-        path.line(to: innerEnd)
-        path.appendArc(
-            withCenter: center, radius: inner, startAngle: CGFloat(end), endAngle: CGFloat(start), clockwise: false)
-        path.close()
-        return path
+    private func circle(_ center: NSPoint, _ radius: CGFloat) -> NSBezierPath {
+        NSBezierPath(
+            ovalIn: NSRect(x: center.x - radius, y: center.y - radius, width: radius * 2, height: radius * 2))
+    }
+
+    /// An annular sector with rounded corners and a parallel gap to its
+    /// neighbours: the shrunken sector is filled and then stroked with a
+    /// round join, inside one transparency layer so alpha does not stack.
+    private func fillSegment(
+        context: CGContext, center: NSPoint, inner: CGFloat, outer: CGFloat,
+        mid: Double, half: Double, color: NSColor
+    ) {
+        let corner: CGFloat = 7
+        let gap: CGFloat = 2.5
+        let innerRadius = inner + corner
+        let outerRadius = outer - corner
+        let outerHalf = half - Double(asin((corner + gap) / outerRadius))
+        let innerHalf = max(0.01, half - Double(asin((corner + gap) / innerRadius)))
+
+        let path = CGMutablePath()
+        path.addArc(
+            center: center, radius: outerRadius, startAngle: CGFloat(mid + outerHalf),
+            endAngle: CGFloat(mid - outerHalf), clockwise: true)
+        path.addArc(
+            center: center, radius: innerRadius, startAngle: CGFloat(mid - innerHalf),
+            endAngle: CGFloat(mid + innerHalf), clockwise: false)
+        path.closeSubpath()
+
+        context.saveGState()
+        context.setAlpha(color.alphaComponent)
+        context.beginTransparencyLayer(auxiliaryInfo: nil)
+        let opaque = color.withAlphaComponent(1).cgColor
+        context.setFillColor(opaque)
+        context.setStrokeColor(opaque)
+        context.setLineWidth(corner * 2)
+        context.setLineJoin(.round)
+        context.addPath(path)
+        context.drawPath(using: .fillStroke)
+        context.endTransparencyLayer()
+        context.restoreGState()
+    }
+
+    private func drawSymbol(_ name: String, at point: NSPoint, pointSize: CGFloat, color: NSColor) {
+        guard let symbol = tintedSymbol(name, pointSize: pointSize, color: color) else { return }
+        symbol.draw(
+            at: NSPoint(x: point.x - symbol.size.width / 2, y: point.y - symbol.size.height / 2),
+            from: .zero, operation: .sourceOver, fraction: 1)
     }
 
     private func tintedSymbol(_ name: String, pointSize: CGFloat, color: NSColor) -> NSImage? {
         guard let base = NSImage(systemSymbolName: name, accessibilityDescription: nil) else { return nil }
         let configured =
             base.withSymbolConfiguration(
-                NSImage.SymbolConfiguration(pointSize: pointSize, weight: .semibold)
+                NSImage.SymbolConfiguration(pointSize: pointSize, weight: .medium)
             ) ?? base
         let size = configured.size
         let tinted = NSImage(size: size)

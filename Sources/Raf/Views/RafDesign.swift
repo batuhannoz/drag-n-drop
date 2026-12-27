@@ -16,41 +16,40 @@ enum RafAnimation {
         NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
     }
 
-    /// A settled entrance for major surfaces: no overshoot or long tail.
+    /// Dynamic Island style opening: one small, soft overshoot.
     static var surfaceOpen: Animation {
-        reducesMotion ? .easeInOut(duration: 0.18) : .spring(response: 0.36, dampingFraction: 1)
+        reducesMotion ? .easeInOut(duration: 0.18) : .spring(duration: 0.45, bounce: 0.18)
     }
 
-    /// A quicker, controlled exit so content clears before its container closes.
+    /// Closing is quicker and never bounces.
     static var surfaceClose: Animation {
-        reducesMotion ? .easeInOut(duration: 0.14) : .spring(response: 0.3, dampingFraction: 0.94)
+        reducesMotion ? .easeInOut(duration: 0.14) : .spring(duration: 0.36, bounce: 0)
     }
 
-    /// Bring content in after its surface has started opening; fade only when
-    /// Reduce Motion is enabled so controls never outrun the panel edge.
+    /// Content materializes just after the surface starts opening.
     static var contentIn: Animation {
-        reducesMotion ? .easeOut(duration: 0.15).delay(0.08) : .easeOut(duration: 0.22).delay(0.14)
+        reducesMotion ? .easeOut(duration: 0.15).delay(0.08) : .spring(duration: 0.38, bounce: 0).delay(0.07)
     }
 
-    static let contentOut = Animation.easeOut(duration: 0.1)
+    static let contentOut = Animation.easeOut(duration: 0.12)
 
     /// Height-morph sync with the animated window resize (see above).
     static let morphHeight: Animation = .easeInOut(duration: 0.22)
     /// Width-morph for the closed island growing/shrinking wings.
-    static let morphWidth: Animation = .easeInOut(duration: 0.25)
+    static let morphWidth: Animation = .spring(duration: 0.4, bounce: 0.15)
     /// List insert/remove sync, matched to the window resize.
     static let listSync: Animation = .easeInOut(duration: 0.22)
     /// Micro-interactions: hovers, icon buttons, chips.
     static var snappy: Animation {
-        reducesMotion ? .easeInOut(duration: 0.16) : .spring(response: 0.34, dampingFraction: 0.86)
+        reducesMotion ? .easeInOut(duration: 0.16) : .snappy(duration: 0.25)
     }
     /// Larger surface changes that do not affect layout size.
     static var gentle: Animation {
-        reducesMotion ? .easeInOut(duration: 0.2) : .spring(response: 0.46, dampingFraction: 0.9)
+        reducesMotion ? .easeInOut(duration: 0.2) : .smooth(duration: 0.4)
     }
     /// Playful pops: drop-target feedback, badges, checkmarks.
     static var pop: Animation {
-        reducesMotion ? .easeOut(duration: 0.16) : .spring(response: 0.28, dampingFraction: 0.62)
+        reducesMotion ? .easeOut(duration: 0.16) : .spring(duration: 0.3, bounce: 0.3)
     }
     /// Short fades.
     static var micro: Animation {
@@ -58,36 +57,49 @@ enum RafAnimation {
     }
 }
 
+/// Corner radii, concentric with the expanded island: its 28pt corner
+/// minus the 8–12pt gutter gives the grouped surfaces, and so on inward.
 enum RafRadius {
-    static let row: CGFloat = 12
-    static let card: CGFloat = 14
+    static let row: CGFloat = 10
+    static let card: CGFloat = 16
     static let inner: CGFloat = 10
     static let chip: CGFloat = 8
     static let pill: CGFloat = 999
+}
+
+/// Apple's dark-appearance label, fill and separator values. The island is
+/// always dark, so these are fixed rather than appearance-resolved.
+enum RafColor {
+    static let label = Color.white
+    static let secondaryLabel = Color(.sRGB, red: 0.92, green: 0.92, blue: 0.96, opacity: 0.6)
+    static let tertiaryLabel = Color(.sRGB, red: 0.92, green: 0.92, blue: 0.96, opacity: 0.3)
+    static let fill = Color(.sRGB, red: 0.47, green: 0.47, blue: 0.5, opacity: 0.32)
+    static let tertiaryFill = Color(.sRGB, red: 0.46, green: 0.46, blue: 0.5, opacity: 0.24)
+    static let quaternaryFill = Color(.sRGB, red: 0.46, green: 0.46, blue: 0.5, opacity: 0.18)
+    static let separator = Color(.sRGB, red: 0.33, green: 0.33, blue: 0.35, opacity: 0.6)
+}
+
+extension View {
+    /// Grouped surface behind one section of the expanded island.
+    func rafSection() -> some View {
+        background {
+            RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
+                .fill(RafColor.quaternaryFill)
+                .padding(.horizontal, 8)
+                .padding(.vertical, 2)
+        }
+    }
 }
 
 /// The accent gradient used for active chrome (header brand tile,
 /// selected states). Follows the user's system accent color.
 extension LinearGradient {
     static var rafAccent: LinearGradient {
-        LinearGradient(
-            colors: [Color.accentColor, Color.accentColor.opacity(0.55)],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
+        LinearGradient(colors: [.accentColor, .accentColor], startPoint: .top, endPoint: .bottom)
     }
 
-    /// Purple-to-blue brand gradient (Intelligence surfaces).
-    static var rafIntelligence: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(red: 0.62, green: 0.35, blue: 0.98),
-                Color(red: 0.20, green: 0.55, blue: 1.0),
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
+    /// Intelligence surfaces use the same flat accent as everything else.
+    static var rafIntelligence: LinearGradient { rafAccent }
 }
 
 /// Press feedback for plain icon buttons: a quick shrink that springs
@@ -189,19 +201,17 @@ extension View {
     }
 }
 
-/// Uniform circular glass icon button used across the header, footer,
-/// bars, and chat chrome. Active state is an accent gradient fill with
-/// a white glyph; idle is a faint glass disc that brightens and grows
-/// slightly on hover. Presses shrink via `RafPressButtonStyle`.
+/// Uniform circular toolbar button: bare glyph at rest, a system fill on
+/// hover, a tinted fill when its section is open.
 struct RafIconButton: View {
     let systemImage: String
     var size: CGFloat = 28
-    var iconSize: CGFloat = 11.5
+    var iconSize: CGFloat = 13
     var isActive: Bool = false
-    /// Idle glyph tint; nil means the standard white that brightens on hover.
+    /// Idle glyph tint; nil means the secondary label color.
     var tint: Color?
-    /// Two-stop gradient for the active fill; defaults to the accent pair.
-    var activeGradientColors: [Color]?
+    /// Tint of the active state; defaults to the system accent.
+    var activeTint: Color = .accentColor
     var help: String?
     let action: () -> Void
 
@@ -210,12 +220,10 @@ struct RafIconButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: iconSize, weight: .semibold))
+                .font(.system(size: iconSize, weight: .medium))
                 .foregroundStyle(iconColor)
                 .frame(width: size, height: size)
-                .background { background }
-                .overlay { Circle().strokeBorder(strokeColor, lineWidth: 1) }
-                .scaleEffect(isActive || RafAnimation.reducesMotion ? 1 : (isHovered ? 1.04 : 1))
+                .background { Circle().fill(background) }
                 .contentShape(Circle())
                 .contentTransition(.symbolEffect(.replace))
         }
@@ -231,33 +239,13 @@ struct RafIconButton: View {
     }
 
     private var iconColor: Color {
-        if isActive { return .white }
+        if isActive { return activeTint }
         if let tint { return tint }
-        return Color.white.opacity(isHovered ? 0.95 : 0.72)
+        return isHovered ? RafColor.label : RafColor.secondaryLabel
     }
 
-    @ViewBuilder
-    private var background: some View {
-        if isActive {
-            Circle().fill(activeGradient)
-        } else {
-            Circle().fill(Color.white.opacity(isHovered ? 0.14 : 0.07))
-        }
-    }
-
-    private var activeGradient: LinearGradient {
-        if let colors = activeGradientColors, colors.count >= 2 {
-            return LinearGradient(
-                colors: colors,
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-        }
-        return .rafAccent
-    }
-
-    private var strokeColor: Color {
-        if isActive { return Color.white.opacity(0.22) }
-        return Color.white.opacity(isHovered ? 0.16 : 0.07)
+    private var background: Color {
+        if isActive { return activeTint.opacity(isHovered ? 0.3 : 0.22) }
+        return isHovered ? RafColor.tertiaryFill : .clear
     }
 }

@@ -24,11 +24,7 @@ struct ShelfTextButton: View {
             .padding(.vertical, 5)
             .background {
                 Capsule()
-                    .fill(tint.opacity(isHovered ? 0.22 : 0.12))
-            }
-            .overlay {
-                Capsule()
-                    .strokeBorder(tint.opacity(isHovered ? 0.38 : 0.22), lineWidth: 1)
+                    .fill(tint.opacity(isHovered ? 0.26 : 0.16))
             }
             .contentShape(Capsule())
         }

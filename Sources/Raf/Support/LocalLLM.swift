@@ -8,21 +8,28 @@ enum ChatBackend: String, CaseIterable, Sendable {
     case ollama
     case lmStudio
     case openAICompatible
+    /// The locally installed `claude` CLI; answers come from Anthropic.
+    case claudeCode
 
     /// Preset server address for local backends (empty for Apple).
     var defaultBaseURL: String {
         switch self {
-        case .appleIntelligence: return ""
+        case .appleIntelligence, .claudeCode: return ""
         case .ollama: return "http://localhost:11434"
         case .lmStudio: return "http://localhost:1234"
         case .openAICompatible: return "http://localhost:8000"
         }
     }
 
+    /// Model used until the user picks one; empty lets the server choose.
+    var defaultModelName: String {
+        self == .claudeCode ? "haiku" : ""
+    }
+
     /// Whether this backend talks to a local HTTP server.
     var isLocalServer: Bool {
         switch self {
-        case .appleIntelligence: return false
+        case .appleIntelligence, .claudeCode: return false
         case .ollama, .lmStudio, .openAICompatible: return true
         }
     }
@@ -454,7 +461,7 @@ enum LocalLLMClient {
         switch backend {
         case .ollama:
             message = root["message"] as? [String: Any]
-        case .lmStudio, .openAICompatible, .appleIntelligence:
+        case .lmStudio, .openAICompatible, .appleIntelligence, .claudeCode:
             let choices = root["choices"] as? [[String: Any]]
             message = choices?.first?["message"] as? [String: Any]
         }
@@ -513,7 +520,7 @@ enum LocalLLMClient {
             else { return nil }
             return content
 
-        case .lmStudio, .openAICompatible, .appleIntelligence:
+        case .lmStudio, .openAICompatible, .appleIntelligence, .claudeCode:
             guard trimmed.hasPrefix("data:") else { return nil }
             let jsonPart = trimmed.dropFirst(5).trimmingCharacters(in: .whitespaces)
             guard jsonPart != "[DONE]",
@@ -535,6 +542,7 @@ enum LocalLLMClient {
 
     /// Checks the server is reachable and (for model discovery) lists a model.
     static func testConnection(configuration: LLMConfiguration) async -> Bool {
+        if configuration.backend == .claudeCode { return ClaudeCode.executableURL() != nil }
         guard configuration.isLocalServerBackend else { return false }
         return await resolvedModel(configuration: configuration) != nil
     }
@@ -542,6 +550,7 @@ enum LocalLLMClient {
     /// Every model the server currently advertises (for the chat model
     /// picker). Empty when the server is unreachable or lists none.
     static func availableModels(configuration: LLMConfiguration) async -> [String] {
+        if configuration.backend == .claudeCode { return ClaudeCode.modelAliases }
         guard configuration.isLocalServerBackend,
             let url = endpointURL(configuration: configuration, chatPath: false)
         else { return [] }
@@ -591,7 +600,7 @@ enum LocalLLMClient {
                 "content": content,
                 "images": images.map(\.base64Data),
             ]
-        case .lmStudio, .openAICompatible, .appleIntelligence:
+        case .lmStudio, .openAICompatible, .appleIntelligence, .claudeCode:
             var parts: [[String: Any]] = [["type": "text", "text": content]]
             for image in images {
                 parts.append([
@@ -627,7 +636,7 @@ enum LocalLLMClient {
         case .ollama:
             chatSuffix = "/api/chat"
             listSuffix = "/api/tags"
-        case .lmStudio, .openAICompatible, .appleIntelligence:
+        case .lmStudio, .openAICompatible, .appleIntelligence, .claudeCode:
             chatSuffix = "/v1/chat/completions"
             listSuffix = "/v1/models"
         }
@@ -655,7 +664,7 @@ enum LocalLLMClient {
                 let message: Message?
             }
             trimmed = (try? JSONDecoder().decode(OllamaResponse.self, from: data))?.message?.content
-        case .lmStudio, .openAICompatible, .appleIntelligence:
+        case .lmStudio, .openAICompatible, .appleIntelligence, .claudeCode:
             struct OpenAIResponse: Decodable {
                 struct Choice: Decodable {
                     struct Message: Decodable { let content: String }
@@ -686,7 +695,7 @@ enum LocalLLMClient {
                 let models: [Model]?
             }
             names = (try? JSONDecoder().decode(Tags.self, from: data))?.models?.map(\.name) ?? []
-        case .lmStudio, .openAICompatible, .appleIntelligence:
+        case .lmStudio, .openAICompatible, .appleIntelligence, .claudeCode:
             struct Models: Decodable {
                 struct Model: Decodable { let id: String }
                 let data: [Model]?

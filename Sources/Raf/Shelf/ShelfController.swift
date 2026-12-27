@@ -14,7 +14,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     // Critically damped so the island settles at the notch size instead of
     // disappearing while still slightly too wide.
     private static var closeAnimation: Animation { RafAnimation.surfaceClose }
-    private static let closeDuration = Duration.milliseconds(320)
+    private static let closeDuration = Duration.milliseconds(400)
     private static let addedItemKeepAlive: TimeInterval = 1.0
 
     private let model = ShelfModel()
@@ -217,17 +217,11 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 onStartPomodoro: { [weak self] in
                     self?.startPomodoro()
                 },
-                onToggleClipboardHistory: { [weak self] in
-                    self?.toggleClipboardHistory()
+                onSelectTab: { [weak self] tab in
+                    self?.selectTab(tab)
                 },
-                onToggleIntelligenceChat: { [weak self] in
-                    self?.toggleIntelligenceChat()
-                },
-                onToggleNotepad: { [weak self] in
-                    self?.toggleNotepad()
-                },
-                onToggleDropArea: { [weak self] in
-                    self?.toggleDropArea()
+                onShowSettings: { [weak self] in
+                    self?.presentSettings()
                 },
                 onToggleMediaBar: { [weak self] in
                     self?.toggleMediaBar()
@@ -404,6 +398,21 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         // responding transitions: working while a request runs, a
         // brief finished animation when it ends (plus the optional
         // completion sound, success only).
+        // Claude Code has no notification for "working", so look at its
+        // session files every couple of seconds.
+        Timer.publish(every: 1.5, on: .main, in: .common)
+            .autoconnect()
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self else { return }
+                    let busy = self.model.claudeCodeActivityEnabled && ClaudeCode.hasBusySession()
+                    if self.model.setClaudeCodeBusy(busy), self.model.intelligenceCompletionSoundEnabled {
+                        self.playIntelligenceCompletionSound()
+                    }
+                }
+            }
+            .store(in: &cancellables)
+
         chat.$isResponding
             .dropFirst()
             .sink { [weak self] responding in
@@ -435,7 +444,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
                 MainActor.assumeIsolated {
                     guard let self else { return }
                     if activity == .none {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { [weak self] in
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
                             MainActor.assumeIsolated {
                                 self?.syncCollapsedPeekVisibility()
                             }
@@ -522,6 +531,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         // The drop area reopening itself (a file was added while it was
         // closed) must resize the window too; the header toggle resizes
         // synchronously and this becomes a no-op for it.
+        model.$isClipboardHistoryVisible
+            .merge(with: model.$isNotepadVisible, model.$isIntelligenceChatVisible)
+            .dropFirst(3)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    self?.resizePanelSoon(animated: false)
+                }
+            }
+            .store(in: &cancellables)
+
         model.$isDropAreaVisible
             .dropFirst()
             .sink { [weak self] _ in
@@ -1035,17 +1054,18 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         ShelfLayout.windowSize(
             forItemCount: model.items.count,
             topInset: model.topInset,
-            mediaCount: model.isMediaBarVisible ? nowPlaying.items.count : 0,
+            mediaCount: model.isMediaBarVisible && model.activeTab == .files ? nowPlaying.items.count : 0,
             hasTimer: timer.isActive,
-            hasSelection: model.hasMultipleSelection && model.isDropAreaVisible,
+            hasSelection: model.hasMultipleSelection && model.activeTab == .files,
             hasClipboard: model.isClipboardHistoryVisible,
             hasIntelligenceChat: model.isIntelligenceChatVisible,
-            hasDropArea: model.isDropAreaVisible,
+            hasDropArea: model.activeTab == .files,
             hasNotepad: model.isNotepadVisible,
             intelligenceChatHeight: model.intelligenceChatHeight,
             closedWidth: currentClosedIslandWidth(),
             viewMode: model.shelfViewMode,
-            groupCount: model.displayGroupHeaderCount
+            groupCount: model.displayGroupHeaderCount,
+            hasFooter: model.activeTab == .files
         )
     }
 
@@ -1086,41 +1106,26 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     private func currentClosedIslandWidth() -> CGFloat {
         let geometry = model.closedIslandGeometry
         let wings = balancedClosedWidgets()
-        let mirror = ShelfLayout.closedWingMirrorExtras(
-            leftWidgets: wings.left,
-            rightWidgets: wings.right,
-            itemCount: model.items.count,
-            widgetSpacing: geometry.widgetSpacing,
-            intelligenceActivity: model.intelligenceWingActivity,
-            batteryShowsPercent: model.batteryShowPercentText
+        func wingContentWidth(_ widgets: [ClosedIslandWidget]) -> CGFloat {
+            ShelfLayout.closedWingWidth(
+                widgets: widgets,
+                minimumWidth: geometry.wingWidth,
+                itemCount: model.items.count,
+                padding: geometry.outerInset,
+                widgetSpacing: geometry.widgetSpacing,
+                intelligenceActivity: model.intelligenceWingActivity,
+                batteryShowsPercent: model.batteryShowPercentText
+            )
+        }
+        let wingWidth = ShelfLayout.closedWingSlotWidth(
+            left: wingContentWidth(wings.left),
+            right: wingContentWidth(wings.right),
+            catVisible: isIslandCatVisible
         )
-        let leftWidth = ShelfLayout.closedWingWidth(
-            widgets: wings.left,
-            minimumWidth: geometry.wingWidth,
-            itemCount: model.items.count,
-            padding: geometry.outerInset,
-            widgetSpacing: geometry.widgetSpacing,
-            mirrorExtra: mirror.left,
-            intelligenceActivity: model.intelligenceWingActivity,
-            batteryShowsPercent: model.batteryShowPercentText
-        )
-        let rightWidth = ShelfLayout.closedWingWidth(
-            widgets: wings.right,
-            minimumWidth: geometry.wingWidth,
-            itemCount: model.items.count,
-            padding: geometry.outerInset,
-            widgetSpacing: geometry.widgetSpacing,
-            mirrorExtra: mirror.right,
-            intelligenceActivity: model.intelligenceWingActivity,
-            batteryShowsPercent: model.batteryShowPercentText
-        )
-        let effectiveLeft = leftWidth > 0 ? leftWidth : (isIslandCatVisible ? max(22, geometry.wingWidth) : 0)
-        let effectiveRight =
-            rightWidth > 0 ? rightWidth : (isIslandCatVisible ? max(22, geometry.wingWidth) : 0)
         return ShelfLayout.closedCanvasWidth(
             compactWidth: model.compactSize.width,
-            leftWingWidth: effectiveLeft,
-            rightWingWidth: effectiveRight
+            leftWingWidth: wingWidth,
+            rightWingWidth: wingWidth
         )
     }
 
@@ -1453,26 +1458,8 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     /// and the window resize lands in the same frame as the SwiftUI layout.
     /// Resizing later (e.g. via a deferred publisher) would insert the bar
     /// into the old, shorter window for a frame and make it slide/clip.
-    private func toggleClipboardHistory() {
-        model.isClipboardHistoryVisible.toggle()
-        updatePanelSize(animated: false)
-    }
-
-    /// Same synchronous-resize pattern as `toggleClipboardHistory`.
-    private func toggleIntelligenceChat() {
-        model.isIntelligenceChatVisible.toggle()
-        updatePanelSize(animated: false)
-    }
-
-    /// Same synchronous-resize pattern as `toggleClipboardHistory`.
-    private func toggleNotepad() {
-        model.isNotepadVisible.toggle()
-        updatePanelSize(animated: false)
-    }
-
-    /// Same synchronous-resize pattern as `toggleClipboardHistory`.
-    private func toggleDropArea() {
-        model.setDropAreaVisible(!model.isDropAreaVisible)
+    private func selectTab(_ tab: ShelfTab) {
+        model.selectTab(tab)
         updatePanelSize(animated: false)
     }
 
@@ -1928,7 +1915,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
     }
 
     @objc private func toggleClipboardHistoryFromMenu() {
-        toggleClipboardHistory()
+        selectTab(model.activeTab == .clipboard ? .files : .clipboard)
         if model.isClipboardHistoryVisible {
             showPanel(on: preferredScreen(), keepAlive: 4)
         }

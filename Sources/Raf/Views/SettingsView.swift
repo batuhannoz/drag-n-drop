@@ -105,7 +105,7 @@ struct SettingsView: View {
             }
 
             Section(model.strings.headerToolsSectionTitle) {
-                ForEach(HeaderTool.allCases, id: \.self) { tool in
+                ForEach(HeaderTool.allCases.filter { $0 != .dropArea }, id: \.self) { tool in
                     Toggle(
                         tool.title(strings: model.strings),
                         isOn: Binding(
@@ -533,6 +533,14 @@ struct SettingsView: View {
 
             Section(model.strings.intelligenceNotificationsSectionTitle) {
                 Toggle(
+                    model.strings.claudeCodeActivityToggle,
+                    isOn: Binding(
+                        get: { model.claudeCodeActivityEnabled },
+                        set: { model.setClaudeCodeActivityEnabled($0) }
+                    )
+                )
+
+                Toggle(
                     model.strings.intelligenceCompletionSound,
                     isOn: Binding(
                         get: { model.intelligenceCompletionSoundEnabled },
@@ -541,7 +549,29 @@ struct SettingsView: View {
                 )
             }
 
-            if model.chatBackend != .appleIntelligence {
+            if model.chatBackend == .claudeCode {
+                Section {
+                    TextField(
+                        model.strings.chatModelName,
+                        text: llmModelNameBinding,
+                        prompt: Text(model.strings.chatModelAutoPlaceholder)
+                    )
+                    .autocorrectionDisabled(true)
+
+                    if let path = ClaudeCode.executableURL()?.path {
+                        Text(path)
+                            .font(.system(size: 11, design: .monospaced))
+                            .foregroundStyle(.secondary)
+                    } else {
+                        Label(model.strings.claudeCodeMissing, systemImage: "exclamationmark.triangle")
+                            .foregroundStyle(.orange)
+                    }
+                } header: {
+                    Label("Claude Code", systemImage: "terminal")
+                }
+            }
+
+            if model.chatBackend.isLocalServer {
                 Section {
                     TextField(
                         model.strings.chatBaseURL,
@@ -580,7 +610,7 @@ struct SettingsView: View {
 
                         Button(model.strings.llmResetPreset) {
                             model.setLLMBaseURL(model.chatBackend.defaultBaseURL)
-                            model.setLLMModelName("")
+                            model.setLLMModelName(model.chatBackend.defaultModelName)
                         }
                         .buttonStyle(.bordered)
                         .disabled(isTestingLLMConnection)
@@ -685,6 +715,7 @@ struct SettingsView: View {
         case .ollama: return "terminal"
         case .lmStudio: return "cpu"
         case .openAICompatible: return "network"
+        case .claudeCode: return "asterisk"
         }
     }
 
@@ -694,6 +725,7 @@ struct SettingsView: View {
         case .ollama: return Color(red: 0.16, green: 0.55, blue: 0.38)
         case .lmStudio: return Color(red: 0.20, green: 0.45, blue: 0.85)
         case .openAICompatible: return Color.secondary
+        case .claudeCode: return Color(red: 0.85, green: 0.47, blue: 0.34)
         }
     }
 

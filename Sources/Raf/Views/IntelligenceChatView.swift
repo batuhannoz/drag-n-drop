@@ -33,6 +33,7 @@ struct IntelligenceChatView: View {
     let onHeightChange: (CGFloat) -> Void
     let onCopied: () -> Void
     let onSelectModel: (String) -> Void
+    let onSelectBackend: (ChatBackend) -> Void
 
     @State private var draft = ""
     @State private var attachments: [ChatAttachment] = []
@@ -102,7 +103,7 @@ struct IntelligenceChatView: View {
     private var inputPlaceholder: String {
         configuration.usesAppleIntelligence
             ? strings.intelligenceChatPlaceholder
-            : strings.chatLocalPlaceholder
+            : configuration.backend == .claudeCode ? strings.claudeCodePlaceholder : strings.chatLocalPlaceholder
     }
 
     /// Header/empty-state heading: the active chat's title when there is
@@ -125,10 +126,6 @@ struct IntelligenceChatView: View {
             if showingHistory {
                 historyList
             } else {
-                if !configuration.usesAppleIntelligence {
-                    modelPickerRow
-                }
-
                 if appleUnavailable {
                     unavailableState
                 } else if chat.messages.isEmpty {
@@ -265,25 +262,17 @@ struct IntelligenceChatView: View {
     // MARK: - Header
 
     private var header: some View {
-        HStack(spacing: 7) {
-            Image(systemName: "sparkles")
-                .font(.system(size: 11, weight: .bold))
-                .foregroundStyle(.white)
-                .frame(width: 24, height: 24)
-                .background {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .fill(intelligenceGradient)
-                        .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.4), radius: 6, y: 2)
+        HStack(spacing: 6) {
+            if showingHistory {
+                Text(strings.chatHistoryTitle)
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(.white)
+            } else {
+                providerMenu
+                if !configuration.usesAppleIntelligence {
+                    modelMenu
                 }
-                .overlay {
-                    RoundedRectangle(cornerRadius: 8, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.22), lineWidth: 1)
-                }
-
-            Text(showingHistory ? strings.chatHistoryTitle : chatHeading)
-                .font(.system(size: 12, weight: .semibold))
-                .foregroundStyle(.white)
-                .lineLimit(1)
+            }
 
             Spacer(minLength: 4)
 
@@ -311,6 +300,51 @@ struct IntelligenceChatView: View {
         }
     }
 
+    /// Switches the chat backend without a trip to Settings.
+    private var providerMenu: some View {
+        Menu {
+            Picker(
+                strings.chatBackend,
+                selection: Binding(get: { configuration.backend }, set: { onSelectBackend($0) })
+            ) {
+                ForEach(ChatBackend.allCases, id: \.self) { backend in
+                    Text(strings.chatBackendTitle(backend)).tag(backend)
+                }
+            }
+            .pickerStyle(.inline)
+        } label: {
+            menuChip(strings.chatBackendTitle(configuration.backend))
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .disabled(chat.isResponding)
+        .help(strings.chatBackend)
+    }
+
+    private var modelMenu: some View {
+        Menu {
+            modelMenuContent
+            Divider()
+            Button(strings.chatRefreshModels, systemImage: "arrow.clockwise") {
+                modelsRefreshCounter += 1
+            }
+        } label: {
+            menuChip(currentModelLabel)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(strings.chatModelName)
+        .accessibilityLabel(strings.chatModelName)
+    }
+
+    private func menuChip(_ title: String) -> some View {
+        Text("\(title.count > 22 ? String(title.prefix(21)) + "…" : title)  ▾")
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.white)
+    }
+
     private func headerButton(
         symbol: String,
         help: String,
@@ -323,107 +357,28 @@ struct IntelligenceChatView: View {
             iconSize: 10,
             isActive: isActive,
             tint: Color.white.opacity(0.7),
-            activeGradientColors: [
-                Color(red: 0.62, green: 0.35, blue: 0.98),
-                Color(red: 0.20, green: 0.55, blue: 1.0),
-            ],
+            activeTint: Color(nsColor: .systemPurple),
             help: help,
             action: action
         )
     }
 
-    private var intelligenceGradient: LinearGradient {
-        LinearGradient(
-            colors: [
-                Color(red: 0.62, green: 0.35, blue: 0.98),
-                Color(red: 0.20, green: 0.55, blue: 1.0),
-            ],
-            startPoint: .topLeading,
-            endPoint: .bottomTrailing
-        )
-    }
-
-    // MARK: - Model picker (local backends)
-
-    /// Lets the user pick any model the local server advertises, right
-    /// from the chat screen. Hidden for Apple Intelligence (nothing to
-    /// pick there) and in history mode.
-    private var modelPickerRow: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "cpu")
-                .font(.system(size: 10, weight: .semibold))
-                .foregroundStyle(Color.white.opacity(0.55))
-
-            Text(strings.chatModelName)
-                .font(.system(size: 10.5, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.55))
-
-            Menu {
-                modelMenuContent
-            } label: {
-                HStack(spacing: 4) {
-                    Text(currentModelLabel)
-                        .font(.system(size: 10.5, weight: .medium))
-                        .foregroundStyle(.white)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                        .frame(maxWidth: 170, alignment: .leading)
-
-                    Image(systemName: "chevron.down")
-                        .font(.system(size: 8, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.6))
-                }
-                .padding(.horizontal, 8)
-                .padding(.vertical, 3)
-                .background(Capsule().fill(Color.white.opacity(0.09)))
-                .overlay {
-                    Capsule().strokeBorder(Color.white.opacity(0.12), lineWidth: 1)
-                }
-                .contentShape(Capsule())
-            }
-            .menuStyle(.borderlessButton)
-            .help(strings.chatModelName)
-            .accessibilityLabel(strings.chatModelName)
-
-            if isLoadingModels {
-                ProgressView()
-                    .controlSize(.mini)
-                    .tint(.white.opacity(0.7))
-            } else {
-                Button {
-                    modelsRefreshCounter += 1
-                } label: {
-                    Image(systemName: "arrow.clockwise")
-                        .font(.system(size: 9.5, weight: .semibold))
-                        .foregroundStyle(Color.white.opacity(0.6))
-                        .frame(width: 20, height: 20)
-                        .contentShape(Circle())
-                }
-                .buttonStyle(RafPressButtonStyle(scale: 0.9))
-                .help(strings.chatRefreshModels)
-                .accessibilityLabel(strings.chatRefreshModels)
-            }
-
-            Spacer(minLength: 4)
-
-            Text(strings.chatBackendTitle(configuration.backend))
-                .font(.system(size: 10, weight: .medium))
-                .foregroundStyle(Color.white.opacity(0.45))
-                .lineLimit(1)
-        }
-    }
+    private var intelligenceGradient: LinearGradient { .rafAccent }
 
     @ViewBuilder
     private var modelMenuContent: some View {
         let configured = configuredModelName
 
-        Button {
-            selectModel("")
-        } label: {
-            if configured.isEmpty {
-                Label(strings.chatModelAuto, systemImage: "checkmark")
-            } else {
-                Text(strings.chatModelAuto)
+        // Claude Code always has a concrete model (haiku by default).
+        if configuration.backend != .claudeCode {
+            Button {
+                selectModel("")
+            } label: {
+                if configured.isEmpty {
+                    Label(strings.chatModelAuto, systemImage: "checkmark")
+                } else {
+                    Text(strings.chatModelAuto)
+                }
             }
         }
 
@@ -520,17 +475,8 @@ struct IntelligenceChatView: View {
 
         return VStack(spacing: compact ? 4 : 8) {
             Image(systemName: "sparkles")
-                .font(.system(size: compact ? 12 : 17, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: compact ? 30 : 42, height: compact ? 30 : 42)
-                .background(
-                    Circle()
-                        .fill(LinearGradient.rafIntelligence)
-                        .shadow(
-                            color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.45), radius: compact ? 6 : 10,
-                            y: 3)
-                )
-                .overlay(Circle().strokeBorder(Color.white.opacity(0.22), lineWidth: 1))
+                .font(.system(size: compact ? 20 : 26))
+                .foregroundStyle(RafColor.secondaryLabel)
 
             Text(configuration.usesAppleIntelligence ? strings.intelligenceChatTitle : strings.chatTitle)
                 .font(.system(size: compact ? 11.5 : 12.5, weight: .semibold))
@@ -539,7 +485,7 @@ struct IntelligenceChatView: View {
             Text(
                 configuration.usesAppleIntelligence
                     ? strings.intelligenceChatEmptyHint
-                    : strings.chatLocalEmptyHint
+                    : configuration.backend == .claudeCode ? strings.claudeCodeEmptyHint : strings.chatLocalEmptyHint
             )
             .font(.system(size: 11))
             .foregroundStyle(Color.white.opacity(0.55))
@@ -554,16 +500,7 @@ struct IntelligenceChatView: View {
                     .foregroundStyle(Color.white.opacity(0.8))
                     .padding(.horizontal, 9)
                     .padding(.vertical, 5)
-                    .background {
-                        Capsule().fill(
-                            LinearGradient(
-                                colors: [Color.white.opacity(0.10), Color.white.opacity(0.05)], startPoint: .topLeading,
-                                endPoint: .bottomTrailing)
-                        )
-                    }
-                    .overlay {
-                        Capsule().strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
-                    }
+                    .background(Capsule().fill(RafColor.tertiaryFill))
                     .buttonStyle(RafPressButtonStyle(scale: 0.94))
                     .disabled(chat.isResponding || appleUnavailable)
                 }

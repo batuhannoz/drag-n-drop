@@ -10,27 +10,10 @@ struct TimerBar: View {
         HStack(spacing: 9) {
             Image(systemName: "timer")
                 .font(.system(size: 11.5, weight: .bold))
-                .foregroundStyle(.white)
+                .foregroundStyle(timer.isRunning ? Color.orange : RafColor.secondaryLabel)
                 .frame(width: 26, height: 26)
                 .background {
-                    Circle()
-                        .fill(
-                            LinearGradient(
-                                colors:
-                                    timer.isRunning
-                                    ? [Color.orange, Color.orange.opacity(0.6)]
-                                    : [
-                                        Color.white.opacity(0.16),
-                                        Color.white.opacity(0.08),
-                                    ],
-                                startPoint: .topLeading,
-                                endPoint: .bottomTrailing
-                            )
-                        )
-                }
-                .overlay {
-                    Circle()
-                        .strokeBorder(Color.white.opacity(0.14), lineWidth: 1)
+                    Circle().fill(timer.isRunning ? Color.orange.opacity(0.22) : RafColor.fill)
                 }
                 .animation(RafAnimation.snappy, value: timer.isRunning)
 
@@ -97,21 +80,7 @@ struct TimerBar: View {
         .frame(height: ShelfLayout.timerBarHeight - 4)
         .background {
             RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                .fill(Color.black.opacity(0.26))
-                .overlay {
-                    if #available(macOS 26.0, *) {
-                        RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                            .fill(.clear)
-                            .glassEffect(
-                                .regular.tint(Color.orange.opacity(0.10)),
-                                in: RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                            )
-                    }
-                }
-                .overlay {
-                    RoundedRectangle(cornerRadius: RafRadius.card, style: .continuous)
-                        .strokeBorder(Color.white.opacity(0.08), lineWidth: 1)
-                }
+                .fill(RafColor.quaternaryFill)
         }
         .overlay(alignment: .bottom) {
             GeometryReader { geometry in
@@ -130,6 +99,6 @@ struct TimerBar: View {
             .padding(.horizontal, 12)
             .padding(.bottom, 2)
         }
-        .padding(.horizontal, 4)
+        .padding(.horizontal, 8)
     }
 }
