@@ -977,6 +977,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         guard let screen = hoverScreen(containing: mouseLocation) else { return }
 
         let isMouseButtonDown = (NSEvent.pressedMouseButtons & 1) != 0
+        if !isMouseButtonDown { idleDragChangeCount = NSPasteboard(name: .drag).changeCount }
         let isInHotZone = hotZone(on: screen, expandedForDrag: isMouseButtonDown).contains(mouseLocation)
 
         if !isInHotZone {
@@ -985,6 +986,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
 
         guard panel.isVisible && model.isExpanded else {
             guard !suppressReopen, isInHotZone else { return }
+            if isMouseButtonDown, isDraggingFiles { selectTab(.files) }
             showPanel(on: screen)
             return
         }
@@ -1012,6 +1014,16 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
             hidePanel()
         }
     }
+
+    /// A drag that started after the last one ended and carries files.
+    /// The drag pasteboard keeps its content afterwards, so a held
+    /// button alone would also match ordinary clicks and text selection.
+    private var isDraggingFiles: Bool {
+        let pasteboard = NSPasteboard(name: .drag)
+        return pasteboard.changeCount != idleDragChangeCount
+            && pasteboard.types?.contains(.fileURL) == true
+    }
+    private var idleDragChangeCount = NSPasteboard(name: .drag).changeCount
 
     /// The notch, or an expanded top-center target while dragging a file.
     private func hotZone(on screen: NSScreen, expandedForDrag: Bool) -> NSRect {
@@ -1042,10 +1054,14 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         let size = currentWindowSize()
         let islandHeight = size.height - ShelfLayout.toastReservedHeight
 
+        // The window may be wider than the open island (crowded closed
+        // wings); only the island itself counts.
+        let width = min(size.width, ShelfLayout.expandedWidth)
+
         return NSRect(
-            x: screen.frame.midX - (size.width / 2),
+            x: screen.frame.midX - (width / 2),
             y: screen.frame.maxY - islandHeight,
-            width: size.width,
+            width: width,
             height: islandHeight
         )
     }
@@ -1673,7 +1689,7 @@ final class ShelfController: NSObject, QLPreviewPanelDataSource, QLPreviewPanelD
         }
 
         let window = NSWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 560, height: 460),
+            contentRect: NSRect(x: 0, y: 0, width: 580, height: 520),
             styleMask: [.titled, .closable],
             backing: .buffered,
             defer: false

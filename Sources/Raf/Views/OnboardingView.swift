@@ -9,7 +9,7 @@ struct OnboardingView: View {
     let onFinish: () -> Void
 
     @State private var page = 0
-    private let pageCount = 3
+    private let pageCount = 6
 
     var body: some View {
         VStack(spacing: 0) {
@@ -21,7 +21,7 @@ struct OnboardingView: View {
             Divider()
             footer
         }
-        .frame(width: 580, height: 480)
+        .frame(width: 580, height: 520)
         .tint(Color.accentColor)
         .background {
             ZStack {
@@ -51,7 +51,10 @@ struct OnboardingView: View {
     private var content: some View {
         switch page {
         case 0: welcomePage
-        case 1: featuresPage
+        case 1: OpenIslandDemo(model: model)
+        case 2: DropRingDemo(model: model)
+        case 3: TabsDemo(model: model)
+        case 4: CatDemo(model: model)
         default: layoutPage
         }
     }
@@ -124,67 +127,6 @@ struct OnboardingView: View {
             Text(text)
                 .font(.system(size: 12))
                 .fixedSize(horizontal: false, vertical: true)
-        }
-    }
-
-    private var featuresPage: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(model.strings.onboardingFeaturesTitle)
-                .font(.system(size: 20, weight: .bold))
-                .frame(maxWidth: .infinity, alignment: .leading)
-
-            VStack(spacing: 10) {
-                featureRow(
-                    symbol: "timer",
-                    color: .orange,
-                    text: model.strings.onboardingTimerFeature
-                )
-                featureRow(
-                    symbol: "list.clipboard",
-                    color: .blue,
-                    text: model.strings.onboardingClipboardFeature
-                )
-                featureRow(
-                    symbol: "music.note",
-                    color: .pink,
-                    text: model.strings.onboardingMusicFeature
-                )
-                featureRow(
-                    symbol: "sparkles",
-                    color: .purple,
-                    text: model.strings.onboardingIntelligenceFeature
-                )
-            }
-        }
-        .padding(28)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-    }
-
-    private func featureRow(symbol: String, color: Color, text: String) -> some View {
-        HStack(alignment: .center, spacing: 12) {
-            Image(systemName: symbol)
-                .font(.system(size: 14, weight: .semibold))
-                .foregroundStyle(.white)
-                .frame(width: 34, height: 34)
-                .background {
-                    RoundedRectangle(cornerRadius: 9, style: .continuous)
-                        .fill(color.gradient)
-                }
-
-            Text(text)
-                .font(.system(size: 12.5))
-                .fixedSize(horizontal: false, vertical: true)
-
-            Spacer(minLength: 0)
-        }
-        .padding(11)
-        .background {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .fill(.regularMaterial)
-        }
-        .overlay {
-            RoundedRectangle(cornerRadius: 12, style: .continuous)
-                .strokeBorder(Color.secondary.opacity(0.16), lineWidth: 1)
         }
     }
 

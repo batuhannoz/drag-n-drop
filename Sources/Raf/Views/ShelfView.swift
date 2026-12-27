@@ -127,8 +127,10 @@ struct ShelfView: View {
             rightWingWidth: wingWidth
         )
         let expandedWindowWidth = ShelfLayout.expandedWindowWidth(closedWidth: closedCanvasWidth)
-        let expandedContentWidth = ShelfLayout.expandedContentWidth(closedWidth: closedCanvasWidth)
-        let innerWidth = model.isExpanded ? expandedWindowWidth : islandWidth
+        // The open island keeps one width: the closed wing widgets are
+        // hidden then, and letting them stretch it made the panel jump
+        // whenever one appeared (the AI indicator on sending a message).
+        let innerWidth = model.isExpanded ? ShelfLayout.expandedWidth : islandWidth
 
         ZStack(alignment: .top) {
             bubbleBody(
@@ -141,7 +143,7 @@ struct ShelfView: View {
                 hasNotepad: hasNotepad,
                 hasDropArea: hasDropArea
             )
-            .frame(width: expandedContentWidth, height: bubbleHeight)
+            .frame(width: ShelfLayout.width, height: bubbleHeight)
             .opacity(model.isExpanded ? 1 : 0)
             .blur(radius: model.isExpanded || RafAnimation.reducesMotion ? 0 : 8)
             .scaleEffect(model.isExpanded || RafAnimation.reducesMotion ? 1 : 0.94, anchor: .top)
@@ -183,7 +185,7 @@ struct ShelfView: View {
         .overlay { border }
         .overlay { dropHighlight }
         .clipShape(IslandShape(bottomRadius: bottomRadius))
-        .animation(RafAnimation.morphWidth, value: "\(islandWidth)|\(expandedWindowWidth)")
+        .animation(RafAnimation.morphWidth, value: "\(islandWidth)|\(model.isExpanded)")
         // Height changes (add/remove item, selection bar, ...) ease on this
         // curve — matching the animated window resize in ShelfController.
         // Being innermost, it also wins over the toast spring below, which

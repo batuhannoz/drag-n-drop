@@ -732,35 +732,6 @@ struct AppStrings: Sendable {
             : "The tray icon in the menu bar opens the shelf; right-click it for quick actions."
     }
 
-    var onboardingFeaturesTitle: String {
-        isTurkish ? "İçinde neler var?" : "What's inside"
-
-    }
-
-    var onboardingTimerFeature: String {
-        isTurkish
-            ? "Zamanlayıcı ve Pomodoro (25/5) — süre dolunca bildirim gelir, simge kapalı adada görünür."
-            : "Timer and Pomodoro (25/5) — you'll get notified when time is up, and the countdown shows in the closed island."
-    }
-
-    var onboardingClipboardFeature: String {
-        isTurkish
-            ? "Pano geçmişi: son metin, görsel ve dosyalar; sabitleme, OCR ve hızlı yapıştırma (⌘⇧V)."
-            : "Clipboard history: recent text, images, and files — with pinning, OCR, and quick paste (⌘⇧V)."
-    }
-
-    var onboardingMusicFeature: String {
-        isTurkish
-            ? "Şimdi Çalıyor müziği ve sıradaki takvim etkinliği / pil bilgisi kapalı adada."
-            : "Now Playing music, plus your next calendar event and battery, right in the closed island."
-    }
-
-    var onboardingIntelligenceFeature: String {
-        isTurkish
-            ? "Apple Intelligence sohbeti ve pano metni özetleri — hepsi bu Mac'te, cihaz içinde."
-            : "Apple Intelligence chat and clipboard summaries — all on-device, right on this Mac."
-    }
-
     var onboardingLayoutTitle: String {
         isTurkish ? "Kapalı ada görünümü" : "Closed island look"
     }

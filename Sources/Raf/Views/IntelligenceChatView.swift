@@ -889,7 +889,6 @@ struct IntelligenceChatView: View {
                             style: .continuous
                         )
                         .fill(intelligenceGradient)
-                        .shadow(color: Color(red: 0.45, green: 0.35, blue: 0.98).opacity(0.35), radius: 8, y: 3)
                     }
                     .overlay {
                         UnevenRoundedRectangle(

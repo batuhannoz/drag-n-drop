@@ -38,6 +38,8 @@ struct ChatToolCallRecord: Identifiable, Codable, Equatable, Sendable {
 final class ChatToolCallRecorder {
     private(set) var records: [ChatToolCallRecord] = []
     var onRecordsChanged: (([ChatToolCallRecord]) -> Void)?
+    /// Caps what goes back to the model (the record keeps everything).
+    var resultLimit: Int?
 
     func begin(name: String, argumentsDetail: String) -> UUID {
         let record = ChatToolCallRecord(name: name, argumentsDetail: argumentsDetail)
@@ -65,7 +67,7 @@ final class ChatToolCallRecorder {
         let (result, isError) = await operation()
         let elapsed = Int(Date().timeIntervalSince(started) * 1000)
         finish(id: id, result: result, isError: isError, durationMilliseconds: elapsed)
-        return result
+        return resultLimit.map { AppleChatPlan.clipped(result, to: $0) } ?? result
     }
 }
 

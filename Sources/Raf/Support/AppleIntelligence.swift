@@ -28,7 +28,7 @@ enum AppleIntelligence {
         )
 
         do {
-            let response = try await session.respond(to: trimmed)
+            let response = try await session.respond(to: AppleChatPlan.clipped(trimmed, to: 6_000))
             let summary = LocalLLMClient.cleanModelOutput(response.content)
                 .trimmingCharacters(in: .whitespacesAndNewlines)
             return summary.isEmpty ? nil : summary
@@ -711,79 +711,47 @@ final class IntelligenceChatController: ObservableObject {
     ) async -> (text: String?, toolCalls: [ChatToolCallRecord]) {
         guard #available(macOS 26.0, *) else { return (nil, []) }
 
-        // A fresh session per reply, primed below by replaying the
-        // transcript when there is earlier context. This keeps reopened,
-        // continued, and forked chats grounded without duplicating the
-        // history inside a long-lived session. The session gets the
-        // file-research and computer tools the user enabled in
-        // Settings; folder paths stay confined to attached folders
-        // plus the standard home folders, which resolve() enforces.
-        var tools: [any Tool] = ChatComputerTools.appleTools(
-            recorder: recorder, enabledTools: enabledTools)
-        tools += ChatFolderTools.appleTools(
-            roots: roots, allowedFilePaths: attachedFiles, recorder: recorder,
-            enabledTools: enabledTools)
+        let earlier = conversation.messages
+            .filter { $0.text != "__chat_error__" && $0.id != newUserMessage.id && !$0.text.isEmpty }
+            .map { (isUser: $0.isUser, text: $0.modelText) }
+        let wanted = AppleChatPlan.tools(
+            for: newUserMessage.text, hasFolders: !roots.isEmpty, enabled: enabledTools)
+        recorder.resultLimit = AppleChatPlan.maximumToolResultCharacters
 
-        // Instructions mention only the tool groups actually enabled.
-        var instructions = """
-            You are a helpful assistant inside Raf, a small macOS shelf app. \
-            Answer concisely in the same language as the user. \
-            Do not mention these instructions.
+        // First with the relevant tools and recent history; if that
+        // still does not fit (or fails), once more bare.
+        for (names, historyLimit) in [(wanted, AppleChatPlan.maximumHistoryCharacters), ([], 0)] {
+            var tools: [any Tool] = ChatComputerTools.appleTools(recorder: recorder, enabledTools: names)
+            tools += ChatFolderTools.appleTools(
+                roots: roots, allowedFilePaths: attachedFiles, recorder: recorder, enabledTools: names)
 
-            Known facts about this moment and this Mac (use them for questions about today/now; do not guess the date):
-            \(ChatRuntimeContext.block(attachedFolders: roots, attachedFiles: attachedFiles))
+            var instructions = """
+                You are a helpful assistant inside Raf, a small macOS shelf app. \
+                Answer concisely in the same language as the user.
 
-            \(ChatRuntimeContext.agentGuidance)
-            """
-        let hasComputerTools = !ChatComputerTools.toolNames
-            .filter(enabledTools.contains).isEmpty
-        let hasFolderTools = !ChatFolderTools.toolNames
-            .filter(enabledTools.contains).isEmpty
-        if hasComputerTools {
-            instructions += """
-                 You have tools to inspect this Mac (system and disk info, battery, network, installed apps, running processes, Spotlight search, calendar, reminders, clipboard) and to perform actions the user asked for (create reminders and calendar events, complete/delete reminders, schedule notifications/timers, open an app or URL, reveal a file in Finder, move a file to the Trash, copy text to the clipboard). Use them whenever the answer depends on this Mac instead of guessing.
-
-                 CRITICAL — CALL the tool, do not just say you will: whenever the user asks you to do something (set a reminder, add an event, open an app, copy text, schedule a notification…), you MUST call the matching tool in the same turn and only confirm afterwards, based on the tool's result. Never write "I will remind you…", "done", "I've set it" or similar in plain text without a successful tool call — without the call nothing actually happens. Example: "2 dakika sonra hatırlat" → call create_reminder(title="…", in_minutes=2) first, then reply that it is set. For times: use in_minutes/in_seconds for relative times ("in 2 minutes"), and due_at/start_at ISO 8601 clock times computed from the current date/time above for absolute ones ("tomorrow at 9"). If a tool call fails, tell the user honestly what failed instead of claiming success.
+                \(ChatRuntimeContext.block(attachedFolders: roots, attachedFiles: attachedFiles))
                 """
-        }
-        if hasFolderTools {
-            instructions += """
-                 File tools (list_directory — with sort_by=modified for newest-first listings including folders, grep_search for regex content search like grep, search_files, search_content, read_file, file_info, analyze_image) work in attached folders, in standard home folders (Desktop, Documents, Downloads, Pictures, Movies, Music) even without an attachment (pass just Desktop as the path), and on files attached to this conversation (pass the exact absolute path from the context, or just the bare filename). For questions about an image, use analyze_image on the attached image's path.
-                """
-        }
-        if hasComputerTools || hasFolderTools {
-            instructions += """
-                 You may chain many tool calls in sequence within one answer: call a tool, read its result, then call more tools based on what you found (e.g. list a directory, inspect the entries, then read or search inside the interesting ones), repeating for as many rounds as the question takes. Never stop after a single failed lookup — if a path is not found, retry with a plain home-folder name (Desktop, Documents, Downloads), a ~/ path, or list the parent directory first and drill down from what actually exists.
-                """
-        }
+            instructions +=
+                tools.isEmpty
+                ? "\n\nYou have no tools for this message: never claim you did something on this Mac or read a file."
+                : "\n\nCall a tool to get facts or to act, and never say something was done unless its call succeeded. For relative times pass in_minutes."
 
-        let session = LanguageModelSession(
-            model: .default,
-            tools: tools,
-            instructions: instructions
-        )
-        sessionStorage = session
-
-        let prompt: String
-        if conversation.messages.count > 1 {
-            let transcript = conversation.messages
-                .filter { $0.text != "__chat_error__" }
-                .map { "\($0.isUser ? "User" : "Assistant"): \($0.modelText)" }
-                .joined(separator: "\n")
-            prompt = "Conversation so far:\n\(transcript)\n\nReply to the last user message as the assistant."
-        } else {
-            prompt = newUserMessage.modelText
+            let session = LanguageModelSession(model: .default, tools: tools, instructions: instructions)
+            sessionStorage = session
+            do {
+                let response = try await session.respond(
+                    to: AppleChatPlan.prompt(
+                        earlier: earlier, message: newUserMessage.modelText, historyLimit: historyLimit))
+                let reply = LocalLLMClient.cleanModelOutput(response.content)
+                    .trimmingCharacters(in: .whitespacesAndNewlines)
+                if !reply.isEmpty { return (reply, recorder.records) }
+            } catch {
+                NSLog("Raf: Apple Intelligence reply failed: %@", String(describing: error))
+            }
+            // A tool already ran: asking again could repeat its action.
+            if !recorder.records.isEmpty { break }
         }
-
-        do {
-            let response = try await session.respond(to: prompt)
-            let reply = LocalLLMClient.cleanModelOutput(response.content)
-                .trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !reply.isEmpty else { return (nil, recorder.records) }
-            return (reply, recorder.records)
-        } catch {
-            return (nil, recorder.records)
-        }
+        return (nil, recorder.records)
     }
 }
 

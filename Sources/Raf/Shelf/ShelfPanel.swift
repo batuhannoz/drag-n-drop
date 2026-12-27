@@ -87,7 +87,10 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
         guard let controller = dropRingController else { return super.draggingUpdated(sender) }
         let point = screenPoint(sender)
         let tracked = MainActor.assumeIsolated {
+            // The island may switch to Files a moment after the drag
+            // entered, so a drag refused then is offered again.
             controller.moved(screenPoint: point)
+                || controller.entered(info: sender, screenPoint: point)
         }
         return tracked || canHandlePlainDrop(sender) ? .copy : []
     }
