@@ -8,84 +8,93 @@ quickly act on the items you hover over.
 This app was built with [opencode](https://opencode.ai) and the
 DeepSeek V4.1 Flash model.
 
-## Showcase
+![The Files tab of the Raf island](docs/assets/raf-files.png)
 
-![Sleeping island cat](docs/assets/raf-cat-sleeping.png)
+## File action ring
+
+Hold a file drag over the island for a moment and a ring opens under the
+cursor, offering only the actions that fit what you are dragging. Point at a
+slice and let go; drop in the center to just keep the files on the shelf.
+
+![Action rings for an image, a PDF and a ZIP archive](docs/assets/raf-drop-ring.png)
+
+| Dragged item | Actions |
+| --- | --- |
+| Image | Convert to JPG, PNG or HEIC · 50% smaller · Upscale 2× · Compress · Make PDF · Strip EXIF · Zip |
+| PDF | Unlock · Split pages · Rotate 90° · Pages → PNG · Make PDF · Zip |
+| Archive | Extract · Zip |
+| Text file | Make PDF · Zip |
+| Folder or several files | Zip (plus Make PDF when they include images or PDFs) |
+
+Everything runs on your Mac. Results are written next to the originals, never
+overwriting them, and are added to the shelf.
+
+## Works with Claude Code
+
+### A cat that works when Claude does
+
+While a [Claude Code](https://claude.com/claude-code) session on your Mac is
+busy, the pixel cat plays with a ball of yarn in the closed notch. When the
+work is done it celebrates, with an optional completion sound.
+
+![The cat playing with yarn beside the notch](docs/assets/raf-claude-cat.png)
+
+Raf notices this by reading the session status files in `~/.claude/sessions`.
+That is an internal Claude Code format, so a future Claude Code update may
+change it. You can turn the indicator off in Settings.
+
+### Chat through Claude Code
+
+Pick **Claude Code** from the provider menu in the Chat tab to talk to Claude
+with the `claude` CLI you are already signed in to. The default model is
+`haiku`; `sonnet` and `opus` are one menu away.
+
+![The Chat tab using Claude Code](docs/assets/raf-claude-code.png)
+
+- Messages are sent to Anthropic and count against your plan.
+- Raf's own chat tools are not available with this provider. It gets no tools
+  at all unless you attach a folder, and then only read-only ones.
+- Requires Claude Code to be installed and signed in.
 
 ## Features
 
-- **Instant Dynamic Island opening:** The moment the mouse reaches the top
-  center, the island starts growing without delay. When the mouse leaves, it
-  quickly shrinks and closes with the same spring effect.
-- **Drag and drop:** Drop multiple files or folders onto the shelf at once. The
-  shelf contents are preserved across app restarts.
-- **Row quick actions:** When you hover an item, **Copy**, **Cut**, and
-  **Remove from shelf** buttons appear.
-- **Paste from clipboard:** The **Paste** button at the top adds file URLs from
-  the clipboard to the shelf.
-- **Clipboard history:** The clipboard button opens a horizontal history of
-  recent text, images, and files. Click any card to put it back on the
-  clipboard; entries persist across launches and concealed password-manager
-  content is skipped. Pin entries to keep them across clears, recognize text in
-  clipboard images (OCR), or summarize text with Apple's on-device Foundation
-  Models. **⌘⇧V** quick-pastes the latest text entry at the cursor.
-- **Quick timer & Pomodoro:** The timer icon opens a compact preset menu (5,
-  15, 25, or 45 minutes) plus a 25/5 Pomodoro cycle that alternates focus and
-  break phases. An active timer shows its remaining time in the island and in
-  the closed notch, and plays a sound plus a notification when a phase ends.
-- **Now Playing:** Music and Spotify tracks appear with album artwork. When
-  artwork is unavailable Raf falls back to the media app's icon, then to a
-  small equalizer.
-- **Apple Intelligence chat:** The sparkles button opens a chat bar inside the
-  island for talking directly to Apple's on-device model (macOS 26+). Replies
-  can be copied back to the clipboard; everything stays on this Mac.
-- **Closed-island activities:** Shelf count, timer, music, the next calendar
-  event, and battery can each fill the closed island's wings. Everything is
-  personalizable in Settings → Music & Island: enable/disable each widget,
-  choose its wing (left/right), reorder by priority, and set the wing width —
-  the island expands horizontally to fit. Battery plugs/unplugs are detected
-  instantly via IOKit, and by default the battery only appears while charging
-  or at/below a configurable threshold (default 20%). The calendar lookahead
-  window is adjustable too, and calendar/battery only open the peak on their
-  own if you enable that in settings.
-- **Island cat:** A pixel-art cat occasionally strolls across the closed
-  island, passing invisibly behind the physical notch. It pauses in a wing
-  center to eat, play with a yarn ball, groom, or stretch, and falls asleep
-  with animated `zZ` — staying asleep until a new wing icon appears. If music
-  starts while it sleeps, it angrily runs to the other wing (red anger mark
-  overhead). Toggle it and trigger its animations for testing in
-  Settings → Music & Island.
-- **File action ring:** Pause a file drag over the island to reveal actions
-  suited to that file type. Choose a ring slice to convert, resize, archive, or
-  process the file; dropping in the center keeps the regular shelf behavior.
+- **Dynamic Island shelf:** Move the mouse to the top center and the island
+  grows out of the notch; move away and it springs back.
+- **Four tabs:** Files, Clipboard, Notes and Chat, one at a time. Other actions
+  (paste, screenshot, color picker, timer, Now Playing, Settings) live in the
+  `⋯` menu.
+- **Drag in, drag out:** Drop several files or folders at once, and drag them
+  from the shelf into Finder or other apps. The shelf survives restarts.
+- **Row quick actions:** Hover an item to **Copy**, **Cut** or remove it,
+  double-click to open it, right-click to reveal it in Finder.
+- **Clipboard history:** Recent text, images and files. Click to copy again,
+  pin entries, recognize text in images (OCR), or summarize text on-device.
+  Concealed password-manager content is skipped. **⌘⇧V** quick-pastes the
+  latest text entry.
 
-### New features demo
+  ![The Clipboard tab](docs/assets/raf-clipboard.png)
 
-[Watch the file action ring demo](docs/assets/raf-new-features.mp4)
+- **Notes:** Notebooks for quick jotting, saved on your Mac.
+- **AI chat:** Apple Intelligence (macOS 26+, on-device), Ollama, LM Studio,
+  any OpenAI-compatible server, or Claude Code. Switch providers right from
+  the Chat tab.
+- **Timer and Pomodoro:** 5, 15, 25 or 45 minutes, or a 25/5 cycle, with the
+  remaining time shown in the closed notch.
+- **Now Playing:** Music and Spotify tracks with artwork.
+- **Closed-island activities:** Shelf count, timer, music, next calendar
+  event, battery and AI activity can each sit in a wing beside the notch.
+  Choose and order them in Settings.
+- **Island cat:** A pixel-art cat strolls behind the notch, eats, plays,
+  grooms and sleeps.
 
-- **Post-add keep-alive:** After a new item is added, the shelf stays open about
-  1 second even if the mouse leaves immediately, then closes.
-- **Drag out:** Drag shelf items to Finder or other apps to copy them.
-- **Finder integration:** Double-click a row to open it; right-click menu to
-  reveal it in Finder.
-- **Full-screen aware:** A menu setting hides the closed island while a
-  full-screen app covers the display. Moving the mouse to the top center still
-  opens the shelf.
-- **Settings window:** Right-click the tray icon for a slim menu (open/close,
-  add files, clipboard history, Settings, quit). All preferences live in a
-  grouped Settings window (General, Appearance, Music & Island, Clipboard,
-  Apple Intelligence, About), including manual update checks against GitHub
-  Releases. While running, Raf re-checks every 6 hours (and once a day on
-  launch): a new version asks before updating — approve with the
-  auto-update box ticked and future checks install silently in place
-  (download, verify, swap, relaunch); the same switch lives in Settings →
-  About.
-- **Languages:** English by default. Switch to Turkish anytime in Settings →
-  General; the choice is remembered.
+  ![The sleeping island cat](docs/assets/raf-cat-sleeping.png)
+
+- **Full-screen aware**, an in-app updater that checks GitHub Releases, and
+  English or Turkish.
 
 Raf never copies, moves, or deletes your files. It only stores references.
 **Cut** puts the path on the clipboard and removes it from the shelf; the file
-stays where it is on disk.
+stays where it is on disk. The action ring only ever creates new files.
 
 ## Download
 
@@ -164,6 +173,8 @@ swift Tools/GenerateDMGBackground.swift
   square; only the bottom corners are rounded. The top inset is computed from
   the menu bar and notch height so it reads as one piece with the black top
   region.
+- Claude Code activity is checked every 1.5 seconds; only the `.json` status
+  files are read.
 - Clipboard history polls `NSPasteboard.changeCount` at a low frequency. It
   skips concealed and transient pasteboard types and stores at most 24 items.
 - Pure Black uses an opaque `NSView` that draws `NSColor.black` directly and
